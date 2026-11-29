@@ -481,6 +481,9 @@ async function detect({recordHistory=true}={}){
  const editGrid=previous.settings.grid||(map?Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n))):[]);
  try{
   const detection=await call({action:'detect',...imageRequest()},'格子を推定');
+  if(!detection.quad&&previous.matrix){
+   toast('格子を自動推定できませんでした。元の設定を保持しました。');return;
+  }
   invalidateLm();state.settings.grid=null;state.settings.finders=[];state.settings.visibleFinderRole=null;
   state.settings.colorClusters=detection.colorClusters||[];state.settings.provisionalBlack=detection.black??96;state.settings.provisionalWhite=detection.white??160;
   if(detection.quad)state.settings.gridReference=true;

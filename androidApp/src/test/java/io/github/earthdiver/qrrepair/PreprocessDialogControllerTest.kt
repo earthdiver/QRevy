@@ -63,7 +63,7 @@ class PreprocessDialogControllerTest {
                            savedCellEdits: PreRecoveryCellEditState? = null,
                            worker: Executor = Executor { it.run() },
                            savedCorrection: SavedCorrectionPreview? = null,
-                           detector: ((LumaImage, Bitmap, PreprocessSettings, RecoveryCancellation) -> PreprocessGridDetection.Result)? = null,
+                           detector: ((LumaImage, Bitmap, PreprocessSettings, RecoveryCancellation) -> PreprocessGridDetection.Result?)? = null,
                            block: (AlertDialog, Host, BitmapUtils.Prepared, BitmapUtils.Prepared) -> Unit) = withTestAppLanguage(AppLanguage.JAPANESE) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup()
         activity.get().setTheme(style.theme)
@@ -143,20 +143,31 @@ class PreprocessDialogControllerTest {
         }
     }
 
-    @Test fun missingEstimateKeepsCornersAndVersionButClearsFinderAssignments() {
+    @Test fun missingEstimateKeepsTheEntireDraftAndHistory() {
         val quad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0), PointD(220.0, 220.0), PointD(20.0, 220.0))
+        val geometry = GridGeometry(3, FinderRole.TOP_LEFT, 20.0, 20.0, 200.0 / 28, 0.0,
+            quad, GeometryModel.MANUAL_PROJECTIVE).reanchored()
         val settings = PreprocessSettings(version = 3, manualQuad = quad, logicalGridAssigned = true,
-            lmCorrectionEnabled = false, manualFinders = mapOf(FinderRole.TOP_LEFT to PointD(50.0, 50.0)))
+            lmCorrectionEnabled = true, lmGeometry = geometry, distortionCorrection = true, previewGeometry = geometry,
+            unknownColorClusters = listOf(UnknownColorCluster(5000, 0, 0, 1000)),
+            automaticThresholds = false, blackMax = 70, whiteMin = 180,
+            provisionalBlackMax = 80, provisionalWhiteMin = 170,
+            preRecoveryEdits = mapOf(Coord(12, 12) to ModuleValue.ONE, Coord(14, 14) to ModuleValue.ERASED),
+            manualFinders = mapOf(FinderRole.TOP_LEFT to PointD(50.0, 50.0)))
         withDialog(settings, detector = { image, bitmap, previous, stop ->
             PreprocessGridDetection.detect(image, bitmap, previous, stop) { _, _ -> null }
         }) { dialog, host, _, _ ->
+            val before = requireNotNull(host.session).captureDraft()
             click(dialog, "格子を自動推定")
             shadowOf(Looper.getMainLooper()).idle()
-            val after = requireNotNull(host.session).captureDraft().settings
-            assertEquals(3, after.version)
-            assertEquals(quad, after.manualQuad)
-            assertTrue(after.manualFinders.isEmpty())
-            assertTrue(after.logicalGridAssigned)
+            val after = requireNotNull(host.session).captureDraft()
+            assertNotNull(before.settings.lmGeometry)
+            assertNotNull(before.settings.previewGeometry)
+            assertEquals(before.settings, after.settings)
+            assertEquals(before.cellEdits.undoCount, after.cellEdits.undoCount)
+            assertEquals(before.cellEdits.redoCount, after.cellEdits.redoCount)
+            assertEquals(before.cellEdits.undo(), after.cellEdits.undo())
+            assertEquals(before.cellEdits.edits, after.cellEdits.edits)
         }
     }
 

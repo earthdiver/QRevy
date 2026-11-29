@@ -245,7 +245,7 @@ for(const force of [false,true])for(const edit of edits)test(`${force?'forced':'
  await reopen(page);expect(await current(page)).toEqual(changed);
 });
 
-for(const found of [false,true])test(`grid redetection refreshes corrections when ${found?'the same corners are found':'no corners are found'}`,async({page})=>{
+for(const found of [false,true])test(`grid redetection ${found?'refreshes corrections when corners are found':'preserves the draft and history when no corners are found'}`,async({page})=>{
  await fixture(page,{curved:true});await change(page,'curved',true);
  const before=await current(page),count=(await requests(page,'curve')).length;
  // Both outcomes retain the current base geometry and therefore the cache key.
@@ -255,7 +255,15 @@ for(const found of [false,true])test(`grid redetection refreshes corrections whe
   window.detectionResult={quad:found?settings.quad:null,version:settings.version,assigned:true,autoAssignedFinders:[],polarity:'NORMAL',confirmedPolarity:'NORMAL',black:settings.provisionalBlack,white:settings.provisionalWhite,colorClusters:settings.colorClusters};
  },{settings:before.settings,found});
  await reopen(page);
+ const saved=await workspace(page),draft=await current(page),samples=(await requests(page,'sample')).length;
  await page.locator('#detect').evaluate(el=>el.onclick());await expect(page.locator('#recover')).toBeEnabled();
+ if(!found){
+  expect(await current(page)).toEqual(draft);
+  const after=await workspace(page);expect(after.history).toEqual(saved.history);expect(after.cursor).toBe(saved.cursor);
+  expect((await requests(page,'curve')).length).toBe(count);
+  expect((await requests(page,'sample')).length).toBe(samples);
+  return;
+ }
  await expect.poll(async()=>(await requests(page,'curve')).length).toBe(count+1);
  await expect.poll(async()=>(await current(page)).settings.previewGeometryVersion).toBe(1);
  expect((await current(page)).settings.previewQuad).not.toBeNull();

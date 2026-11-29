@@ -23,8 +23,7 @@ class PreprocessGridDetectionTest {
             bitmap.setPixel(x, y, if (bits[x, y] != inverted) android.graphics.Color.rgb(20, 20, 20) else android.graphics.Color.rgb(180, 180, 180))
         try {
             val image = BitmapUtils.prepare(bitmap)
-            val result = PreprocessGridDetection.detect(image.luma, bitmap, PreprocessSettings(version = 1), RecoveryCancellation.NONE)
-            assertTrue(result.found)
+            val result = requireNotNull(PreprocessGridDetection.detect(image.luma, bitmap, PreprocessSettings(version = 1), RecoveryCancellation.NONE))
             assertEquals(2, result.settings.version)
             assertTrue(result.settings.logicalGridAssigned)
             assertEquals(3, result.settings.manualFinders.size)

@@ -66,7 +66,7 @@ internal class PreprocessDialogController(
     private val restoredDraft: PreprocessEditorDraft? = null,
     private val savedCorrection: SavedCorrectionPreview? = null,
     private val detectGrid: (io.github.earthdiver.qrrepair.core.LumaImage, Bitmap, PreprocessSettings,
-        io.github.earthdiver.qrrepair.core.RecoveryCancellation) -> PreprocessGridDetection.Result =
+        io.github.earthdiver.qrrepair.core.RecoveryCancellation) -> PreprocessGridDetection.Result? =
         { image, bitmap, settings, stop -> PreprocessGridDetection.detect(image, bitmap, settings, stop) },
 ) {
     fun show(initialPage: PreprocessPage = PreprocessPage.BASIC) = with(activity) {
@@ -870,6 +870,11 @@ internal class PreprocessDialogController(
                     progress.dismiss()
                     if (finderSearchGeneration.get() != generation) return@apply
                     val detected = result.getOrNull()
+                    if (result.isSuccess && detected == null) {
+                        Toast.makeText(this, ui("格子を自動推定できませんでした。元の設定を保持しました。",
+                            "Could not estimate the grid. The original settings were kept."), Toast.LENGTH_LONG).show()
+                        return@apply
+                    }
                     val edits = cellEditState.copyForEditing()
                     if (detected == null || !edits.remapToGrid(oldGeometry, detected.geometry,
                             if (detected.settings.logicalGridAssigned) QrCellRegions(detected.settings.version).codewordCoordinates else emptySet()) ||
@@ -922,10 +927,8 @@ internal class PreprocessDialogController(
                     refreshPreRecoveryDataPage()
                     checkVersionErrorLimit()
                     noteDraftChange("grid-detection", getString(R.string.estimate_grid), "")
-                    Toast.makeText(this, if (detected.found)
-                        ui("格子と向きを推定しました。確認してください。", "Estimated the grid and orientation. Please check them.")
-                    else ui("格子を自動推定できませんでした。四隅とバージョンを手動で指定してください。",
-                        "Could not estimate the grid. Specify the corners and version manually."), Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, ui("格子と向きを推定しました。確認してください。",
+                        "Estimated the grid and orientation. Please check them."), Toast.LENGTH_LONG).show()
                 }
             }
         }

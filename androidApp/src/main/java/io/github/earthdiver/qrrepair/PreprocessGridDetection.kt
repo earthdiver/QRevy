@@ -10,16 +10,16 @@ internal object PreprocessGridDetection {
         val thresholds: InitialThresholdEstimate?,
         val geometry: GridGeometry,
         val lm: DistortionPreviewState.Calculation?,
-        val found: Boolean,
     )
 
     fun detect(image: LumaImage, bitmap: Bitmap, previous: PreprocessSettings,
                cancellation: RecoveryCancellation,
                estimate: (LumaImage, RecoveryCancellation) -> InitialGridEstimate? = { input, stop ->
                    InitialGridEstimator.estimate(input, ZxingJavaGridDetector.detect(input, stop), stop)
-               }): Result {
+               }): Result? {
         val grid = estimate(image, cancellation)
         cancellation.check()
+        if (grid == null) return null
         val thresholds = InitialThresholdEstimator.estimate(bitmap)
         val original = image.rgbPixels?.let { pixels ->
             val colors = Bitmap.createBitmap(pixels, image.width, image.height, Bitmap.Config.ARGB_8888)
@@ -31,7 +31,7 @@ internal object PreprocessGridDetection {
             provisionalWhiteMin = thresholds?.whiteMin ?: 160,
             unknownColorClusters = original?.unknownColorClusters.orEmpty(),
         )
-        if (grid != null) settings = settings.withInitialGrid(grid).copy(
+        settings = settings.withInitialGrid(grid).copy(
             lmCorrectionEnabled = previous.lmCorrectionEnabled,
             polarity = when (grid.confirmedPolarity) {
                 FinderPolarity.NORMAL -> PolarityMode.NORMAL
@@ -59,6 +59,6 @@ internal object PreprocessGridDetection {
             runCatching { state.calculate(request) }.getOrDefault(DistortionPreviewState.Calculation(emptyList()))
         } else null
         cancellation.check()
-        return Result(settings, thresholds, lm?.candidates?.firstOrNull() ?: base, lm, grid != null)
+        return Result(settings, thresholds, lm?.candidates?.firstOrNull() ?: base, lm)
     }
 }

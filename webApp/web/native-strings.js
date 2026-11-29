@@ -1173,12 +1173,12 @@ export const nativeStrings = {
   "inline:画像の幅または高さが上限を超えています": {
     "ja": "画像の幅または高さが上限を超えています",
     "en": "Image dimensions exceed the supported limit",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:254"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:255"
   },
   "inline:画像をデコードできませんでした": {
     "ja": "画像をデコードできませんでした",
     "en": "Could not decode the image",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:276"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:277"
   },
   "inline:画像の領域をデコードできませんでした": {
     "ja": "画像の領域をデコードできませんでした",
@@ -2580,90 +2580,90 @@ export const nativeStrings = {
     "en": "Estimating grid…",
     "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:860"
   },
+  "inline:格子を自動推定できませんでした。元の設定を保持しました。": {
+    "ja": "格子を自動推定できませんでした。元の設定を保持しました。",
+    "en": "Could not estimate the grid. The original settings were kept.",
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:874"
+  },
   "inline:格子の再推定を適用できませんでした。元の格子と手動編集を保持しました。": {
     "ja": "格子の再推定を適用できませんでした。元の格子と手動編集を保持しました。",
     "en": "Could not apply the estimated grid. The original grid and manual edits were kept.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:877"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:882"
   },
   "inline:画像変換に失敗しました。元の設定を保持しました。": {
     "ja": "画像変換に失敗しました。元の設定を保持しました。",
     "en": "Image transformation failed. The original settings were kept.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:886"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:891"
   },
   "inline:格子と向きを推定しました。確認してください。": {
     "ja": "格子と向きを推定しました。確認してください。",
     "en": "Estimated the grid and orientation. Please check them.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:926"
-  },
-  "inline:格子を自動推定できませんでした。四隅とバージョンを手動で指定してください。": {
-    "ja": "格子を自動推定できませんでした。四隅とバージョンを手動で指定してください。",
-    "en": "Could not estimate the grid. Specify the corners and version manually.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:927"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:930"
   },
   "inline:台形補正を適用できませんでした。四隅を確認してください。": {
     "ja": "台形補正を適用できませんでした。四隅を確認してください。",
     "en": "Could not rectify the image. Check the four corners.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:966"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:969"
   },
   "inline:台形補正を適用": {
     "ja": "台形補正を適用",
     "en": "Applied perspective correction",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:972"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:975"
   },
   "inline:射影補正を解除": {
     "ja": "射影補正を解除",
     "en": "Removed perspective correction",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:983"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:986"
   },
   "inline:保存": {
     "ja": "保存",
     "en": "Save",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1008"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1011"
   },
   "inline:設定を保存して修復": {
     "ja": "設定を保存して修復",
     "en": "Save & repair",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1013"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1016"
   },
   "inline:未保存の変更があります": {
     "ja": "未保存の変更があります",
     "en": "Unsaved changes",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1118"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1121"
   },
   "inline:変更を保存せずに修復前設定を閉じますか？": {
     "ja": "変更を保存せずに修復前設定を閉じますか？",
     "en": "Close the pre-repair settings without saving changes?",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1119"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1122"
   },
   "inline:保存せず閉じる": {
     "ja": "保存せず閉じる",
     "en": "Close without saving",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1120"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1123"
   },
   "inline:四隅を調整": {
     "ja": "四隅を調整",
     "en": "Adjusted corners",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1132"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1135"
   },
   "inline:ドラッグまたは矢印で調整": {
     "ja": "ドラッグまたは矢印で調整",
     "en": "Adjusted by drag or arrow keys",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1132"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1135"
   },
   "inline:格子の読み取りを再試行してください。": {
     "ja": "格子の読み取りを再試行してください。",
     "en": "Retry grid sampling.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1138"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1141"
   },
   "inline:セルの読み取り完了後にもう一度操作してください。": {
     "ja": "セルの読み取り完了後にもう一度操作してください。",
     "en": "Wait for cell sampling to finish, then try again.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1139"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1142"
   },
   "inline:曲面補正の計算完了後にもう一度操作してください。": {
     "ja": "曲面補正の計算完了後にもう一度操作してください。",
     "en": "Wait for distortion correction to finish, then try again.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1144"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1147"
   },
   "inline:修復設定を確定": {
     "ja": "修復設定を確定",
