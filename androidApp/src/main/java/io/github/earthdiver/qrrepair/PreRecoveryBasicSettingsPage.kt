@@ -54,8 +54,13 @@ internal class PreRecoveryBasicSettingsPage(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
 
-            addView(buttonFactory(context.getString(R.string.estimate_grid), actions.estimateGrid))
             addView(buttonFactory(context.getString(R.string.details), actions.openDetails))
+            addSettingsItem(versionButton, 6)
+            addSettingsItem(buttonFactory(context.getString(R.string.estimate_grid), actions.estimateGrid), 4)
+            addSettingsItem(compactRow(arrayOf(
+                buttonFactory(context.getString(R.string.apply_perspective), actions.applyPerspectiveCorrection),
+                buttonFactory(context.getString(R.string.clear_perspective), actions.clearPerspectiveCorrection),
+            )), 4)
             lateinit var nudgeStepButton: Button
             nudgeStepButton = buttonFactory(context.getString(R.string.nudge_step, nudgeStepLabels[nudgeStepIndex])) {
                 AlertDialog.Builder(context)
@@ -68,11 +73,7 @@ internal class PreRecoveryBasicSettingsPage(
                     .setNegativeButton(R.string.close, null)
                     .show()
             }
-            addSettingsItem(compactRow(arrayOf(
-                nudgeStepButton,
-                buttonFactory(context.getString(R.string.apply_perspective), actions.applyPerspectiveCorrection),
-            )), 4)
-            addView(buttonFactory(context.getString(R.string.clear_perspective), actions.clearPerspectiveCorrection))
+            addSettingsItem(nudgeStepButton, 4)
             fun nudgeButton(label: String, dx: Int, dy: Int) = buttonFactory(label) {
                 if (!actions.nudgeCorner(dx, dy, nudgeSteps[nudgeStepIndex])) {
                     toast(context.getString(R.string.tap_orange_corner))
@@ -82,7 +83,6 @@ internal class PreRecoveryBasicSettingsPage(
                 nudgeButton("←", -1, 0), nudgeButton("↑", 0, -1),
                 nudgeButton("↓", 0, 1), nudgeButton("→", 1, 0),
             )), 4)
-            addSettingsItem(versionButton, 6)
             cornerControls?.let { addSettingsItem(it, 6) }
             addSettingsItem(TextView(context).apply { setText(R.string.finder_manual) }, 6)
             addView(compactRow(arrayOf(

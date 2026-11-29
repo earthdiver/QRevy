@@ -1202,6 +1202,24 @@ class PreprocessDialogLayoutTest {
             assertTrue("$label の幅が0です", view!!.measuredWidth > 0)
             assertTrue("$label の高さが0です", view.measuredHeight > 0)
         }
+        val details = findExactText(decor, "詳細設定")!!
+        val settingsColumn = details.parent as ViewGroup
+        val applyPerspective = findExactText(decor, "選択範囲を正方形に射影補正")!!
+        val clearPerspective = findExactText(decor, "射影補正を解除")!!
+        val perspectiveRow = applyPerspective.parent as ViewGroup
+        assertEquals(listOf(applyPerspective, clearPerspective),
+            (0 until perspectiveRow.childCount).map(perspectiveRow::getChildAt))
+        val arrows = listOf("←", "↑", "↓", "→").map { findExactText(decor, it)!! }
+        val arrowRow = arrows.first().parent as ViewGroup
+        assertEquals(arrows, (0 until arrowRow.childCount).map(arrowRow::getChildAt))
+        val geometryControls = listOf(details, findText(decor, "QRバージョン:")!!,
+            findExactText(decor, "格子を自動推定")!!, perspectiveRow,
+            findText(decor, "微調整幅:")!!, arrowRow)
+        assertEquals("Geometry controls must keep the nudge step directly above the arrows",
+            geometryControls, (0 until geometryControls.size).map(settingsColumn::getChildAt))
+        geometryControls.zipWithNext().forEach { (above, below) ->
+            assertTrue("Geometry control rows must not overlap", above.bottom <= below.top)
+        }
         listOf(
             "画像上の色:", "高度な白黒判定", "カメラのクロップ", "場所ごとの補正をON",
             "この設定で修復", "（全Version探索なし）", "紫の角",
