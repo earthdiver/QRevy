@@ -65,6 +65,9 @@ internal class PreprocessDialogController(
     private val host: PreprocessDialogHost,
     private val restoredDraft: PreprocessEditorDraft? = null,
     private val savedCorrection: SavedCorrectionPreview? = null,
+    private val detectGrid: (io.github.earthdiver.qrrepair.core.LumaImage, Bitmap, PreprocessSettings,
+        io.github.earthdiver.qrrepair.core.RecoveryCancellation) -> PreprocessGridDetection.Result =
+        { image, bitmap, settings, stop -> PreprocessGridDetection.detect(image, bitmap, settings, stop) },
 ) {
     fun show(initialPage: PreprocessPage = PreprocessPage.BASIC) = with(activity) {
         val preprocessSettings = restoredDraft?.settings ?: this@PreprocessDialogController.preprocessSettings
@@ -73,6 +76,7 @@ internal class PreprocessDialogController(
         val editor = PreprocessEditorModel(preprocessSettings, source, initialWorking,
             savedCellEditState, restoredDraft, host::retains) { validateCellEdits(it) }
         editor.restoreCorrectionPreview(savedCorrection)
+        var applyingDetection = false
         var refreshClassificationMatrix: () -> Unit = {}
         var refreshPreRecoveryDataPage: () -> Unit = {}
         val previewCoordinator = PreprocessPreviewCoordinator(editor, executor, { runOnUiThread(it) }) {
@@ -248,6 +252,7 @@ internal class PreprocessDialogController(
         }
         var refreshCornerControls: () -> Unit = {}
         fun refreshLabels() {
+            if (applyingDetection) return
             refreshCornerControls()
             thresholds.refreshLabels(previewInverted())
             versionControl?.refresh()
@@ -597,7 +602,8 @@ internal class PreprocessDialogController(
                 noteDraftChange("lm-grid", ui("LM格子補正", "LM grid correction"), if (checked) "ON" else "OFF")
             }
         }
-        refreshClassificationMatrix = {
+        refreshClassificationMatrix = refresh@{
+            if (applyingDetection) return@refresh
             previewCoordinator.requestCorrection(controlSnapshot(), geometrySnapshot())
             lmCorrection.isChecked = editor.lmEnabled
             lmCorrection.isEnabled = overlay.isLogicalGridAssigned()
@@ -840,6 +846,89 @@ internal class PreprocessDialogController(
             clearVisible.visibility = if (overlay.visibleFinderRole != null) View.VISIBLE else View.GONE
         }
         refreshCornerControls()
+        fun estimateGrid() {
+            val before = editor.captureSettings(controlSnapshot(), geometrySnapshot())
+            val oldGeometry = editor.sample(controlSnapshot(), geometrySnapshot())?.geometry
+            if (oldGeometry == null) {
+                Toast.makeText(this, ui("セルの読み取り完了後に再実行してください。", "Try again after cell sampling finishes."), Toast.LENGTH_LONG).show()
+                return
+            }
+            val generation = finderSearchGeneration.incrementAndGet()
+            val image = editor.working.luma
+            // The editor may close or replace its image while the worker is running.
+            val bitmap = editor.working.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            val progress = AlertDialog.Builder(this).setMessage(ui("格子を推定中…", "Estimating grid…"))
+                .setNegativeButton(R.string.cancel) { _, _ -> finderSearchGeneration.incrementAndGet() }
+                .setCancelable(false).show()
+            executor.execute {
+                val result = try { runCatching {
+                    detectGrid(image, bitmap, before, io.github.earthdiver.qrrepair.core.RecoveryCancellation {
+                        finderSearchGeneration.get() != generation
+                    })
+                } } finally { bitmap.recycle() }
+                runOnUiThread apply@{
+                    progress.dismiss()
+                    if (finderSearchGeneration.get() != generation) return@apply
+                    val detected = result.getOrNull()
+                    val edits = cellEditState.copyForEditing()
+                    if (detected == null || !edits.remapToGrid(oldGeometry, detected.geometry,
+                            if (detected.settings.logicalGridAssigned) QrCellRegions(detected.settings.version).codewordCoordinates else emptySet()) ||
+                        searchSettings.formatConflict(detected.settings.version, edits.fixedEdits) != null) {
+                        Toast.makeText(this, ui("格子の再推定を適用できませんでした。元の格子と手動編集を保持しました。",
+                            "Could not apply the estimated grid. The original grid and manual edits were kept."), Toast.LENGTH_LONG).show()
+                        return@apply
+                    }
+                    val next = detected.settings
+                    val replacement = runCatching {
+                        if (before.version != next.version && dialogState.perspectiveCorrectionQuad != null)
+                            BitmapUtils.forSettings(source, imageSettings().copy(version = next.version)) else null
+                    }.getOrElse {
+                        Toast.makeText(this, ui("画像変換に失敗しました。元の設定を保持しました。",
+                            "Image transformation failed. The original settings were kept."), Toast.LENGTH_LONG).show()
+                        return@apply
+                    }
+                    applyingDetection = true
+                    try {
+                        editor.resetDetectedGrid()
+                        dialogState.updateProvisionalThresholds(detected.thresholds)
+                        dialogState.unknownColorClusters = next.unknownColorClusters
+                        useUnknownColors.isEnabled = next.unknownColorClusters.isNotEmpty()
+                        committedVersion = next.version
+                        version.progress = next.version - 1
+                        overlay.setVersion(next.version)
+                        if (next.logicalGridAssigned) overlay.setImageQuad(requireNotNull(next.manualQuad))
+                        else overlay.setPhysicalImageQuad(requireNotNull(next.manualQuad))
+                        overlay.setFinderPoints(next.manualFinders)
+                        overlay.visibleFinderRole = null
+                        overlay.setConfirmedFinderPolarity(next.confirmedFinderPolarity)
+                        polarity.check(polarity.getChildAt(polarityModes.indexOf(next.polarity)).id)
+                        cellEditState.replaceWith(edits)
+                        overlay.clearCellEditing()
+                        detected.lm?.let { calculation ->
+                            editor.requestLm(controlSnapshot(), geometrySnapshot())?.let { request ->
+                                editor.acceptLm(request, Result.success(calculation))
+                            }
+                        }
+                        if (replacement != null) {
+                            val toSource = BitmapUtils.imageTransform(source.bitmap, imageSettings().copy(version = before.version)).sourceToImage.inverse()
+                            val toImage = BitmapUtils.imageTransform(source.bitmap, imageSettings()).sourceToImage
+                            overlay.remapImage(replacement.bitmap, toSource, toImage)
+                            editor.replaceWorking(replacement)
+                        }
+                        userGeometryEdited = true
+                    } finally { applyingDetection = false }
+                    updatePreEditCountStatus()
+                    refreshLabels()
+                    refreshPreRecoveryDataPage()
+                    checkVersionErrorLimit()
+                    noteDraftChange("grid-detection", getString(R.string.estimate_grid), "")
+                    Toast.makeText(this, if (detected.found)
+                        ui("格子と向きを推定しました。確認してください。", "Estimated the grid and orientation. Please check them.")
+                    else ui("格子を自動推定できませんでした。四隅とバージョンを手動で指定してください。",
+                        "Could not estimate the grid. Specify the corners and version manually."), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         val basicPage = PreRecoveryBasicSettingsPage(
             this,
             buttonFactory = ::button,
@@ -858,6 +947,7 @@ internal class PreprocessDialogController(
             useUniformRegions = useUniformRegions,
             scrollContentFooter = formatControls.view,
             actions = BasicSettingsPageActions(
+                estimateGrid = ::estimateGrid,
                 openDetails = { navigatePreprocessPage(PreprocessPage.DETAILS) },
                 openCellEditor = { navigatePreprocessPage(PreprocessPage.CELL_EDITOR) },
                 nudgeCorner = { dx, dy, step ->

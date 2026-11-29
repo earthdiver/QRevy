@@ -110,6 +110,14 @@ internal class PreprocessEditorModel(
         correction.invalidate()
         invalidateSampling()
     }
+    fun resetDetectedGrid() {
+        restoreLm = null
+        restoreCorrection = null
+        savedCorrection = null
+        usesCurveSeed = false
+        invalidateCorrections()
+    }
+
     fun requestLm(controls: PreprocessControlSnapshot, grid: PreprocessGeometrySnapshot): DistortionPreviewState.Request? {
         if (!lmEnabled || !grid.logicalGridAssigned) return null
         val input = previewInput(controls, grid, useLm = false) ?: run {

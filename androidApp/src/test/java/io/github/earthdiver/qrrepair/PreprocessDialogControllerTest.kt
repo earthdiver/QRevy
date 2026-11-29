@@ -63,6 +63,7 @@ class PreprocessDialogControllerTest {
                            savedCellEdits: PreRecoveryCellEditState? = null,
                            worker: Executor = Executor { it.run() },
                            savedCorrection: SavedCorrectionPreview? = null,
+                           detector: ((LumaImage, Bitmap, PreprocessSettings, RecoveryCancellation) -> PreprocessGridDetection.Result)? = null,
                            block: (AlertDialog, Host, BitmapUtils.Prepared, BitmapUtils.Prepared) -> Unit) = withTestAppLanguage(AppLanguage.JAPANESE) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup()
         activity.get().setTheme(style.theme)
@@ -74,7 +75,8 @@ class PreprocessDialogControllerTest {
         PreprocessDialogController(activity.get(), settings ?: PreprocessSettings(version = 1, rotationDegrees = 15f,
             manualQuad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0),
                 PointD(220.0, 220.0), PointD(20.0, 220.0))),
-            source, working, savedCellEdits, worker, AtomicInteger(), RecoveryEngine(), host, savedCorrection = savedCorrection).show()
+            source, working, savedCellEdits, worker, AtomicInteger(), RecoveryEngine(), host, savedCorrection = savedCorrection,
+            detectGrid = detector ?: { image, bitmap, previous, stop -> PreprocessGridDetection.detect(image, bitmap, previous, stop) }).show()
         shadowOf(Looper.getMainLooper()).idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         try { block(dialog, host, source, working) } finally {
@@ -84,6 +86,77 @@ class PreprocessDialogControllerTest {
             if (!working.bitmap.isRecycled) working.bitmap.recycle()
             if (!source.bitmap.isRecycled) source.bitmap.recycle()
             host.saves.map { it.image.bitmap }.distinct().forEach { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
+    @Test fun estimateButtonUsesCurrentImageAndPreservesManualValuesAndHistory() {
+        val quad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0), PointD(220.0, 220.0), PointD(20.0, 220.0))
+        val settings = PreprocessSettings(manualQuad = quad, logicalGridAssigned = true,
+            lmCorrectionEnabled = false, automaticThresholds = false, blackMax = 70, whiteMin = 180,
+            preRecoveryEdits = mapOf(Coord(12, 12) to ModuleValue.ONE, Coord(14, 14) to ModuleValue.ERASED))
+        var calls = 0
+        withDialog(settings, detector = { image, bitmap, previous, stop ->
+            calls++
+            assertEquals(70, previous.blackMax)
+            PreprocessGridDetection.detect(image, bitmap, previous, stop) { _, _ ->
+                InitialGridEstimate(1, quad, InitialGridSource.PERIODICITY,
+                    mapOf(FinderRole.TOP_LEFT to PointD(50.0, 50.0)), FinderPolarity.NORMAL)
+            }
+        }) { dialog, host, _, _ ->
+            click(dialog, "格子を自動推定")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, calls)
+            val draft = requireNotNull(host.session).captureDraft()
+            assertEquals(settings.preRecoveryEdits, draft.settings.preRecoveryEdits)
+            assertEquals(70, draft.settings.blackMax)
+            assertEquals(180, draft.settings.whiteMin)
+            assertEquals(PolarityMode.NORMAL, draft.settings.polarity)
+            assertEquals(1, draft.settings.manualFinders.size)
+            assertTrue(draft.cellEdits.undo().isNotEmpty())
+            assertTrue(draft.cellEdits.edits.isEmpty())
+        }
+    }
+
+    @Test fun cancelledEstimateCannotReplaceTheDraftWhenItsWorkerFinishes() {
+        val tasks = ArrayDeque<Runnable>()
+        var queued = false
+        withDialog(PreprocessSettings(lmCorrectionEnabled = false), worker = Executor {
+            if (queued) tasks.addLast(it) else it.run()
+        }, detector = { _, _, _, _ -> error("cancelled worker must not apply") }) { dialog, host, _, _ ->
+            val before = requireNotNull(host.session).captureDraft().settings
+            queued = true
+            click(dialog, "格子を自動推定")
+            val progress = ShadowDialog.getLatestDialog() as AlertDialog
+            progress.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            while (tasks.isNotEmpty()) tasks.removeFirst().run()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(before, requireNotNull(host.session).captureDraft().settings)
+        }
+    }
+
+    @Test fun failedEstimateKeepsTheEntireDraft() {
+        withDialog(detector = { _, _, _, _ -> error("synthetic detection failure") }) { dialog, host, _, _ ->
+            val before = requireNotNull(host.session).captureDraft().settings
+            click(dialog, "格子を自動推定")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(before, requireNotNull(host.session).captureDraft().settings)
+        }
+    }
+
+    @Test fun missingEstimateKeepsCornersAndVersionButClearsFinderAssignments() {
+        val quad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0), PointD(220.0, 220.0), PointD(20.0, 220.0))
+        val settings = PreprocessSettings(version = 3, manualQuad = quad, logicalGridAssigned = true,
+            lmCorrectionEnabled = false, manualFinders = mapOf(FinderRole.TOP_LEFT to PointD(50.0, 50.0)))
+        withDialog(settings, detector = { image, bitmap, previous, stop ->
+            PreprocessGridDetection.detect(image, bitmap, previous, stop) { _, _ -> null }
+        }) { dialog, host, _, _ ->
+            click(dialog, "格子を自動推定")
+            shadowOf(Looper.getMainLooper()).idle()
+            val after = requireNotNull(host.session).captureDraft().settings
+            assertEquals(3, after.version)
+            assertEquals(quad, after.manualQuad)
+            assertTrue(after.manualFinders.isEmpty())
+            assertTrue(after.logicalGridAssigned)
         }
     }
 

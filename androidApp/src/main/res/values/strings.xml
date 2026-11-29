@@ -242,4 +242,5 @@
     <string name="image_distortion_unavailable">No usable landmarks or distortion mapping were found. Only ordinary analysis was performed.</string>
     <string name="threshold_enter_value">Enter value</string>
     <string name="threshold_enter_value_for">Enter value: %1$s</string>
+    <string name="estimate_grid">Estimate grid automatically</string>
 </resources>

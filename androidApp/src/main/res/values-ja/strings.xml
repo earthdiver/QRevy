@@ -238,4 +238,5 @@
     <string name="image_distortion_unavailable">曲面補正に使える目印・座標変換が得られなかったため、通常の解析のみを行いました。</string>
     <string name="threshold_enter_value">数値入力</string>
     <string name="threshold_enter_value_for">数値入力: %1$s</string>
+    <string name="estimate_grid">格子を自動推定</string>
 </resources>

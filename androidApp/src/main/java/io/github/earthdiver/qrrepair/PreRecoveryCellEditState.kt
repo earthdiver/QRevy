@@ -147,6 +147,51 @@ internal class PreRecoveryCellEditState(
     /** Preserves values, provenance, selection and both history stacks on the same image cells. */
     fun transposeCoordinates() = transformCoordinates { Coord(it.y, it.x) }
 
+    /** Re-estimation is transactional, including edits that can still be restored by Undo/Redo. */
+    fun remapToGrid(previous: io.github.earthdiver.qrrepair.core.GridGeometry,
+                    next: io.github.earthdiver.qrrepair.core.GridGeometry,
+                    priorityAllowed: Set<Coord>): Boolean {
+        val required = (mutableEdits.keys + mutablePrioritySearch +
+            undo.flatMap { it.values.keys } + redo.flatMap { it.values.keys }).toSet()
+        val targets = (0 until next.dimension).flatMap { y -> (0 until next.dimension).map { x -> Coord(x, y) } }
+        val points = targets.associateWith { next.moduleToImage(it.x.toDouble(), it.y.toDouble()) }
+        val mapping = mutableMapOf<Coord, Coord>()
+        for (coord in required) {
+            val point = previous.moduleToImage(coord.x.toDouble(), coord.y.toDouble())
+            val target = targets.minBy { points.getValue(it).distanceTo(point) }
+            val center = points.getValue(target)
+            val pitch = listOf(Coord(target.x + 1, target.y), Coord(target.x - 1, target.y),
+                Coord(target.x, target.y + 1), Coord(target.x, target.y - 1))
+                .mapNotNull { points[it]?.distanceTo(center) }.minOrNull() ?: return false
+            if (center.distanceTo(point) > pitch * .5 || target in mapping.values) return false
+            mapping[coord] = target
+        }
+        val priorities = mutablePrioritySearch + (undo + redo).flatMap { entry ->
+            entry.values.filterValues { it?.prioritySearch == true }.keys
+        }
+        if (priorities.any { mapping[it] !in priorityAllowed }) return false
+        // Selection has no data provenance; clear it when changing the grid, as in the browser.
+        selection = CellEditSelection.EMPTY
+        lastChangedCells = emptySet()
+        fun clearSelections(history: ArrayDeque<Transaction>) {
+            val entries = history.map { it.copy(selection = CellEditSelection.EMPTY) }
+            history.clear(); history.addAll(entries)
+        }
+        clearSelections(undo); clearSelections(redo)
+        transformCoordinates { mapping.getValue(it) }
+        return true
+    }
+
+    fun replaceWith(other: PreRecoveryCellEditState) {
+        mutableEdits.clear(); mutableEdits.putAll(other.mutableEdits)
+        mutableSoftEdits.clear(); mutableSoftEdits.addAll(other.mutableSoftEdits)
+        mutablePrioritySearch.clear(); mutablePrioritySearch.addAll(other.mutablePrioritySearch)
+        undo.clear(); undo.addAll(other.undo)
+        redo.clear(); redo.addAll(other.redo)
+        selection = other.selection
+        lastChangedCells = other.lastChangedCells
+    }
+
     private fun transformCoordinates(transform: (Coord) -> Coord) {
         fun <T> Map<Coord, T>.transformed(): Map<Coord, T> = entries.associate { transform(it.key) to it.value }
 

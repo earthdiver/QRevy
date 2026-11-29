@@ -48,6 +48,8 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
         provisionalWhiteMin = estimate?.whiteMin ?: 160
     }
 
+    var unknownColorClusters = initial.unknownColorClusters
+
     var distortionCorrection = initial.distortionCorrection
     var mirroredInput = initial.mirroredInput
     var imageAdjustment = initial.imageAdjustment
@@ -99,7 +101,7 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
             provisionalWhiteMin = provisionalWhiteMin,
             blackMax = blackMax,
             whiteMin = whiteMin,
-            unknownColorClusters = initial.unknownColorClusters,
+            unknownColorClusters = unknownColorClusters,
             useUnknownColorClusters = controls.useUnknownColors,
             useUniformRegionUnknowns = controls.useUniformRegions,
             quietZoneCorrection = initial.quietZoneCorrection,

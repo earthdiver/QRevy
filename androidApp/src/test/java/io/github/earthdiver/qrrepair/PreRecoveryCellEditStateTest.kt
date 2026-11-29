@@ -7,6 +7,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreRecoveryCellEditStateTest {
+    private fun grid(offset: Double = 0.0): io.github.earthdiver.qrrepair.core.GridGeometry {
+        val q = io.github.earthdiver.qrrepair.core.ImageQuad(
+            io.github.earthdiver.qrrepair.core.PointD(offset, 0.0), io.github.earthdiver.qrrepair.core.PointD(200.0 + offset, 0.0),
+            io.github.earthdiver.qrrepair.core.PointD(200.0 + offset, 200.0), io.github.earthdiver.qrrepair.core.PointD(offset, 200.0))
+        return io.github.earthdiver.qrrepair.core.GridGeometry(1, io.github.earthdiver.qrrepair.core.FinderRole.TOP_LEFT,
+            30.0, 30.0, 10.0, 0.0, q, io.github.earthdiver.qrrepair.core.GeometryModel.MANUAL_PROJECTIVE)
+    }
+
+    @Test fun gridEstimationPreservesSourcesAndHistoryAtImagePositions() {
+        val fixed = Coord(12, 12)
+        val soft = Coord(13, 13)
+        val priority = Coord(14, 14)
+        val state = PreRecoveryCellEditState(mapOf(fixed to ModuleValue.ONE, soft to ModuleValue.ZERO),
+            emptySet(), initialSoftEdits = setOf(soft))
+        state.setPrioritySearch(listOf(priority))
+        state.undo()
+        assertTrue(state.remapToGrid(grid(), grid(10.0), setOf(Coord(13, 14))))
+        assertEquals(CellEditSource.FIXED, state.sourceAt(Coord(11, 12)))
+        assertEquals(CellEditSource.TENTATIVE, state.sourceAt(Coord(12, 13)))
+        state.redo()
+        assertEquals(setOf(Coord(13, 14)), state.prioritySearch)
+        state.undo(); state.undo()
+        assertTrue(state.edits.isEmpty())
+        state.redo()
+        assertEquals(ModuleValue.ONE, state.edits[Coord(11, 12)])
+    }
+
+    @Test fun gridEstimationRejectsLostEditsAndInvalidPriorityHistoryAtomically() {
+        val state = PreRecoveryCellEditState(mapOf(Coord(0, 12) to ModuleValue.ONE), emptySet())
+        val before = state.edits.toMap()
+        org.junit.Assert.assertFalse(state.remapToGrid(grid(), grid(20.0), emptySet()))
+        assertEquals(before, state.edits)
+        state.setPrioritySearch(listOf(Coord(12, 12))); state.undo()
+        org.junit.Assert.assertFalse(state.remapToGrid(grid(), grid(), emptySet()))
+        assertEquals(before, state.edits)
+        state.redo()
+        assertEquals(setOf(Coord(12, 12)), state.prioritySearch)
+    }
+
     @Test fun loweringPriorityLimitPreservesMarksAcrossCopies() {
         val coords = (0 until 14).map { Coord(it, 12) }
         val state = PreRecoveryCellEditState(emptyMap(), emptySet(), priorityLimit = 14)

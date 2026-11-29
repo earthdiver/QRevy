@@ -19,6 +19,7 @@ internal data class BasicSettingsPageActions(
     val applyPerspectiveCorrection: () -> Unit,
     val beginFinderPlacement: (FinderRole) -> Unit,
     val beginFinderRemoval: () -> Boolean,
+    val estimateGrid: () -> Unit = {},
     val clearPerspectiveCorrection: () -> Unit = {},
 )
 
@@ -53,6 +54,7 @@ internal class PreRecoveryBasicSettingsPage(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
 
+            addView(buttonFactory(context.getString(R.string.estimate_grid), actions.estimateGrid))
             addView(buttonFactory(context.getString(R.string.details), actions.openDetails))
             lateinit var nudgeStepButton: Button
             nudgeStepButton = buttonFactory(context.getString(R.string.nudge_step, nudgeStepLabels[nudgeStepIndex])) {
