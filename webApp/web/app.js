@@ -64,6 +64,7 @@ $('ordinaryDetailed').onclick=async()=>{ $('ordinaryDialog').close();try{await i
 $('reopenOrdinary').onclick=()=>{if(ordinaryResult?.workspaceId===state.id)showOrdinaryResult(ordinaryResult);};
 $('ordinaryClose').onclick=()=>{$('ordinaryDialog').close();};
 async function runAutomatic(mode='initial'){
+ if(state.image)state.settings.uniformUnknown=true;
  if(recoveryWorker.pending)await recoveryWorker.pending.promise.catch(()=>{});
  const session=mode==='initial'?{mode,firstRun:!automaticStarted,input:{matrix:clone(state.matrix),settings:clone(state.settings)},reports:[]}:state.automatic;
  if(!session)return;automaticDetailsRequested=false;automaticStarted=true;session.mode=mode;state.automatic=session;state.automaticTrial=null;state.oneTimeSingleSegment=false;

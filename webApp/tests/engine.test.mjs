@@ -180,7 +180,7 @@ test('sampling rounds luminance and classifies unknown colors from pre-adjustmen
 test('quick repair retains its automatic policy through current QRR and replays the selected input',()=>{
  const matrix=run({action:'demo',text:'AUTOMATIC POLICY',damage:true});
  const r=run({action:'quickRecover',matrix,settings:{version:(matrix.text.split('\n').length-17)/4},firstRun:true});
- assert.ok(r.automatic.selectedIndex>=0);
+ assert.ok(r.automatic.selectedIndex>=0);assert.equal(r.settings.uniformUnknown,false);
  const c=r.candidates[r.automatic.selectedIndex];assert.equal(c.text,'AUTOMATIC POLICY');
  const h={label:'Quick automatic repair',kind:'AUTO_RECOVERY',matrix:c.input,source:c.input,settings:c.settings,automaticScanAssumption:c.automaticScanAssumption,automaticScanListExtension:c.automaticScanListExtension,samplingInverted:c.samplingInverted};
  const encoded=run({action:'qrrEncode',id:'quick-policy',history:JSON.stringify([h]),cursor:0});assert.equal(encoded.version,CURRENT_QRR_VERSION);
@@ -230,6 +230,13 @@ test('automatic image repair tries inverted polarity when no polarity was specif
  const first=4*pitch+(pitch-1)/2,last=first+(n-1)*pitch;
  const result=run({action:'quickRecoverImage',width,height:width,pixels,firstRun:true,settings:{version:(n-17)/4,quad:[first,first,last,first,last,last,first,last],assigned:false,automatic:false,black:64,white:192}});
  assert.ok(result.automatic.selectedIndex>=0);assert.equal(result.candidates[result.automatic.selectedIndex].text,'AUTO POLARITY');
+ assert.equal(result.settings.uniformUnknown,true);assert.equal(result.candidates[result.automatic.selectedIndex].settings.uniformUnknown,true);
+});
+
+test('failed automatic image repair keeps uniform-region detection enabled for detailed analysis',()=>{
+ const width=64,pixels=new Uint32Array(width*width).fill(0xffffff);
+ const result=run({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1,uniformUnknown:false},firstRun:true});
+ assert.equal(result.automatic.selectedIndex,-1);assert.equal(result.settings.uniformUnknown,true);
 });
 
 test('QRR correctable fixed cells become hard pins when corrections are disabled again',()=>{

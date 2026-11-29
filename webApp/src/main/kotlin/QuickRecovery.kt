@@ -35,6 +35,7 @@ internal object QuickRecovery {
                 confirmedFinderPolarity=FinderPolarity.NORMAL,preRecoveryEdits=priority.associateWith{ModuleValue.ERASED},preRecoverySoftEdits=emptySet(),
                 preRecoveryPrioritySearch=priority)
         }else{
+            s=s.copy(useUniformRegionUnknowns=true)
             img=image(o)
             if(s.manualQuad==null){
                 val cancellation=RecoveryCancellation{budget.stopped()}

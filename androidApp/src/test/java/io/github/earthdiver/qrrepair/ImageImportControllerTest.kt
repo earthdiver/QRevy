@@ -87,6 +87,7 @@ class ImageImportControllerTest {
             estimateGrid = { _, _, cancellation -> now += 2000; cancellation.check(); grid },
             automaticScan = { _, saved, budget ->
                 assertEquals(grid.moduleCenterQuad, saved.manualQuad)
+                assertTrue(saved.useUniformRegionUnknowns)
                 assertTrue(budget.firstRun)
                 assertEquals(3500L, budget.remainingMillis)
                 now += 3500
@@ -162,6 +163,7 @@ class ImageImportControllerTest {
         assertEquals(2, reads)
         assertEquals(1, estimates)
         assertNull(result.automaticResult)
+        assertFalse(result.settings.useUniformRegionUnknowns)
         assertTrue(result.initialization.initialized)
         assertFalse(result.source.bitmap.isRecycled)
         result.source.bitmap.recycle()
@@ -205,6 +207,7 @@ class ImageImportControllerTest {
             automaticScan = { _, saved, _ ->
                 calls++
                 assertEquals(grid.moduleCenterQuad, saved.manualQuad)
+                assertTrue(saved.useUniformRegionUnknowns)
                 assertEquals(18, saved.effectiveDataEccMismatchLimit)
                 QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()))
             })
@@ -216,6 +219,7 @@ class ImageImportControllerTest {
         assertEquals(1, calls)
         assertSame(grid, result.initialGrid)
         assertSame(result.settings, result.initialization.settings)
+        assertTrue(result.settings.useUniformRegionUnknowns)
         assertFalse(result.settings.distortionCorrection)
         assertEquals(0, result.settings.knownBitErrorLimit)
         result.source.bitmap.recycle()

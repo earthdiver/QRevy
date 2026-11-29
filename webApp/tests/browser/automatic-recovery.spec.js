@@ -40,6 +40,7 @@ test('image LM preference starts enabled and survives saving and reopening the w
   await ready(page);await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');
   await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
   const initial=await savedWork(page);expect(initial.session.history[initial.session.cursor].settings.lmEnabled).toBe(true);
+  expect(initial.session.history[initial.session.cursor].settings.uniformUnknown).toBe(false);
   await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();
   await expect(page.locator('#refine')).toBeChecked();await page.locator('#refine').uncheck();
   await expect(page.locator('#recover')).toBeEnabled();const disabled=await savedWork(page);
@@ -53,6 +54,7 @@ test('automatic text repair retains execution conditions across detailed edits a
   await chooseDetailed(page);
   const original=await savedWork(page),auto=original.session.history.filter(h=>h.automatic).at(-1);
   expect(auto).toBeDefined();
+  expect(original.session.history[original.session.cursor].settings.uniformUnknown).toBe(false);
   await page.locator('[data-tab="input"]').click();await changeRecoverySetting(page,'#known','selectOption','2');
   await changeRecoverySetting(page,'#utf8','check');
   const edited=await savedWork(page),retained=edited.session.history.filter(h=>h.automatic).at(-1);
@@ -188,5 +190,22 @@ test('image imports run automatic repair and retain the image and selected conte
   await chooseDetailed(page);await expect(page.locator('#imageView')).toBeEnabled();
   const saved=await savedWork(page);expect(saved.session.image).toMatch(/^data:image\//);
   expect(saved.session.history.some(h=>h.automaticScanAssumption)).toBe(true);
+  expect(saved.session.history[saved.session.cursor].settings.uniformUnknown).toBe(true);
   await page.locator('[data-tab="results"]').click();await expect(page.locator('#payload')).toHaveValue('QRevy repaired.');
+});
+
+test('automatic image repair keeps uniform regions enabled after failure and restores a saved OFF choice',async({page})=>{
+  await ready(page);
+  const data=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=120;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,120,120);return c.toDataURL().split(',')[1];});
+  await page.locator('#imageFile').setInputFiles({name:'blank-synthetic.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+  await page.locator('#cropApply').click();await expect(page.locator('#automaticDialog')).toBeVisible({timeout:60000});
+  await page.locator('#automaticDetailed').click();await expect(page.locator('#automaticDialog')).not.toBeVisible();
+  await expect(page.locator('#recover')).toBeDisabled();
+  const failed=await savedWork(page);expect(failed.session.history[failed.session.cursor].settings.uniformUnknown).toBe(true);
+  await page.locator('.steps [data-tab="input"]').click();await page.locator('#uniformUnknown').uncheck();
+  const disabled=await savedWork(page);expect(disabled.session.history[disabled.session.cursor].settings.uniformUnknown).toBe(false);
+  await page.locator('.steps [data-tab="input"]').click();await page.locator('#uniformUnknown').check();
+  await page.locator('#sessionFile').setInputFiles({name:'uniform-choice.qrpwa',mimeType:'application/json',buffer:disabled.bytes});
+  await expect(page.locator('#uniformUnknown')).not.toBeChecked();
+  const restored=await savedWork(page);expect(restored.session.history[restored.session.cursor].settings.uniformUnknown).toBe(false);
 });

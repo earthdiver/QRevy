@@ -108,7 +108,7 @@ internal fun PreprocessSettings.hasOnlyErasedTextEdits(): Boolean = !photographi
 class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
     fun run(image: LumaImage, settings: PreprocessSettings,
         budget: AutomaticScanBudget = AutomaticScanBudget()): QuickAutoRecoveryResult =
-        runInternal(image, settings, budget, textMatrix = false)
+        runInternal(image, settings.copy(useUniformRegionUnknowns = true), budget, textMatrix = false)
 
     /** The rendered TXT grid has exact cell positions; only explicit stars authorize assignments. */
     fun runTextMatrix(image: LumaImage, settings: PreprocessSettings,
@@ -130,7 +130,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         if (textMatrix) trace?.event("INPUT_MODE", "TEXT_MATRIX fixedSampling=true priorityMarks=${textPriority.size} priorityCountLimit=false")
         trace?.event("INPUT", "size=${image.width}x${image.height} version=${settings.version} " +
             "logicalAssigned=${settings.logicalGridAssigned} polarity=${settings.confirmedFinderPolarity} " +
-            "quad=${settings.manualQuad} timeLimits=${budget.timeLimitsEnabled}")
+            "quad=${settings.manualQuad} uniformRegions=${settings.useUniformRegionUnknowns} timeLimits=${budget.timeLimitsEnabled}")
         val memory = RecoveryMemoryPolicy.current()
         val retention = RecoveryRetentionBudget(minOf(memory.retainedBytes, 8L * 1024 * 1024),
             maxCandidates = 32, workingLimitBytes = minOf(memory.workingBytes, 16L * 1024 * 1024))

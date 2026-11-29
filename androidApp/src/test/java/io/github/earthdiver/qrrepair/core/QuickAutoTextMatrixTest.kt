@@ -63,6 +63,7 @@ class QuickAutoTextMatrixTest {
             assertEquals(original.prioritySearchCoordinates(), entry.attempt.matrix.prioritySearchCoordinates())
             assertFalse(entry.profile!!.settings.lmCorrectionEnabled)
             assertFalse(entry.profile.settings.distortionCorrection)
+            assertFalse(entry.profile.settings.useUniformRegionUnknowns)
             assertFalse(trace.report().contains("LM: START"))
             assertFalse(trace.report().contains("CURVE_GENERATION: START"))
         }

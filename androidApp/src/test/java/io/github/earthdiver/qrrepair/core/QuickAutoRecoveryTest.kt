@@ -7,6 +7,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QuickAutoRecoveryTest {
+    @Test fun automaticImageRepairErasesUniformDamageAndRetainsTheChoiceInItsResult() {
+        val payload = "AUTOMATIC OCCLUSION"
+        val code = Encoder.encode(payload, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 3)).matrix
+        val n = code.width; val pitch = 8; val margin = 32; val size = (n + 8) * pitch
+        val image = LumaImage(size, size, IntArray(size * size) { i ->
+            val x = i % size / pitch - 4; val y = i / size / pitch - 4
+            if (x !in 0 until n || y !in 0 until n || (x in 10..14 && y in 10..14)) 255
+            else if (code[x, y].toInt() == 1) 0 else 255
+        })
+        val first = margin + 3.5; val last = first + (n - 1) * pitch
+        val settings = PreprocessSettings(version = 3, automaticThresholds = false, blackMax = 64, whiteMin = 192,
+            manualQuad = ImageQuad(PointD(first, first), PointD(last, first), PointD(last, last), PointD(first, last)),
+            logicalGridAssigned = true, confirmedFinderPolarity = FinderPolarity.NORMAL, lmCorrectionEnabled = false)
+        val result = QuickAutoRecovery().run(image, settings, AutomaticScanBudget(clockMillis = { 0L }))
+        assertEquals(payload, result.selected?.text)
+        val selected = result.recovery.entries.first { it.candidate.identity() == result.selected!!.identity() }
+        assertTrue(selected.profile!!.settings.useUniformRegionUnknowns)
+        for (y in 10..14) for (x in 10..14) assertEquals("$x,$y", ModuleValue.ERASED, selected.attempt.matrix[x, y].value)
+        assertFalse(settings.useUniformRegionUnknowns)
+    }
+
     @Test fun erasedOuterColumnsRecoverFromAnAutomaticallyAnchoredGrid() {
         val payload = "GRID ANCHOR 42"
         val qr = Encoder.encode(payload, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 3))
@@ -79,6 +100,9 @@ class QuickAutoRecoveryTest {
             assertFalse(saved.lmCorrectionEnabled)
             assertSame(savedLm, saved.lmGeometry)
             assertFalse(saved.distortionCorrection)
+            assertFalse(saved.useUniformRegionUnknowns)
+            assertTrue(result.recovery.entries.isNotEmpty())
+            assertTrue(result.recovery.entries.all { it.profile?.settings?.useUniformRegionUnknowns == true })
             assertEquals(11, saved.effectiveDataEccMismatchLimit)
         }
     }

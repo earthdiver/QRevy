@@ -179,6 +179,7 @@ internal class ImageImportController(
                 trace?.event("STANDARD_SCAN", "durationMs=${trace.elapsedMillis - standardStarted} decoded=${standardResult != null}")
                 val initialization = InitialImageAnalysis(p, adjusted, PreprocessSettings(
                     photographicSource = true,
+                    useUniformRegionUnknowns = automaticRepair,
                     imageAdjustment = imageAdjustment,
                     distortionCorrection = distortionCorrection,
                     automaticThresholds = true,
