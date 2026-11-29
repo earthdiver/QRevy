@@ -18,9 +18,8 @@ class ErrorLimitSessionCodecTest {
             RecoveryHistoryEntry(kind = HistoryEventKind.SETTINGS, label = "Limits",
                 snapshot = RecoverySnapshot(null, null, null, -1, it))
         }, historyCursor = 3)
-        val bytes = RecoverySessionCodec.encode(original)
-        // Schema 40 has the same field layout, but a different meaning for Default.
-        ByteBuffer.wrap(bytes).putInt(4, 40)
+        // Schema 40 has the schema-42 field layout, but a different meaning for Default.
+        val bytes = SessionSchemaFixtures.downgrade(RecoverySessionCodec.encode(original), 40)
         val restored = RecoverySessionCodec.decode(bytes)
         assertEquals(3, restored.historyCursor)
         for ((index, entry) in restored.historyEntries.withIndex()) {
@@ -45,8 +44,7 @@ class ErrorLimitSessionCodecTest {
                     geometry = GridGeometry(1, FinderRole.TOP_LEFT, 20.0, 20.0, 3.0, 0.0).asProjective(),
                     workingMatrix = QrMatrix(21)))
             }) }
-            val bytes = RecoverySessionCodec.encode(original)
-            ByteBuffer.wrap(bytes).putInt(4, 40)
+            val bytes = SessionSchemaFixtures.downgrade(RecoverySessionCodec.encode(original), 40)
             val snapshot = RecoverySessionCodec.decode(bytes).historyEntries.single().snapshot
             val actual = requireNotNull(snapshot.preprocessSettings)
             if (mode != ErrorLimitMode.AUTOMATIC) assertEquals(settings, actual)
@@ -99,7 +97,7 @@ class ErrorLimitSessionCodecTest {
 
     @Test fun checksummedInvalidModeOrdinalsAreRejectedForEitherLimit() {
         val encoded = RecoverySessionCodec.encode(payload(PreprocessSettings()))
-        for (offsetFromEnd in listOf(42, 38)) {
+        for (offsetFromEnd in listOf(43, 39)) {
             for (invalid in listOf(-1, ErrorLimitMode.entries.size, Int.MAX_VALUE)) {
                 val altered = rewrite(encoded) { raw ->
                     ByteBuffer.wrap(raw).putInt(raw.size - offsetFromEnd, invalid)
@@ -115,7 +113,7 @@ class ErrorLimitSessionCodecTest {
     @Test fun currentSchemaRejectsMissingModeFieldsEvenWithAValidChecksum() {
         val encoded = RecoverySessionCodec.encode(payload(PreprocessSettings()))
         val missing = rewrite(encoded) { raw ->
-            raw.copyOfRange(0, raw.size - 42) + raw.copyOfRange(raw.size - 34, raw.size)
+            raw.copyOfRange(0, raw.size - 43) + raw.copyOfRange(raw.size - 35, raw.size)
         }
         assertThrows(RecoverySessionCodec.CorruptSessionException::class.java) {
             RecoverySessionCodec.decode(missing)

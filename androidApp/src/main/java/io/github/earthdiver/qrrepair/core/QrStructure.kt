@@ -114,7 +114,27 @@ class MatrixSampler(
                 matrix.setImageMargin(x, y, margin.roundToInt().coerceIn(0, 254))
             }
         }
+        if (settings.useUniformRegionUnknowns) markUniformRegionsUnknown(matrix, observations)
         return matrix to stats
+    }
+
+    /** Erases image readings inside detected uniform occlusions; [set] also clears their image margins. */
+    private fun markUniformRegionsUnknown(matrix: QrMatrix, observations: Array<ModuleObservation?>) {
+        val d = matrix.dimension
+        val values = IntArray(d * d) { index ->
+            when (matrix[index % d, index / d].value) {
+                ModuleValue.ZERO -> UniformRegionDetector.LIGHT
+                ModuleValue.ONE -> UniformRegionDetector.DARK
+                ModuleValue.ERASED -> UniformRegionDetector.UNKNOWN
+            }
+        }
+        val template = UniformRegionDetector.fixedPatternTemplate(
+            d, Version.getVersionForNumber((d - 17) / 4).alignmentPatternCenters)
+        val luminance = DoubleArray(d * d) { observations[it]?.mean ?: Double.NaN }
+        val marked = UniformRegionDetector.detect(d, values, template, luminance)
+        for (index in marked.indices) if (marked[index]) {
+            matrix.set(index % d, index / d, ModuleValue.ERASED, 0f, ModuleSource.IMAGE)
+        }
     }
 
     private fun estimateFinderThreshold(geometry: GridGeometry, override: Double?): SamplingStats {

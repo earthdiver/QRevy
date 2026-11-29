@@ -17,7 +17,7 @@ internal fun settingsJson(s: PreprocessSettings) = mapOf(
     "formatLimitMode" to (if(s.formatMismatchLimitMode==ErrorLimitMode.MANUAL && s.formatMismatchLimit==null) "UNLIMITED" else s.formatMismatchLimitMode.name),"dataLimitMode" to (if(s.dataEccMismatchLimitMode==ErrorLimitMode.MANUAL && s.dataEccMismatchLimit==null) "UNLIMITED" else s.dataEccMismatchLimitMode.name),
     "formatLimit" to (s.formatMismatchLimit ?: 6),"dataLimit" to (s.dataEccMismatchLimit ?: 20),
     "partial" to s.partialBitSearchLimit,"list" to s.listDecodingAdditionalErrors,"known" to s.knownBitErrorLimit,
-    "colorUnknown" to s.useUnknownColorClusters,"colorClusters" to s.unknownColorClusters.flatMap { listOf(it.l100,it.a100,it.b100,it.maxDeltaE100) },"curved" to s.distortionCorrection,"neighborhood" to s.searchQuadNeighborhood,
+    "colorUnknown" to s.useUnknownColorClusters,"uniformUnknown" to s.useUniformRegionUnknowns,"colorClusters" to s.unknownColorClusters.flatMap { listOf(it.l100,it.a100,it.b100,it.maxDeltaE100) },"curved" to s.distortionCorrection,"neighborhood" to s.searchQuadNeighborhood,
     "brightness" to s.imageAdjustment.brightness,"contrast" to s.imageAdjustment.contrast,"toneInvert" to s.imageAdjustment.inverted,"photographicSource" to s.photographicSource,"orientation" to 0,
     "imageOps" to listOf(mapOf("type" to "source", "angle" to s.rotationDegrees, "quad" to s.perspectiveCorrectionQuad?.let(::quadJson), "version" to s.version, "legacyAngle" to s.legacyImageRotationDegrees) + (if(s.legacyImageRotationDegrees!=null) mapOf("legacyRaster" to "android") else emptyMap())))
 
@@ -67,7 +67,7 @@ internal object Sessions {
                 dataEccMismatchLimit=edits.dataEccMismatchLimit,partialBitSearchLimit=edits.partialBitSearchLimit,
                 listDecodingAdditionalErrors=edits.listDecodingAdditionalErrors,knownBitErrorLimit=edits.knownBitErrorLimit,
                 distortionCorrection=edits.distortionCorrection,searchQuadNeighborhood=edits.searchQuadNeighborhood,
-                useUnknownColorClusters=edits.useUnknownColorClusters,unknownColorClusters=edits.unknownColorClusters,photographicSource=edits.photographicSource)
+                useUnknownColorClusters=edits.useUnknownColorClusters,useUniformRegionUnknowns=edits.useUniformRegionUnknowns,unknownColorClusters=edits.unknownColorClusters,photographicSource=edits.photographicSource)
             val selected=h.obj("selection").let { selection ->
                 if(selection.int("version")==0) null else {
                     val words=selection.obj("codewords");val data=ByteArray(Interop.length(words)) { index ->

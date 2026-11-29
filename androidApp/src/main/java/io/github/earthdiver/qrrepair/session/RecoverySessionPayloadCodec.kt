@@ -324,6 +324,7 @@ internal object RecoverySessionPayloadCodec {
         settings.lmGeometry?.let { require(settings.lmCorrectionEnabled && settings.logicalQuad != null && it.version == settings.version && it.warp == null) }
         writeGeometry(out, settings.lmGeometry)
         out.writeBoolean(settings.lmCorrectionEnabled)
+        out.writeBoolean(settings.useUniformRegionUnknowns)
     }
 
     private fun readPreprocessSettings(input: DataInputStream, formatVersion: Int): PreprocessSettings {
@@ -479,6 +480,11 @@ internal object RecoverySessionPayloadCodec {
                 lmCorrectionEnabled = if (formatVersion >= 35) {
                     val flag = input.readUnsignedByte()
                     requireCorrupt(flag in 0..1, "invalid LM correction flag")
+                    flag == 1
+                } else false,
+                useUniformRegionUnknowns = if (formatVersion >= 43) {
+                    val flag = input.readUnsignedByte()
+                    requireCorrupt(flag in 0..1, "invalid uniform-region flag")
                     flag == 1
                 } else false,
                 rotationDegrees = rotation,

@@ -207,8 +207,12 @@ class ImageAdjustmentSessionCodecTest {
     }
 
     private fun rewrite(encoded: ByteArray, version: Int = RecoverySessionCodec.CURRENT_VERSION, transform: (ByteArray) -> ByteArray): ByteArray {
-        val current = GZIPInputStream(ByteArrayInputStream(encoded, 48, encoded.size - 48)).use { it.readBytes() }
         val sourceVersion = ByteBuffer.wrap(encoded).getInt(4)
+        val stored = GZIPInputStream(ByteArrayInputStream(encoded, 48, encoded.size - 48)).use { it.readBytes() }
+        // Offsets below use the schema-42 layout; the schema-43 uniform-region choice is restored afterwards.
+        val storedPayload = if (sourceVersion >= SessionSchemaFixtures.UNIFORM_REGION_SCHEMA) RecoverySessionCodec.decode(encoded) else null
+        val current = storedPayload?.let { SessionSchemaFixtures.withoutUniformRegionChoice(stored, it) } ?: stored
+        val uniformChoice: Byte = if (storedPayload?.historyEntries?.single()?.snapshot?.preprocessSettings?.useUniformRegionUnknowns == true) 1 else 0
         // Mutations below address the existing settings fields in a single schema-35 entry.
         val decoded = if (sourceVersion >= 36) current.copyOf(current.size - 1) else current
         // One settings-bearing history entry: remove fields absent from the target schema.
@@ -226,7 +230,10 @@ class ImageAdjustmentSessionCodecTest {
             withoutDistortion.copyOfRange(0, withoutDistortion.size - 7) + withoutDistortion.copyOfRange(withoutDistortion.size - 3, withoutDistortion.size) else withoutDistortion
         val input = if (sourceVersion >= 27 && version < 27) withoutKnownBitLimit.copyOf(withoutKnownBitLimit.size - 1) else withoutKnownBitLimit
         val transformed = transform(input)
-        val raw = if (version >= 36) transformed + current.last() else transformed
+        val withChoice = if (version >= SessionSchemaFixtures.UNIFORM_REGION_SCHEMA)
+            transformed.copyOfRange(0, transformed.size - 3) + uniformChoice + transformed.copyOfRange(transformed.size - 3, transformed.size)
+        else transformed
+        val raw = if (version >= 36) withChoice + current.last() else withChoice
         val compressed = ByteArrayOutputStream().also { bytes -> GZIPOutputStream(bytes).use { it.write(raw) } }.toByteArray()
         return ByteArrayOutputStream().also { bytes -> DataOutputStream(bytes).use {
             it.writeInt(0x5152523A); it.writeInt(version); it.writeInt(raw.size); it.writeInt(compressed.size)

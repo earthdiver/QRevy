@@ -12,6 +12,12 @@ function nativeRotation(w,h,angle,x,y){const a=angle*Math.PI/180,c=Math.cos(a),s
 async function installFixtureHelpers(page){await page.evaluate(async()=>{
  const {execute}=await import('/engine/js/engine.js');window.run=r=>{const v=JSON.parse(execute(r));if(v.error)throw new Error(v.error);return v;};
  window.fixture=(w=1800,h=1800,ox=500,oy=500)=>{const matrix=run({action:'demo',text:'PARITY AUDIT',damage:false}),rows=matrix.text.split('\n'),n=rows.length,version=(n-17)/4,pitch=20;const image=document.createElement('canvas');image.width=w;image.height=h;const cx=image.getContext('2d');cx.fillStyle='white';cx.fillRect(0,0,w,h);cx.fillStyle='black';rows.forEach((r,y)=>[...r].forEach((v,x)=>{if(v==='1')cx.fillRect(ox+x*pitch,oy+y*pitch,pitch,pitch);}));const x=ox+9.5,y=oy+9.5,last=(n-1)*pitch;return {image,matrix,settings:{version,quad:[x,y,x+last,y,x+last,y+last,x,y+last],lmEnabled:false,assigned:true,automatic:false,black:64,white:192,quietZone:false}};};
+ // Schema 43 appended the uniform-region choice to each settings record. In a single disabled record it is the
+ // only trailing byte that enables the choice when set, so removing it gives the earlier field layout.
+ window.schema42=encoded=>{const bytes=Uint8Array.from(atob(encoded.raw),c=>c.charCodeAt(0)),base64=b=>{let s='';for(const v of b)s+=String.fromCharCode(v);return btoa(s);};
+  const enables=i=>{const probe=bytes.slice();probe[i]=1;try{return run({action:'qrrDecode',raw:base64(probe),version:encoded.version}).history[0].settings.uniformUnknown===true;}catch{return false;}};
+  const flags=[...Array(12).keys()].map(k=>bytes.length-1-k).filter(i=>bytes[i]===0&&enables(i));if(flags.length!==1)throw new Error('Unexpected QRR layout');
+  return {...encoded,raw:base64([...bytes.slice(0,flags[0]),...bytes.slice(flags[0]+1)])};};
  window.sample=(image,settings)=>{const rgba=image.getContext('2d').getImageData(0,0,image.width,image.height).data,pixels=Array.from({length:image.width*image.height},(_,i)=>(rgba[i*4]<<16)|(rgba[i*4+1]<<8)|rgba[i*4+2]);return run({action:'sample',width:image.width,height:image.height,pixels,settings}).matrix.text;};
 });}
 test('untransformed legacy QRR retains a large source image and its grid through rotation reset',async({page})=>{
@@ -19,8 +25,8 @@ test('untransformed legacy QRR retains a large source image and its grid through
  const f=await page.evaluate(async()=>{
   const {packQrr}=await import('/qrr.js'),{image,matrix,settings}=fixture(2400,1200,1300,200);
   const encoded=run({action:'qrrEncode',id:'large-zero',history:JSON.stringify([{matrix,source:matrix,settings:{...settings,imageOps:[]}}]),cursor:0});
-  // With no perspective tag or reference angle, the payload is also schema 41.
-  const qrr=await packQrr({...encoded,version:41}),png=await new Promise(r=>image.toBlob(r,'image/png'));
+  // Without the uniform-region choice, perspective tag or reference angle, the payload is also schema 41.
+  const qrr=await packQrr({...schema42(encoded),version:41}),png=await new Promise(r=>image.toBlob(r,'image/png'));
   return {expected:matrix.text,quad:settings.quad,qrr:[...new Uint8Array(await qrr.arrayBuffer())],png:[...new Uint8Array(await png.arrayBuffer())]};
  });
  await page.locator('#sessionFile').setInputFiles({name:'source-v41.qrr',mimeType:'application/octet-stream',buffer:Buffer.from(f.qrr)});await expect.poll(()=>page.locator('#attachImage').evaluate(el=>el.hidden)).toBe(false);
@@ -54,7 +60,7 @@ test('Android legacy rotation and perspective preserve every synthetic QR module
    const t=imageTransform(1800,1800,[op]),quad=mapPoints(settings.quad,t.fromSource);
    const encodedOp=angle===45&&!perspective?{...op,legacyAngle:null}:op;
    const encoded=run({action:'qrrEncode',id:'android-legacy',history:JSON.stringify([{matrix,source:matrix,settings:{...settings,quad,imageOps:[encodedOp]}}]),cursor:0});
-   const decoded=run({action:'qrrDecode',...encoded,...(angle===45?{version:41}:{})}).history[0].settings;
+   const decoded=run({action:'qrrDecode',...(angle===45?{...schema42(encoded),version:41}:encoded)}).history[0].settings;
    if(angle===45&&!perspective)quad.forEach((v,i)=>{if(Math.abs(v-rotatedQuad[i])>.001)throw new Error('Android coordinate mismatch');});
    checks.push({op:decoded.imageOps[0],text:sample(prepareImage(image,decoded.imageOps),decoded)});
   }

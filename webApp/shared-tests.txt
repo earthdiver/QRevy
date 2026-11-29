@@ -26,6 +26,7 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/session/PerspectiveSessio
 androidApp/src/test/java/io/github/earthdiver/qrrepair/session/RecoverySessionCodecTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/session/RecoverySessionContainerTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/session/RecoverySessionSizeTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/session/SessionSchemaFixtures.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/session/TentativeSessionCodecTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/BlockCandidateRevisionTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/BlockDerivationRetentionTest.kt
@@ -68,6 +69,7 @@ shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/SymbolExtentTest
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ThinPlateWarpInverseTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ThinPlateWarpTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/TwoFinderGridEstimatorTest.kt
+shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/UniformRegionDetectorTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/WuDecoderTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ImageResamplingTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/ZxingJavaGridDetectorTest.kt

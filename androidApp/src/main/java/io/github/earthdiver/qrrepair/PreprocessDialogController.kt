@@ -142,6 +142,10 @@ internal class PreprocessDialogController(
             isChecked = preprocessSettings.useUnknownColorClusters && preprocessSettings.unknownColorClusters.isNotEmpty()
             isEnabled = preprocessSettings.unknownColorClusters.isNotEmpty()
         }
+        val useUniformRegions = CheckBox(this).apply {
+            text = ui("大きな0/1の連続領域を不明領域（?）として扱う", "Treat large uniform 0/1 regions as unknown (?)")
+            isChecked = preprocessSettings.useUniformRegionUnknowns
+        }
         val lmCorrection = CheckBox(this).apply {
             text = ui("LM法で格子を補正", "Correct grid using LM")
             isChecked = editor.lmEnabled
@@ -227,6 +231,7 @@ internal class PreprocessDialogController(
             blackProgress = thresholds.blackMax,
             whiteProgress = thresholds.whiteMin - 1,
             useUnknownColors = useUnknownColors.isChecked,
+            useUniformRegions = useUniformRegions.isChecked,
             version = version.progress + 1,
             lockCorners = true,
             lockVersion = true,
@@ -315,6 +320,10 @@ internal class PreprocessDialogController(
         useUnknownColors.setOnCheckedChangeListener { _, checked ->
             invalidateSamplingPreview(); refreshLabels()
             noteDraftChange("unknown-colors", ui("色付き不明領域を変更", "Changed colored unknown regions"), if (checked) "ON" else "OFF")
+        }
+        useUniformRegions.setOnCheckedChangeListener { _, checked ->
+            invalidateSamplingPreview(); refreshLabels()
+            noteDraftChange("uniform-regions", ui("0/1の連続領域の扱いを変更", "Changed uniform 0/1 regions"), if (checked) "ON" else "OFF")
         }
         allowFixedCorrections.setOnCheckedChangeListener { _, checked ->
             refreshClassificationMatrix()
@@ -846,6 +855,7 @@ internal class PreprocessDialogController(
             whiteSeekBar = thresholds.white,
             enterWhiteValue = thresholdInputs.enterWhiteValue,
             useUnknownColors = useUnknownColors,
+            useUniformRegions = useUniformRegions,
             scrollContentFooter = formatControls.view,
             actions = BasicSettingsPageActions(
                 openDetails = { navigatePreprocessPage(PreprocessPage.DETAILS) },

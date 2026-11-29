@@ -23,7 +23,7 @@ class RecoverySessionCodecTest {
         assertEquals(settings, restored.preprocessSettings)
         assertEquals(matrix.prioritySearchCoordinates(), restored.workingMatrix!!.prioritySearchCoordinates())
         assertThrows(RecoverySessionCodec.CorruptSessionException::class.java) {
-            RecoverySessionCodec.decode(bytes.copyOf().also { ByteBuffer.wrap(it).putInt(4, 39) })
+            RecoverySessionCodec.decode(SessionSchemaFixtures.downgrade(bytes, 39))
         }
     }
 
@@ -41,7 +41,7 @@ class RecoverySessionCodecTest {
         assertTrue(actual.preRecoveryPrioritySearch.isEmpty())
         assertEquals(0, actual.knownBitErrorLimit)
         assertThrows(RecoverySessionCodec.CorruptSessionException::class.java) {
-            RecoverySessionCodec.decode(bytes.copyOf().also { ByteBuffer.wrap(it).putInt(4, 39) })
+            RecoverySessionCodec.decode(SessionSchemaFixtures.downgrade(bytes, 39))
         }
     }
 
@@ -95,7 +95,7 @@ class RecoverySessionCodecTest {
             val history = entry().let { it.copy(snapshot = it.snapshot.copy(
                 preprocessSettings = PreprocessSettings(), automaticScanAssumption = assumption)) }
             val payload = RecoverySessionCodec.Payload("legacy-automatic", 1L, UiMode.ANALYSIS, listOf(history), 0)
-            val raw = QrrContainerCodec.decode(RecoverySessionCodec.encode(payload)).bytes
+            val raw = SessionSchemaFixtures.schema42Raw(payload)
             // The single snapshot ends with the extension byte introduced in schema 39.
             val bytes = QrrContainerCodec.encode { it.write(raw, 0, raw.size - 1) }
                 .also { ByteBuffer.wrap(it).putInt(4, version) }
@@ -170,6 +170,24 @@ class RecoverySessionCodecTest {
         assertEquals(2, decoded.historyEntries.size)
         assertEquals(1, decoded.historyCursor)
         assertEquals(ModuleValue.ONE, decoded.historyEntries[1].snapshot.workingMatrix?.get(10, 10)?.value)
+    }
+
+    @Test fun uniformRegionChoiceRoundTripsAndOlderSessionsDefaultOff() {
+        for (enabled in listOf(false, true)) {
+            val original = settingsPayload(PreprocessSettings(useUniformRegionUnknowns = enabled))
+            val bytes = RecoverySessionCodec.encode(original)
+            assertEquals(original, RecoverySessionCodec.decode(bytes))
+            assertEquals(false, RecoverySessionCodec.decode(SessionSchemaFixtures.downgrade(bytes, 42))
+                .historyEntries.single().snapshot.preprocessSettings!!.useUniformRegionUnknowns)
+        }
+        val off = QrrContainerCodec.decode(RecoverySessionCodec.encode(settingsPayload(PreprocessSettings()))).bytes
+        val on = QrrContainerCodec.decode(RecoverySessionCodec.encode(settingsPayload(
+            PreprocessSettings(useUniformRegionUnknowns = true)))).bytes
+        val flag = off.indices.single { off[it] != on[it] }
+        off[flag] = 2
+        assertThrows(RecoverySessionCodec.CorruptSessionException::class.java) {
+            RecoverySessionCodec.decode(QrrContainerCodec.encode { it.write(off) })
+        }
     }
 
     @Test fun roundTripPreservesUnknownColorClusters() {
@@ -257,8 +275,7 @@ class RecoverySessionCodecTest {
 
     @Test fun olderSettingsDefaultOffAndMalformedNewLimitIsRejected() {
         fun raw(limit:Int):ByteArray {
-            val encoded=RecoverySessionCodec.encode(settingsPayload(PreprocessSettings(knownBitErrorLimit=limit)))
-            val current = GZIPInputStream(ByteArrayInputStream(encoded,48,encoded.size-48)).use { it.readBytes() }.dropLast(1).toByteArray()
+            val current = SessionSchemaFixtures.schema42Raw(settingsPayload(PreprocessSettings(knownBitErrorLimit=limit))).dropLast(1).toByteArray()
             // Schema 28 ends after the known-bit search limit.
             return current.copyOfRange(0, current.size - 8) + current.copyOfRange(current.size - 3, current.size)
         }
@@ -278,7 +295,8 @@ class RecoverySessionCodecTest {
     }
 
     private fun schema28Settings(encoded: ByteArray): ByteArray {
-        val raw = QrrContainerCodec.decode(encoded).bytes.dropLast(1).toByteArray()
+        val raw = SessionSchemaFixtures.withoutUniformRegionChoice(QrrContainerCodec.decode(encoded).bytes,
+            RecoverySessionCodec.decode(encoded)).dropLast(1).toByteArray()
         val legacy = raw.copyOfRange(0, raw.size - 8) + raw.copyOfRange(raw.size - 3, raw.size)
         return QrrContainerCodec.encode { it.write(legacy) }.also { ByteBuffer.wrap(it).putInt(4, 28) }
     }

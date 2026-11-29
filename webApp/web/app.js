@@ -13,7 +13,7 @@ import {getLanguage,t,translate} from './i18n.js';
 import {unpackQrr, packQrr} from './qrr.js';
 import { listSessions, saveSession, removeSession, removeAllSessions, exportWorkspace, importWorkspace, validateMatrix, validateSession, digest } from './storage.js';
 const $=id=>document.getElementById(id), clone=x=>structuredClone(x);
-const defaults={gridReference:false,visibleFinderRole:null,photographicSource:true,provisionalBlack:96,provisionalWhite:160,previewQuad:null,lmEnabled:true,confirmedPolarity:'UNKNOWN',finders:[],imageOps:[],toneInvert:false,priorityLimit:4,quietZone:true,version:1,quad:null,assigned:true,orientation:0,black:96,white:160,automatic:true,brightness:0,contrast:0,polarity:'AUTO',ecc:'',mask:-1,lockManual:true,single:false,utf8:false,formatLimitMode:'AUTOMATIC',dataLimitMode:'AUTOMATIC',formatLimit:6,dataLimit:20,partial:12,list:1,known:0,curved:false,neighborhood:false,warp:null,colorUnknown:false,colorClusters:[]};
+const defaults={gridReference:false,visibleFinderRole:null,photographicSource:true,provisionalBlack:96,provisionalWhite:160,previewQuad:null,lmEnabled:true,confirmedPolarity:'UNKNOWN',finders:[],imageOps:[],toneInvert:false,priorityLimit:4,quietZone:true,version:1,quad:null,assigned:true,orientation:0,black:96,white:160,automatic:true,brightness:0,contrast:0,polarity:'AUTO',ecc:'',mask:-1,lockManual:true,single:false,utf8:false,formatLimitMode:'AUTOMATIC',dataLimitMode:'AUTOMATIC',formatLimit:6,dataLimit:20,partial:12,list:1,known:0,curved:false,neighborhood:false,warp:null,colorUnknown:false,uniformUnknown:false,colorClusters:[]};
 let state={id:crypto.randomUUID(),name:'新しい作業',matrix:null,source:null,settings:{...defaults},history:[],cursor:-1,image:null,imageHash:null};
 let tab='input',mode='matrix',zoom=1,pan=false,selected=null,result=null,candidateIndex=0,imageElement=null,timer=null,busySince=0,workerProgress='',drag=null,dragStart=null,saveChain=Promise.resolve();
 let imagePixelsCache=null,imagePreview=null,tailData=null;
@@ -191,7 +191,7 @@ for(const key of Object.keys(defaults)){
    if(key==='black'||key==='white')state.settings.automatic=false;
    syncSettings();
    // Commit the new settings and all derived samples as one undo step.
-   if(state.image&&['black','white','automatic','polarity','brightness','contrast','toneInvert','curved','colorUnknown','assigned'].includes(key))await sample(false,{recordHistory:false});
+   if(state.image&&['black','white','automatic','polarity','brightness','contrast','toneInvert','curved','colorUnknown','uniformUnknown','assigned'].includes(key))await sample(false,{recordHistory:false});
    record('設定を変更');render();
   }catch(e){Object.assign(state,before);imagePixelsCache=null;restoreCurveChoices();syncSettings();render();report(e);}
  };
@@ -448,7 +448,7 @@ $('matrixToImage').onclick=async()=>{
       settings:{...clone(previous.settings),photographicSource:false,quad:null,finders:[],visibleFinderRole:null,assigned:false,orientation:0,grid:null,warp:null,previewQuad:null,
         imageOps:[],brightness:0,contrast:0,toneInvert:false,automatic:false,black:64,white:192,provisionalBlack:64,provisionalWhite:192,
         polarity:'NORMAL',confirmedPolarity:'UNKNOWN',polarityTone:[0,0,false],quietZone:false,curved:false,neighborhood:false,
-        lmEnabled:false,lmBaseQuad:null,lmAppliedQuad:null,lmFailed:false,colorUnknown:false,colorClusters:[]},
+        lmEnabled:false,lmBaseQuad:null,lmAppliedQuad:null,lmFailed:false,colorUnknown:false,uniformUnknown:false,colorClusters:[]},
       history:[],cursor:-1,image:blob,imageHash:hash};
     imageElement=img;imagePixelsCache=null;overlayFingerprint=0;curve.candidates=[];curve.failed=false;curve.memoryLimited=false;
     result=null;selected=null;selectedCells=[];zoom=1;mode='image';
@@ -612,7 +612,7 @@ function curveSettled(){return curveComplete()||(state.settings.curved&&curve.fa
 function correctionSnapshot(){const selected=(curve.candidates||[]).findIndex(c=>JSON.stringify([c.quad,c.warp||null])===JSON.stringify([state.settings.previewQuad,state.settings.warp||null]));return {settings:clone(state.settings),matrix:clone(state.matrix),source:clone(state.source),imageOnly:state.imageOnly,
  curve:clone(Object.fromEntries(['candidates','candidatesKey','profile','completedKey','failedKey','failed','memoryLimited'].map(key=>[key,curve[key]]))),selected:Math.max(0,selected)};}
 function restoreCorrection(snapshot){const {curve:saved,selected,...workspace}=snapshot;Object.assign(state,workspace);Object.assign(curve,saved);renderCurveChoices(selected);syncSettings();render();updateCurveStatus();}
-function curveProfile(s){return clone(Object.fromEntries(['black','white','automatic','provisionalBlack','provisionalWhite','colorUnknown','colorClusters'].map(key=>[key,s[key]])));}
+function curveProfile(s){return clone(Object.fromEntries(['black','white','automatic','provisionalBlack','provisionalWhite','colorUnknown','uniformUnknown','colorClusters'].map(key=>[key,s[key]])));}
 function renderCurveChoices(selected=0){
  $('curveChoice').replaceChildren(...(curve.candidates||[]).map((_,i)=>new Option(getLanguage()==='ja'?`補正候補 ${i+1}`:`Correction candidate ${i+1}`,String(i))));
  $('curveChoice').value=String(selected);

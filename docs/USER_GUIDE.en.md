@@ -62,6 +62,8 @@ For a QR code photographed at an angle, align the four corners and tap **Rectify
 
 Unstable readings can also become `?`. Manual edits override image readings. Enable **Treat detected color clusters as unknown (?)** only when detected colored damage should be treated as unknown. It starts disabled and is available only when color clusters were detected.
 
+Enable **Treat large uniform 0/1 regions as unknown (?)** when paper, glare, ink or another occluder made an area read as all `0` or all `1`. A uniform area at least 5×5 modules in size, together with the uniform 3×3 areas connected to it, becomes `?`; parts narrower than three modules are not included. Finder, separator, timing and alignment patterns keep their readings, but a pattern covered with one color counts as evidence of an occluder. Each covered area is checked separately. When one is clearly darker or lighter than other modules read as the same color, its boundary follows that brightness, including narrower parts and separate groups of at least three modules with that brightness. Brightness is compared with the surrounding modules, so shadows and uneven lighting that clearly differ from the covered area stay readable. A shadow with the same brightness as the covered area cannot be told apart. This uses brightness only while deciding which modules become `?`; thresholds and color clusters stay unchanged. Smaller or narrower damage is not detected; mark it with manual edits. The option starts disabled and is saved with your work.
+
 ### Check Finder roles
 
 The three large square patterns near a QR code’s corners are **Finder patterns**, labeled **Finder** in the app. Their roles describe the code’s upright orientation, which may differ from the photo’s orientation.
@@ -225,7 +227,7 @@ Debug builds, intended for development and testing, provide **Menu → Developer
 
 ## 8. Saved-work compatibility
 
-QRR is the app's saved-work format. The app writes format version **42** and reads versions **23–42**; other versions are rejected. The table describes how older work is restored and which information each format can retain.
+QRR is the app's saved-work format. The app writes format version **43** and reads versions **23–43**; other versions are rejected. The table describes how older work is restored and which information each format can retain.
 
 | File versions | Item | Behavior when opened |
 | --- | --- | --- |
@@ -240,14 +242,15 @@ QRR is the app's saved-work format. The app writes format version **42** and rea
 | 23–32 | Image sampling margins for temporary erasures | Not stored |
 | 23–33 | LM correction | OFF |
 | 34 | LM correction | ON only when a selected LM grid was saved |
-| 35–42 | LM correction | Restore the on/off choice saved separately from the grid |
+| 35–43 | LM correction | Restore the on/off choice saved separately from the grid |
 | 23–35 | Quick automatic repair assumptions | No runtime override separate from advanced settings |
-| 36–42 | Quick automatic repair assumptions | Restore separately from editable advanced settings |
-| 37–42 | Automatic trial assuming observed data/ECC bits are correct | Can restore this runtime assumption |
-| 38–42 | Automatic trial combining UTF-8 and single-segment assumptions | Can restore this runtime assumption |
+| 36–43 | Quick automatic repair assumptions | Restore separately from editable advanced settings |
+| 37–43 | Automatic trial assuming observed data/ECC bits are correct | Can restore this runtime assumption |
+| 38–43 | Automatic trial combining UTF-8 and single-segment assumptions | Can restore this runtime assumption |
 | 36–38 | Automatic list-decoding extension | +1 codeword |
-| 39–42 | Automatic list-decoding extension | Restore the value saved separately from advanced settings |
-| 40–42 | TXT unknown-cell and priority marks | Preserve imported marks, including more than 14 `*` cells, and the mark positions oriented for automatic repair |
+| 39–43 | Automatic list-decoding extension | Restore the value saved separately from advanced settings |
+| 40–43 | TXT unknown-cell and priority marks | Preserve imported marks, including more than 14 `*` cells, and the mark positions oriented for automatic repair |
 | 23–40 | Default data/ECC error limit | Restore each history entry's previous effective bit count as Manual |
+| 23–42 | Treat large uniform 0/1 regions as unknown (?) | OFF |
 
 Selecting Default again applies the current 5% data/ECC limit. Other modes and separately saved automatic-repair execution conditions are unchanged. Handling imported TXT unknown-cell marks does not bypass fixed 0/1 edits.

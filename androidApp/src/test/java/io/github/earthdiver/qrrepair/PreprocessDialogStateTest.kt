@@ -31,6 +31,17 @@ class PreprocessDialogStateTest {
         }
     }
 
+    @Test fun uniformRegionChoiceSurvivesCaptureAndSamplingProfiles() {
+        for (enabled in listOf(true, false)) {
+            val state = PreprocessDialogState(PreprocessSettings())
+            val controls = controls().copy(useUniformRegions = enabled)
+            assertEquals(enabled, state.previewSettings(controls).useUniformRegionUnknowns)
+            val captured = state.captureSettings(controls, geometry(), emptyMap(), emptySet())
+            assertEquals(enabled, captured.useUniformRegionUnknowns)
+            captured.variants().forEach { assertEquals(enabled, it.settings.useUniformRegionUnknowns) }
+        }
+    }
+
     @Test fun selectedPartialBitLimitSurvivesCaptureAndSamplingProfiles() {
         for (limit in 12..14) {
             val state = PreprocessDialogState(PreprocessSettings())

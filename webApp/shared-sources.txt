@@ -131,6 +131,7 @@ shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/SearchCompletene
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/SymbolExtent.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/ThinPlateWarp.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/TwoFinderGridEstimator.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/UniformRegionDetector.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/Utf8ByteGrammar.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/WuDecoder.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/ImageResampling.kt

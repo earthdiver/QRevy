@@ -61,20 +61,20 @@ for(const [name,text] of [['bullet','QRevy app: recovered QR.'],['priority','QRe
  const input=await readFile(new URL(`./fixtures/${name}-before.txt`,import.meta.url),'utf8'),expected=(await readFile(new URL(`./fixtures/${name}-after.txt`,import.meta.url),'utf8')).trim();
  const m=run({action:'parse',text:input});const r=recover(m,{single:true,list:1});const c=r.candidates.find(c=>c.text===text);assert.ok(c,JSON.stringify(r).slice(0,1000));assert.equal(c.matrix.text,expected);
 });
-test('QRR 42 round trip and checksum tampering',async()=>{
+test('current QRR round trip and checksum tampering',async()=>{
  const m=run({action:'demo',damage:false}),history=[{label:'Imported fixture',matrix:m,source:m,settings:{version:(m.text.split('\n').length-17)/4}}];
  const raw=run({action:'qrrEncode',id:'test-session',history:JSON.stringify(history),cursor:0});
- assert.equal(raw.version,42);
+ assert.equal(raw.version,CURRENT_QRR_VERSION);
  const blob=await packQrr(raw),decoded=await unpackQrr(blob),session=run({action:'qrrDecode',...decoded});assert.equal(session.history[0].matrix.text,m.text);assert.equal(session.id,'test-session');
  const bytes=new Uint8Array(await blob.arrayBuffer());bytes[20]^=1;await assert.rejects(()=>unpackQrr(new Blob([bytes])));
 });
-test('QRR re-export retains edited color clusters and photographic source in new history',()=>{
+test('QRR re-export retains edited unknown-region choices and photographic source in new history',()=>{
  const matrix=run({action:'demo',damage:false}),version=(matrix.text.split('\n').length-17)/4;
- const initial={version,colorUnknown:false,colorClusters:[5000,1000,1000,1000],photographicSource:true};
+ const initial={version,colorUnknown:false,uniformUnknown:false,colorClusters:[5000,1000,1000,1000],photographicSource:true};
  const raw=run({action:'qrrEncode',id:'color-settings',history:JSON.stringify([{label:'Original',matrix,source:matrix,settings:initial}]),cursor:0});
  const session=run({action:'qrrDecode',...raw});
  const changed=structuredClone(session.history[0]);
- Object.assign(changed.settings,{colorUnknown:true,colorClusters:[4000,500,500,500],photographicSource:false});
+ Object.assign(changed.settings,{colorUnknown:true,uniformUnknown:true,colorClusters:[4000,500,500,500],photographicSource:false});
  changed.label='Changed color settings';session.history.push(changed);session.cursor=1;
  const encoded=run({action:'qrrEncode',...session,history:JSON.stringify(session.history)});
  const restored=run({action:'qrrDecode',...encoded});
@@ -82,6 +82,7 @@ test('QRR re-export retains edited color clusters and photographic source in new
  for(const [index,expected] of [initial,changed.settings].entries()){
   const actual=restored.history[index].settings;
   assert.equal(actual.colorUnknown,expected.colorUnknown);
+  assert.equal(actual.uniformUnknown,expected.uniformUnknown);
   assert.deepEqual(actual.colorClusters,expected.colorClusters);
   assert.equal(actual.photographicSource,expected.photographicSource);
  }
@@ -145,19 +146,29 @@ test('QRR re-export preserves a source-only edit and the one-time retry flag',()
  const h=session.history[0],i=m.sources.length-1;h.matrix=run({action:'edit',matrix:h.matrix,source:h.source,settings,cells:[i],value:'source',kind:'1'});h.oneTimeSingleSegment=true;
  const encoded=run({action:'qrrEncode',...session,history:JSON.stringify(session.history)}),restored=run({action:'qrrDecode',...encoded}).history[0];assert.equal(restored.matrix.sources[i],'1');assert.equal(restored.oneTimeSingleSegment,true);
 });
+test('sampling treats a large uniform occlusion as unknown only when enabled',()=>{
+ const matrix=run({action:'demo',damage:false}),rows=matrix.text.split('\n'),n=rows.length,pitch=6,margin=12,size=n*pitch+2*margin;
+ const occluded=(x,y)=>x>=9&&x<=17&&y>=9&&y<=17;
+ const pixels=new Uint32Array(size*size).map((_,i)=>{const x=Math.floor((i%size-margin)/pitch),y=Math.floor((Math.floor(i/size)-margin)/pitch);
+  return x>=0&&y>=0&&x<n&&y<n&&!occluded(x,y)&&rows[y][x]==='1'?0:0xffffff;});
+ const c=margin+pitch/2,e=c+(n-1)*pitch,settings={version:(n-17)/4,quad:[c,c,e,c,e,e,c,e],automatic:false,black:64,white:192,quietZone:false,polarity:'NORMAL'};
+ const cells=r=>r.matrix.text.split('\n').flatMap((row,y)=>[...row].map((v,x)=>occluded(x,y)?v:null)).filter(v=>v!==null);
+ const disabled=run({action:'sample',width:size,height:size,pixels,settings});assert.ok(cells(disabled).every(v=>v==='0'));
+ const enabled=run({action:'sample',width:size,height:size,pixels,settings:{...settings,uniformUnknown:true}});assert.ok(cells(enabled).every(v=>v==='?'));
+});
 test('sampling rounds luminance and classifies unknown colors from pre-adjustment RGB',()=>{
  const width=140,height=140,settings={version:1,quad:[10,10,110,10,110,110,10,110],automatic:false,black:0,white:1,quietZone:false};
  const rounded=run({action:'sample',width,height,pixels:new Uint32Array(width*height).fill(5),settings});assert.ok(rounded.matrix.text.replace(/\n/g,'').split('').every(c=>c==='0'));
  const colors=run({action:'sample',width,height,pixels:new Uint32Array(width*height).fill(0xffffff),originalPixels:new Uint32Array(width*height).fill(0xff0000),settings:{...settings,colorUnknown:true,colorClusters:[5324,8009,6720,500]}});assert.ok(colors.matrix.text.includes('?'));
 });
 
-test('quick repair retains its automatic policy through QRR 42 and replays the selected input',()=>{
+test('quick repair retains its automatic policy through current QRR and replays the selected input',()=>{
  const matrix=run({action:'demo',text:'AUTOMATIC POLICY',damage:true});
  const r=run({action:'quickRecover',matrix,settings:{version:(matrix.text.split('\n').length-17)/4},firstRun:true});
  assert.ok(r.automatic.selectedIndex>=0);
  const c=r.candidates[r.automatic.selectedIndex];assert.equal(c.text,'AUTOMATIC POLICY');
  const h={label:'Quick automatic repair',kind:'AUTO_RECOVERY',matrix:c.input,source:c.input,settings:c.settings,automaticScanAssumption:c.automaticScanAssumption,automaticScanListExtension:c.automaticScanListExtension,samplingInverted:c.samplingInverted};
- const encoded=run({action:'qrrEncode',id:'quick-policy',history:JSON.stringify([h]),cursor:0});assert.equal(encoded.version,42);
+ const encoded=run({action:'qrrEncode',id:'quick-policy',history:JSON.stringify([h]),cursor:0});assert.equal(encoded.version,CURRENT_QRR_VERSION);
  const restored=run({action:'qrrDecode',...encoded}).history[0];
  assert.equal(restored.automaticScanAssumption,h.automaticScanAssumption);assert.equal(restored.automaticScanListExtension,h.automaticScanListExtension);
  const replay=run({action:'recover',matrix:restored.matrix,settings:restored.settings,automaticScanAssumption:restored.automaticScanAssumption,automaticScanListExtension:restored.automaticScanListExtension,samplingInverted:restored.samplingInverted});
@@ -182,7 +193,7 @@ test('old workspace LM geometry is discarded when Finder orientation is unassign
   const settings={version:(n-17)/4,quad:applied,assigned,lmEnabled:true,lmBaseQuad:base,lmAppliedQuad:applied};
   const encoded=run({action:'qrrEncode',id:'legacy-lm',cursor:0,history:JSON.stringify([{matrix,source:matrix,settings,label:'LM snapshot'}])});
   const decoded=run({action:'qrrDecode',...encoded}).history[0].settings;
-  assert.equal(encoded.version,42);assert.equal(decoded.lmEnabled,true);assert.equal(decoded.assigned,assigned);
+  assert.equal(encoded.version,CURRENT_QRR_VERSION);assert.equal(decoded.lmEnabled,true);assert.equal(decoded.assigned,assigned);
   assert.deepEqual(decoded.lmAppliedQuad,assigned?applied:null);
   assert.deepEqual(decoded.quad,applied);
  }

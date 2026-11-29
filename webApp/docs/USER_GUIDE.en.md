@@ -93,7 +93,7 @@ Use **Additional image adjustments** to adjust brightness, contrast, and polarit
 
 **Set thresholds automatically** starts enabled. Thresholds separate black, white, and unknown readings. Use the sliders or number fields. Numbers represent image brightness from 0 to 255. With normal polarity, keep **Black maximum < White minimum**. For example, values of 96 and 160 make intermediate tones unknown. Changing a value disables automatic thresholds. If the boundaries overlap, the other value is adjusted too. With inverted polarity, the brightness value for QR black is higher than for white, and numeric values change in the opposite direction to the sliders. Polarity confirmed by Finder patterns takes precedence. Manual module edits take precedence over image readings.
 
-When colored damage has been detected, enable **Treat detected color clusters as unknown (?)** if those areas should be unknown. Cell readings update automatically when you change the grid or sampling settings. Sliders apply when released, and number fields apply when committed. Manual module edits are preserved.
+When colored damage has been detected, enable **Treat detected color clusters as unknown (?)** if those areas should be unknown. When paper, glare or ink made an area read as all `0` or all `1`, enable **Treat large uniform 0/1 regions as unknown (?)**. A uniform area at least 5×5 modules in size and the uniform 3×3 areas connected to it become `?`; Finder, separator, timing and alignment patterns keep their readings. When a covered area is clearly darker or lighter than other modules with the same reading, its boundary follows that brightness, including narrower parts and separate groups of at least three modules with that brightness. Each area is checked separately and compared with the surrounding modules, so shadows and uneven lighting that clearly differ from the covered area stay readable. A shadow with the same brightness as the covered area cannot be told apart. Otherwise, parts narrower than three modules are not included. Thresholds and color clusters stay unchanged. Cell readings update automatically when you change the grid or sampling settings. Sliders apply when released, and number fields apply when committed. Manual module edits are preserved.
 
 ### Grid refinement and image transforms
 
@@ -203,7 +203,7 @@ Changes are saved automatically in this browser. Use **Menu → Open a saved wor
 | Export | Contents and purpose |
 | --- | --- |
 | **Export backup** (`.qrpwa`) | Workspace, settings, history, and source image. Use for backups or transfers to another device. The import limit is 32 mebibytes (MiB, about 34 megabytes). |
-| **Export Android-compatible QRR** (`.qrr`) | A file compatible with the storage format used by QRevy for Android. Does not include the source image. Reads format versions 23–42 and writes version 42. |
+| **Export Android-compatible QRR** (`.qrr`) | A file compatible with the storage format used by QRevy for Android. Does not include the source image. Reads format versions 23–43 and writes version 43. |
 | **Save pre-repair TXT matrix** (`.txt`) | Edited input module values as plain text. Excludes the image, edit types, and history. |
 | **Save PNG** (`.png`) | The selected candidate as a QR image. This format does not preserve a resumable workspace. |
 

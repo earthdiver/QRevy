@@ -50,6 +50,8 @@ data class PreprocessSettings(
     /** Finder-independent Lab clusters sampled as unknown before luminance classification. */
     val unknownColorClusters: List<UnknownColorCluster> = emptyList(),
     val useUnknownColorClusters: Boolean = false,
+    /** Sample data-like modules inside large uniform 0/1 occlusions as unknown. */
+    val useUniformRegionUnknowns: Boolean = false,
     val quietZoneCorrection: Boolean = true,
     val version: Int = 1,
     /** Whether the displayed image quad is used instead of deriving corners from finders. */
@@ -226,6 +228,7 @@ internal fun PreprocessSettings.searchSummary(): String {
         localizedText("表示中のQR格子 / V$version", "displayed QR grid / Version $version") +
         (if (distortionCorrection) localizedText(" / 曲面補正あり", " / distortion correction enabled") else "") +
         (if (mirroredInput) localizedText(" / 鏡像補正あり", " / mirrored input") else "") +
+        (if (useUniformRegionUnknowns) localizedText(" / 0/1の連続領域を不明扱い", " / uniform 0/1 regions as unknown") else "") +
         formatConstraint?.let {
             val ec = it.ecLevel?.toString() ?: localizedText("自動", "auto")
             val mask = it.dataMask?.toString() ?: localizedText("自動", "auto")

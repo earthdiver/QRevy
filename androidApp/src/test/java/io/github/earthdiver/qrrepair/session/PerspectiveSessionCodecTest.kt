@@ -24,7 +24,7 @@ class PerspectiveSessionCodecTest {
     @Test fun schema41RetainsTheRotatedCoordinateSystemWhenSavedAgain() {
         val settings = PreprocessSettings(rotationDegrees = 30f, perspectiveCorrectionQuad = quad,
             legacyImageRotationDegrees = 30f)
-        val bytes = RecoverySessionCodec.encode(payload(settings)).also { ByteBuffer.wrap(it).putInt(4, 41) }
+        val bytes = SessionSchemaFixtures.downgrade(RecoverySessionCodec.encode(payload(settings)), 41)
         val decoded = RecoverySessionCodec.decode(bytes)
         assertEquals(settings, decoded.historyEntries.single().snapshot.preprocessSettings)
         assertEquals(decoded, RecoverySessionCodec.decode(RecoverySessionCodec.encode(decoded)))
@@ -32,7 +32,7 @@ class PerspectiveSessionCodecTest {
 
     @Test fun schema41RotationWithoutPerspectiveKeepsItsRasterCompatibilityAfterResaving() {
         val settings = PreprocessSettings(rotationDegrees = 17.3f)
-        val bytes = RecoverySessionCodec.encode(payload(settings)).also { ByteBuffer.wrap(it).putInt(4, 41) }
+        val bytes = SessionSchemaFixtures.downgrade(RecoverySessionCodec.encode(payload(settings)), 41)
         val decoded = RecoverySessionCodec.decode(bytes)
         assertEquals(settings.copy(legacyImageRotationDegrees = 17.3f), decoded.historyEntries.single().snapshot.preprocessSettings)
         assertEquals(decoded, RecoverySessionCodec.decode(RecoverySessionCodec.encode(decoded)))
@@ -58,7 +58,7 @@ class PerspectiveSessionCodecTest {
             }
         }
         assertThrows(RecoverySessionCodec.CorruptSessionException::class.java) {
-            RecoverySessionCodec.decode(RecoverySessionCodec.encode(payload(settings)).also { ByteBuffer.wrap(it).putInt(4, 41) })
+            RecoverySessionCodec.decode(SessionSchemaFixtures.downgrade(RecoverySessionCodec.encode(payload(settings)), 41))
         }
     }
 }

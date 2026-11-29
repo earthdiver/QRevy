@@ -63,9 +63,9 @@ test('mirrored logical orientation survives repeated perspective application and
  const h=await latest(page),q=h.settings.quad;
  expect((q[2]-q[0])*(q[5]-q[3])-(q[3]-q[1])*(q[4]-q[2])).toBeLessThan(0);
  const restored=await page.evaluate(async h=>{
-  const {execute}=await import('/engine/js/engine.js');
+  const {execute}=await import('/engine/js/engine.js'),{CURRENT_QRR_VERSION}=await import('/qrr-format.js');
   const encoded=JSON.parse(execute({action:'qrrEncode',id:'mirrored-transforms',history:JSON.stringify([h]),cursor:0}));
-  const decoded=JSON.parse(execute({action:'qrrDecode',...encoded}));return {version:encoded.version,entry:decoded.history[0]};
+  const decoded=JSON.parse(execute({action:'qrrDecode',...encoded}));return {version:encoded.version,current:CURRENT_QRR_VERSION,entry:decoded.history[0]};
  },h);
- expect(restored.version).toBe(42);expect(restored.entry.settings.imageOps).toEqual(h.settings.imageOps);expect(restored.entry.settings.finders).toEqual(h.settings.finders);expect(restored.entry.matrix.text).toEqual(h.matrix.text);
+ expect(restored.version).toBe(restored.current);expect(restored.entry.settings.imageOps).toEqual(h.settings.imageOps);expect(restored.entry.settings.finders).toEqual(h.settings.finders);expect(restored.entry.matrix.text).toEqual(h.matrix.text);
 });

@@ -16,6 +16,7 @@ internal data class PreprocessControlSnapshot(
     val whiteProgress: Int,
     val useUnknownColors: Boolean,
     val version: Int,
+    val useUniformRegions: Boolean = false,
     val lockCorners: Boolean = true,
     val lockVersion: Boolean = true,
     val searchQuadNeighborhood: Boolean = false,
@@ -100,6 +101,7 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
             whiteMin = whiteMin,
             unknownColorClusters = initial.unknownColorClusters,
             useUnknownColorClusters = controls.useUnknownColors,
+            useUniformRegionUnknowns = controls.useUniformRegions,
             quietZoneCorrection = initial.quietZoneCorrection,
             version = controls.version.coerceIn(1, 40),
         )

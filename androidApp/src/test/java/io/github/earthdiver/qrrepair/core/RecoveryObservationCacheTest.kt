@@ -37,6 +37,7 @@ class RecoveryObservationCacheTest {
         val sample = cache.sampler(source) {}
         val variants = listOf(settings, settings.copy(blackMax = 90),
             settings.copy(automaticThresholds = true), settings.copy(photographicSource = false),
+            settings.copy(useUniformRegionUnknowns = true),
             settings.copy(useUnknownColorClusters = true,
                 unknownColorClusters = listOf(UnknownColorCluster(0, 0, 0, 100))))
         for (setting in variants) {

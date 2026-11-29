@@ -78,7 +78,7 @@ internal fun settings(o: JSObject): PreprocessSettings {
         formatMismatchLimitMode=fm,dataEccMismatchLimitMode=dm,formatMismatchLimit=o.int("formatLimit",6),dataEccMismatchLimit=o.int("dataLimit",20),
         partialBitSearchLimit=o.int("partial",12),listDecodingAdditionalErrors=o.int("list",1),knownBitErrorLimit=o.int("known",0),
         prioritySearchLimit=o.int("priorityLimit",4),quietZoneCorrection=o.bool("quietZone",true),distortionCorrection=o.bool("curved"),searchQuadNeighborhood=o.bool("neighborhood"),
-        useUnknownColorClusters=o.bool("colorUnknown"),unknownColorClusters=run {
+        useUnknownColorClusters=o.bool("colorUnknown"),useUniformRegionUnknowns=o.bool("uniformUnknown"),unknownColorClusters=run {
             val a=o.obj("colorClusters");require(Interop.length(a)<=16 && Interop.length(a)%4==0)
             (0 until Interop.length(a)/4).map { i -> UnknownColorCluster(Interop.item(a,i*4).toInt(),Interop.item(a,i*4+1).toInt(),Interop.item(a,i*4+2).toInt(),Interop.item(a,i*4+3).toInt()) }
         }).let { s -> if(s.manualQuad!=null && ImageRecovery.hasPreviewGeometry(s,o)) s.copy(previewGeometry=ImageRecovery.geometryWithWarp(s,o)) else s }
