@@ -5,7 +5,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Finds occluded areas that were sampled as one uniform module value, so their data-like modules can be
+ * Finds occluded areas that were sampled as one uniform module value, so their modules can be
  * treated as unknown instead of as observed bits.
  *
  * Masked QR data rarely forms large uniform blocks, but the data mask and low-entropy payloads can still
@@ -16,14 +16,15 @@ import kotlin.math.min
  * Fixed function-pattern modules are compared with their expected value. A module that matches the
  * expected value of the region color is allowed inside a window but is not evidence, so intact Finder
  * centers, separators and alignment rings cannot create a region. A module that contradicts its
- * expected value with the region color counts as strong evidence. Fixed modules are never marked.
+ * expected value with the region color counts as strong evidence. Covered function modules are marked too.
+ * A complete uniform 5x5 square is a seed even inside function patterns.
  * Components separated only by one or two intact fixed modules, such as a timing pattern, are joined.
  *
  * When module luminance is supplied, each region is examined separately. If a region is clearly darker
  * or lighter than the other modules of the same color, that luminance is used only within this
  * detection: modules that look like the ordinary color are excluded, adjacent modules with the region
  * luminance are included regardless of width, and separate clusters of at least [MIN_LUMINANCE_CLUSTER]
- * data-like modules with that luminance are included. Each module is also compared with the ordinary
+ * modules with that luminance are included. Each module is also compared with the ordinary
  * modules within [LOCAL_RADIUS], excluding members of its own connected group of region-like modules
  * whose luminance is close to the region: when enough of
  * them share its luminance, as in a shadow, it is treated as ordinary, and a module outside the binary
@@ -42,7 +43,7 @@ object UniformRegionDetector {
     const val MIN_WINDOW_EVIDENCE = 6
     const val MAX_BRIDGE_MODULES = 2
     const val MIN_LUMINANCE_SEPARATION = 25.0
-    /** Minimum number of data-like modules in a separate cluster added by luminance. */
+    /** Minimum number of modules in a separate cluster added by luminance. */
     const val MIN_LUMINANCE_CLUSTER = 3
     /** The region must also be separated from the ordinary color by this many median absolute deviations. */
     const val DEVIATION_FACTOR = 3.0
@@ -90,7 +91,7 @@ object UniformRegionDetector {
     }
 
     /**
-     * Returns the data-like modules to treat as unknown.
+     * Returns the image modules to treat as unknown.
      *
      * @param values sampled [LIGHT], [DARK] or [UNKNOWN] values in row-major order.
      * @param template expected fixed values from [fixedPatternTemplate].
@@ -102,7 +103,7 @@ object UniformRegionDetector {
         val marked = BooleanArray(count)
         for (color in intArrayOf(LIGHT, DARK)) {
             val regions = detectColor(dimension, values, template, color).map { component ->
-                component.filter { template[it] == DATA_LIKE && values[it] == color }.toIntArray()
+                component.filter { values[it] == color }.toIntArray()
             }
             if (regions.isEmpty()) continue
             val binary = BooleanArray(count)
@@ -118,7 +119,7 @@ object UniformRegionDetector {
                     for (i in region) marked[i] = true
                 } else {
                     // Each region has its own luminance, so one region never trims or grows another.
-                    refineByLuminance(dimension, values, template, luminance, color, region, ordinary,
+                    refineByLuminance(dimension, values, luminance, color, region, ordinary,
                         quantile(levels, ordinaryQuantile(color)), marked)
                 }
             }
@@ -138,6 +139,7 @@ object UniformRegionDetector {
         val blocking = prefix(dimension) { values[it] != color && values[it] != UNKNOWN }
         val nonColor = prefix(dimension) { values[it] != color }
         val evidence = prefixSum(dimension, ::evidence)
+        val dataLike = prefix(dimension) { template[it] == DATA_LIKE }
         val inRegion = BooleanArray(count)
         val seeded = BooleanArray(count)
         for (y in 0..dimension - WINDOW_SIZE) for (x in 0..dimension - WINDOW_SIZE) {
@@ -147,9 +149,14 @@ object UniformRegionDetector {
             }
         }
         for (y in 0..dimension - SEED_SIZE) for (x in 0..dimension - SEED_SIZE) {
+            // A fully covered alignment pattern has only eight contradicted light modules when
+            // sampled dark. It is still a complete 5x5 occlusion, unlike intact separators adjoining data.
             if (window(nonColor, dimension, x, y, SEED_SIZE) == 0 &&
-                window(evidence, dimension, x, y, SEED_SIZE) >= SEED_SIZE * SEED_SIZE) {
+                (window(evidence, dimension, x, y, SEED_SIZE) >= SEED_SIZE * SEED_SIZE ||
+                    (window(dataLike, dimension, x, y, SEED_SIZE) == 0 &&
+                        window(evidence, dimension, x, y, SEED_SIZE) > 0))) {
                 fill(seeded, dimension, x, y, SEED_SIZE)
+                fill(inRegion, dimension, x, y, SEED_SIZE)
             }
         }
         val components = ArrayList<IntArray>()
@@ -185,7 +192,7 @@ object UniformRegionDetector {
 
     /** Marks [region] in [marked], refined by luminance when the region is clearly distinct. */
     private fun refineByLuminance(
-        dimension: Int, values: IntArray, template: IntArray, luminance: DoubleArray, color: Int,
+        dimension: Int, values: IntArray, luminance: DoubleArray, color: Int,
         region: IntArray, ordinary: BooleanArray, ordinaryLevel: Double, marked: BooleanArray,
     ) {
         val count = dimension * dimension
@@ -201,13 +208,14 @@ object UniformRegionDetector {
         }
         fun globallyRegionLike(i: Int) = values[i] == color && luminance[i].isFinite() &&
             abs(luminance[i] - regionLevel) < abs(luminance[i] - ordinaryLevel)
-        // Group connected ordinary modules that look like the region. A group is judged only by the
-        // ordinary modules around it, so a shadow is recognized by the other shadowed modules nearby.
+        // Include binary-region modules when grouping modules with region-like luminance. Otherwise
+        // a narrow extension outside the binary region can be mistaken for ordinary references and
+        // punch holes in the same occlusion. Distinct shadow luminance still supplies local evidence.
         val group = IntArray(count) { -1 }
         val queue = IntArray(count)
         var groups = 0
         for (start in 0 until count) {
-            if (group[start] >= 0 || !ordinary[start] || !globallyRegionLike(start)) continue
+            if (group[start] >= 0 || !globallyRegionLike(start)) continue
             var head = 0; var tail = 0
             queue[tail++] = start; group[start] = groups
             while (head < tail) {
@@ -217,7 +225,7 @@ object UniformRegionDetector {
                     val nx = x + dx; val ny = y + dy
                     if (nx !in 0 until dimension || ny !in 0 until dimension) continue
                     val n = ny * dimension + nx
-                    if (group[n] < 0 && ordinary[n] && globallyRegionLike(n)) { group[n] = groups; queue[tail++] = n }
+                    if (group[n] < 0 && globallyRegionLike(n)) { group[n] = groups; queue[tail++] = n }
                 }
             }
             groups++
@@ -270,15 +278,15 @@ object UniformRegionDetector {
             return end
         }
         tail = extend(tail, 0)
-        for (k in 0 until tail) if (template[queue[k]] == DATA_LIKE) marked[queue[k]] = true
+        for (k in 0 until tail) marked[queue[k]] = true
         for (start in 0 until count) {
             if (reached[start] || !regionLike(start)) continue
             reached[start] = true
             val first = tail
             queue[tail++] = start
             tail = extend(tail, first)
-            if ((first until tail).count { template[queue[it]] == DATA_LIKE } >= MIN_LUMINANCE_CLUSTER) {
-                for (k in first until tail) if (template[queue[k]] == DATA_LIKE) marked[queue[k]] = true
+            if (tail - first >= MIN_LUMINANCE_CLUSTER) {
+                for (k in first until tail) marked[queue[k]] = true
             }
         }
     }

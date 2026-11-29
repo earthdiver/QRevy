@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Uniform occlusions become unknown only through square evidence, never through narrow shapes or fixed patterns. */
+/** Uniform occlusions become unknown only through square evidence, never through narrow shapes or intact function patterns. */
 class UniformRegionDetectorTest {
     private val alignment = mapOf(2 to intArrayOf(6, 18), 5 to intArrayOf(6, 30), 7 to intArrayOf(6, 22, 38),
         10 to intArrayOf(6, 28, 50))
@@ -56,7 +56,7 @@ class UniformRegionDetectorTest {
         }
     }
 
-    @Test fun occlusionMarksItsDataModulesButNeverFixedModules() {
+    @Test fun occlusionMarksModulesOfItsObservedColor() {
         for (color in listOf(LIGHT, DARK)) {
             val s = symbol(5, 3)
             val occluded = s.cells(10..17, 12..19)
@@ -96,13 +96,36 @@ class UniformRegionDetectorTest {
         assertTrue(occluded.filter { (x, y) -> s.dataLike(x, y) }.all { it in marked })
     }
 
-    @Test fun contradictedFinderIsEvidenceButStaysUnmarked() {
+    @Test fun occludedFinderAndSeparatorBecomeUnknown() {
         val s = symbol(2, 7)
         val occluded = s.cells(0..9, 0..9)
         s.fill(occluded, DARK)
         val marked = s.detect()
         assertTrue((8 to 2) in marked && (2 to 8) in marked && (9 to 9) in marked)
-        assertTrue(marked.all { (x, y) -> s.dataLike(x, y) })
+        assertTrue(occluded.all { it in marked })
+    }
+
+    @Test fun functionPatternsCoveredByEitherColorBecomeUnknown() {
+        for (color in listOf(LIGHT, DARK)) for (area in 0..3) {
+            val s = symbol(7, 23)
+            val covered = when (area) {
+                0 -> s.cells(0..6, 0..6)
+                1 -> s.cells(20..24, 20..24)
+                2 -> s.cells(10..16, 4..8)
+                else -> s.cells(4..8, 10..16)
+            }
+            s.fill(covered, color)
+            val marked = s.detect()
+            assertTrue(covered.all { it in marked }, "color $color area $area")
+            val luminance = DoubleArray(s.values.size) {
+                when {
+                    (it % s.dimension to it / s.dimension) in covered -> 150.0
+                    s.values[it] == LIGHT -> 240.0
+                    else -> 20.0
+                }
+            }
+            assertEquals(covered.toSet(), s.detect(luminance), "luminance color $color area $area")
+        }
     }
 
     @Test fun distinctLuminanceRefinesTheRegionWithinDetection() {
@@ -129,6 +152,28 @@ class UniformRegionDetectorTest {
         assertEquals(expected, refined)
         assertFalse(single in refined)
         assertEquals(LIGHT, s.values[s.index(10, 12)], "detection never changes sampled values")
+    }
+
+    @Test fun unevenOcclusionWithNarrowExtensionHasNoReadableHoles() {
+        for (color in listOf(LIGHT, DARK)) for (variation in listOf(0.5, 2.0, 5.0)) {
+            val s = symbol(5, 18)
+            val body = s.cells(10..19, 12..21).toSet()
+            val extension = s.cells(20..24, 15..16).toSet()
+            val occluded = body + extension
+            val darkerBody = s.cells(17..19, 14..17).toSet()
+            s.fill(occluded, color)
+            val luminance = DoubleArray(s.dimension * s.dimension) { i ->
+                val cell = i % s.dimension to i / s.dimension
+                val level = when {
+                    cell in extension || cell in darkerBody -> 150.0 - variation
+                    cell in body -> 150.0
+                    s.values[i] == color -> 240.0
+                    else -> 20.0
+                }
+                if (color == LIGHT) level else 255.0 - level
+            }
+            assertEquals(occluded, s.detect(luminance), "color $color, luminance variation $variation")
+        }
     }
 
     @Test fun separateOcclusionsAreRefinedByTheirOwnLuminance() {
@@ -208,7 +253,7 @@ class UniformRegionDetectorTest {
         }
     }
 
-    @Test fun luminanceClustersNeedThreeDataLikeModules() {
+    @Test fun luminanceClustersIncludeFunctionModules() {
         val s = symbol(5, 13)
         val occluded = s.cells(10..17, 12..19)
         // Two separator modules and one format module share the occlusion luminance.
@@ -224,7 +269,7 @@ class UniformRegionDetectorTest {
         }
         val marked = s.detect(luminance)
         assertTrue(occluded.filter { (x, y) -> s.dataLike(x, y) }.all { it in marked })
-        assertFalse((0 to 8) in marked)
+        assertTrue(mixed.all { it in marked })
     }
 
     @Test fun indistinctLuminanceKeepsTheBinaryRegion() {

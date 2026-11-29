@@ -35,6 +35,27 @@ class UniformRegionSamplingTest {
     private fun settings(enabled: Boolean, whiteMin: Int = 192) = PreprocessSettings(version = 3, automaticThresholds = false,
         blackMax = 64, whiteMin = whiteMin, useUniformRegionUnknowns = enabled)
 
+    @Test fun coveredFinderIsUnknownBeforeStructuralRepairAndFixedEditsStayProtected() {
+        for (inverted in listOf(false, true)) {
+            val source = image { x, y, black ->
+                val level = if (x in 0..6 && y in 0..6) 150 else if (black) 0 else 255
+                if (inverted) 255 - level else level
+            }
+            val matrix = sample(source, settings(true, whiteMin = 100), inverted).first
+            for (y in 0..6) for (x in 0..6) {
+                assertEquals("$x,$y", ModuleValue.ERASED, matrix[x, y].value)
+                assertEquals(ModuleSource.IMAGE, matrix[x, y].source)
+                assertEquals(-1, matrix.imageMargin(x, y))
+            }
+            matrix.set(0, 0, ModuleValue.ZERO, 1f, ModuleSource.USER)
+            StructuralRepair.apply(matrix, ErrorCorrectionLevel.L, 0)
+            assertEquals(ModuleValue.ZERO, matrix[0, 0].value)
+            assertEquals(ModuleSource.USER, matrix[0, 0].source)
+            assertEquals(ModuleValue.ONE, matrix[3, 3].value)
+            assertEquals(ModuleSource.STRUCTURAL, matrix[3, 3].source)
+        }
+    }
+
     @Test fun whiteOcclusionBecomesUnknownOnlyWhenEnabled() {
         val source = image { x, y, black -> if ((x to y) in occluded) 255 else if (black) 0 else 255 }
         val disabled = sample(source, settings(false)).first

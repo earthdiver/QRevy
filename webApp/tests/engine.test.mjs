@@ -156,6 +156,21 @@ test('sampling treats a large uniform occlusion as unknown only when enabled',()
  const disabled=run({action:'sample',width:size,height:size,pixels,settings});assert.ok(cells(disabled).every(v=>v==='0'));
  const enabled=run({action:'sample',width:size,height:size,pixels,settings:{...settings,uniformUnknown:true}});assert.ok(cells(enabled).every(v=>v==='?'));
 });
+test('uniform occlusion sampling includes covered Finder modules in either polarity',()=>{
+ const matrix=run({action:'demo',damage:false}),rows=matrix.text.split('\n'),n=rows.length,pitch=6,margin=12,size=n*pitch+2*margin;
+ for(const inverted of [false,true]){
+  const pixels=new Uint32Array(size*size).map((_,i)=>{
+   const x=Math.floor((i%size-margin)/pitch),y=Math.floor((Math.floor(i/size)-margin)/pitch);
+   let level=x>=0&&x<7&&y>=0&&y<7?150:(x>=0&&y>=0&&x<n&&y<n&&rows[y][x]==='1'?0:255);
+   if(inverted)level=255-level;return level*0x010101;
+  });
+  const c=margin+pitch/2,e=c+(n-1)*pitch;
+  const settings={version:(n-17)/4,quad:[c,c,e,c,e,e,c,e],automatic:false,black:64,white:100,quietZone:false,polarity:inverted?'INVERTED':'NORMAL'};
+  const sample=enabled=>run({action:'sample',width:size,height:size,pixels,settings:{...settings,uniformUnknown:enabled}}).matrix.text.split('\n');
+  const before=sample(false),after=sample(true);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)assert.equal(after[y][x],x<7&&y<7?'?':before[y][x],`${inverted} ${x},${y}`);
+ }
+});
 test('sampling rounds luminance and classifies unknown colors from pre-adjustment RGB',()=>{
  const width=140,height=140,settings={version:1,quad:[10,10,110,10,110,110,10,110],automatic:false,black:0,white:1,quietZone:false};
  const rounded=run({action:'sample',width,height,pixels:new Uint32Array(width*height).fill(5),settings});assert.ok(rounded.matrix.text.replace(/\n/g,'').split('').every(c=>c==='0'));
