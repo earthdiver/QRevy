@@ -28,6 +28,8 @@ If ordinary reading fails for an image, camera capture, or TXT matrix, the app t
 
 If ordinary reading succeeds, choose **Repair** on the result screen to open detailed analysis. When Quick automatic repair is OFF, failed ordinary reading opens detailed analysis directly.
 
+Quick automatic image repair runs with **Treat large uniform 0/1 regions as unknown (?)** ON. This choice is carried into detailed analysis. See [Adjust the image and grid](#2-adjust-the-image-and-grid) for the detection conditions.
+
 For TXT matrices, automatic repair tries `0` and `1` for cells marked `*`. With Quick automatic repair ON, the number of `*` cells is not limited during import or automatic repair. See [Edit cells](#3-edit-cells) for the symbols and their manual use.
 
 ### Automatic results and retries

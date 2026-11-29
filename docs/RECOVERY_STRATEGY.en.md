@@ -481,6 +481,8 @@ With a zero error limit, one provably inconsistent RS block excludes that input,
 
 For images, determine orientation and try rotations and mirrors as needed. Enable LM and curved-grid correction without changing saved LM choices or grids. TXT matrices already specify cell positions and values, so skip automatic thresholds, LM correction, and curved-grid correction.
 
+Quick automatic image repair samples cells with **Treat large uniform 0/1 regions as unknown (?)** ON. Covered Finder, timing, and other function patterns are included; manual FIXED edits remain protected. The option stays ON when opening detailed analysis. This image-region detection does not apply to TXT matrices. See the [User Guide](USER_GUIDE.en.md#2-adjust-the-image-and-grid) for its detection conditions and limits.
+
 When at most two Finders can be verified and no alignment pattern is detected, quick automatic repair first tries applicable assumptions on the grid before LM correction. Under the same conditions, detailed analysis with LM enabled checks the grid before correction in addition to the displayed corrected grid. Both use the same manual edits, fixed cells, and explicit decoding conditions. Count Finders from image evidence, not manual assignments.
 
 Generate and evaluate curved candidates progressively. Try Finder/alignment correction, timing-pattern refinement, then Finder-only correction; search contours at other resolutions only when needed. Defer decoding grids with more than half their cells unknown. If the initial grid has this condition, try curved correction before LM. Reuse the sampled values of the two best grids for later trials.
