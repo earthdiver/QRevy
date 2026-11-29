@@ -134,6 +134,49 @@ class PreprocessDialogControllerTest {
         }
     }
 
+    @Test fun workerResultIsDiscardedAfterCancelCloseSettingsOrHistoryChanges() {
+        for (change in listOf("cancel", "close", "settings", "edit", "history")) {
+            val tasks = ArrayDeque<Runnable>()
+            var queued = false
+            var detectedOnWorker = false
+            val coord = Coord(12, 12)
+            val quad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0), PointD(220.0, 220.0), PointD(20.0, 220.0))
+            val settings = PreprocessSettings(manualQuad = quad, logicalGridAssigned = true,
+                lmCorrectionEnabled = false, preRecoveryEdits = mapOf(coord to ModuleValue.ONE))
+            withDialog(settings, worker = Executor { if (queued) tasks.addLast(it) else it.run() },
+                detector = { image, bitmap, previous, stop ->
+                    detectedOnWorker = Looper.myLooper() != Looper.getMainLooper()
+                    PreprocessGridDetection.detect(image, bitmap, previous, stop) { _, _ ->
+                        InitialGridEstimate(1, quad, InitialGridSource.PERIODICITY,
+                            mapOf(FinderRole.TOP_LEFT to PointD(50.0, 50.0)), FinderPolarity.NORMAL)
+                    }
+                }) { dialog, host, _, _ ->
+                val session = requireNotNull(host.session)
+                queued = true
+                click(dialog, "格子を自動推定")
+                val progress = ShadowDialog.getLatestDialog() as AlertDialog
+                // Complete calculation on a real worker, leaving publication queued on the UI thread.
+                Thread(tasks.removeFirst()).apply { start(); join() }
+                assertTrue(detectedOnWorker)
+                when (change) {
+                    "cancel" -> progress.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+                    "close" -> dialog.dismiss()
+                    "settings" -> automaticThresholdControl(dialog).performClick()
+                    else -> {
+                        val overlay = views(dialog.window!!.decorView).filterIsInstance<PreprocessOverlayView>().single()
+                        overlay.onCellBrushApplied!!.invoke(setOf(coord), ModuleValue.ZERO)
+                        if (change == "history") overlay.onCellBrushApplied!!.invoke(setOf(coord), ModuleValue.ONE)
+                    }
+                }
+                val expected = session.captureDraft()
+                shadowOf(Looper.getMainLooper()).idle()
+                val actual = session.captureDraft()
+                assertEquals(change, expected.settings, actual.settings)
+                assertTrue(change, expected.cellEdits.hasSameEditsAndHistory(actual.cellEdits))
+            }
+        }
+    }
+
     @Test fun failedEstimateKeepsTheEntireDraft() {
         withDialog(detector = { _, _, _, _ -> error("synthetic detection failure") }) { dialog, host, _, _ ->
             val before = requireNotNull(host.session).captureDraft().settings

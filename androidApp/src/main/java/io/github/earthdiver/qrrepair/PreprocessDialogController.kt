@@ -854,31 +854,48 @@ internal class PreprocessDialogController(
                 return
             }
             val generation = finderSearchGeneration.incrementAndGet()
+            val beforeEdits = cellEditState.copyForEditing()
+            val edits = beforeEdits.copyForEditing()
             val image = editor.working.luma
             // The editor may close or replace its image while the worker is running.
             val bitmap = editor.working.bitmap.copy(Bitmap.Config.ARGB_8888, false)
             val progress = AlertDialog.Builder(this).setMessage(ui("格子を推定中…", "Estimating grid…"))
-                .setNegativeButton(R.string.cancel) { _, _ -> finderSearchGeneration.incrementAndGet() }
+                .setNegativeButton(R.string.cancel, null)
                 .setCancelable(false).show()
+            // AlertDialog's default button callback is queued; invalidate synchronously before publication.
+            progress.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
+                finderSearchGeneration.incrementAndGet()
+                progress.dismiss()
+            }
             executor.execute {
                 val result = try { runCatching {
-                    detectGrid(image, bitmap, before, io.github.earthdiver.qrrepair.core.RecoveryCancellation {
+                    val stop = io.github.earthdiver.qrrepair.core.RecoveryCancellation {
                         finderSearchGeneration.get() != generation
-                    })
+                    }
+                    stop.check()
+                    detectGrid(image, bitmap, before, stop)?.also { detected ->
+                        check(edits.remapToGrid(oldGeometry, detected.geometry,
+                            if (detected.settings.logicalGridAssigned) QrCellRegions(detected.settings.version).codewordCoordinates
+                            else emptySet(), stop)) { "Could not map the edit history to the estimated grid" }
+                        stop.check()
+                    }
                 } } finally { bitmap.recycle() }
                 runOnUiThread apply@{
                     progress.dismiss()
                     if (finderSearchGeneration.get() != generation) return@apply
+                    if (editor.captureSettings(controlSnapshot(), geometrySnapshot()) != before ||
+                        !cellEditState.hasSameEditsAndHistory(beforeEdits)) {
+                        Toast.makeText(this, ui("設定または編集が変更されたため、推定結果を適用しませんでした。",
+                            "The estimated grid was not applied because settings or edits changed."), Toast.LENGTH_LONG).show()
+                        return@apply
+                    }
                     val detected = result.getOrNull()
                     if (result.isSuccess && detected == null) {
                         Toast.makeText(this, ui("格子を自動推定できませんでした。元の設定を保持しました。",
                             "Could not estimate the grid. The original settings were kept."), Toast.LENGTH_LONG).show()
                         return@apply
                     }
-                    val edits = cellEditState.copyForEditing()
-                    if (detected == null || !edits.remapToGrid(oldGeometry, detected.geometry,
-                            if (detected.settings.logicalGridAssigned) QrCellRegions(detected.settings.version).codewordCoordinates else emptySet()) ||
-                        searchSettings.formatConflict(detected.settings.version, edits.fixedEdits) != null) {
+                    if (detected == null || searchSettings.formatConflict(detected.settings.version, edits.fixedEdits) != null) {
                         Toast.makeText(this, ui("格子の再推定を適用できませんでした。元の格子と手動編集を保持しました。",
                             "Could not apply the estimated grid. The original grid and manual edits were kept."), Toast.LENGTH_LONG).show()
                         return@apply
@@ -1068,6 +1085,10 @@ internal class PreprocessDialogController(
             // Both system Back (including gesture navigation) and outside touches call cancel.
             // Explicit dismissals are reserved for confirmed exits and lifecycle cleanup.
             override fun cancel() = cancelPreprocess()
+            override fun dismiss() {
+                finderSearchGeneration.incrementAndGet()
+                super.dismiss()
+            }
         }.apply {
             if (!modernStyle) setView(root)
         }

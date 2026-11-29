@@ -46,6 +46,54 @@ class PreRecoveryCellEditStateTest {
         assertEquals(setOf(Coord(12, 12)), state.prioritySearch)
     }
 
+    @Test fun largeGridRemappingPreservesManyTransactionsAndRedo() {
+        val previous = grid().copy(version = 40)
+        val state = PreRecoveryCellEditState(emptyMap(), emptySet())
+        val coords = (0 until 1200).map { Coord(10 + it % 100, 10 + it / 100) }
+        for (coord in coords) state.applyValues(listOf(coord), ModuleValue.ONE) { ModuleValue.ZERO }
+        repeat(100) { state.undo() }
+        val before = state.copyForEditing()
+        assertTrue(state.remapToGrid(previous, previous, emptySet()))
+        assertEquals(before.edits, state.edits)
+        assertEquals(1100, state.undoCount)
+        assertEquals(100, state.redoCount)
+        repeat(100) { state.redo() }
+        assertEquals(coords.toSet(), state.edits.keys)
+        repeat(1200) { state.undo() }
+        assertTrue(state.edits.isEmpty())
+    }
+
+    @Test fun cancellationDuringNearestCellSearchLeavesEditsAndHistoryUntouched() {
+        val previous = grid().copy(version = 40)
+        val state = PreRecoveryCellEditState(mapOf(Coord(12, 12) to ModuleValue.ONE), emptySet())
+        state.setPrioritySearch(listOf(Coord(14, 14))); state.undo()
+        val before = state.copyForEditing()
+        var checks = 0
+        try {
+            state.remapToGrid(previous, previous, setOf(Coord(14, 14)),
+                io.github.earthdiver.qrrepair.core.RecoveryCancellation {
+                    // Cancel inside the first nearest-cell scan, after target geometry creation.
+                    ++checks > previous.dimension * previous.dimension + 10
+                })
+            org.junit.Assert.fail("Expected cancellation")
+        } catch (_: io.github.earthdiver.qrrepair.core.RecoveryCancelledException) {
+            assertTrue(state.hasSameEditsAndHistory(before))
+            state.redo()
+            assertEquals(setOf(Coord(14, 14)), state.prioritySearch)
+        }
+    }
+
+    @Test fun snapshotComparisonDetectsHistoryChangesEvenWithIdenticalCurrentValues() {
+        val coord = Coord(12, 12)
+        val state = PreRecoveryCellEditState(mapOf(coord to ModuleValue.ONE), emptySet())
+        val before = state.copyForEditing()
+        assertTrue(state.hasSameEditsAndHistory(before))
+        state.applyValues(listOf(coord), ModuleValue.ZERO) { ModuleValue.ZERO }
+        state.undo()
+        assertEquals(before.edits, state.edits)
+        org.junit.Assert.assertFalse(state.hasSameEditsAndHistory(before))
+    }
+
     @Test fun loweringPriorityLimitPreservesMarksAcrossCopies() {
         val coords = (0 until 14).map { Coord(it, 12) }
         val state = PreRecoveryCellEditState(emptyMap(), emptySet(), priorityLimit = 14)

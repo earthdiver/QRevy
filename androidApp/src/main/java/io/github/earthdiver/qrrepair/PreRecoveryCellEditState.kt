@@ -120,6 +120,12 @@ internal class PreRecoveryCellEditState(
         copy.redo.addAll(redo)
     }
 
+    /** Compare the editable data and both history stacks before publishing a worker result. */
+    fun hasSameEditsAndHistory(other: PreRecoveryCellEditState): Boolean =
+        priorityLimit == other.priorityLimit && mutableEdits == other.mutableEdits &&
+            mutableSoftEdits == other.mutableSoftEdits && mutablePrioritySearch == other.mutablePrioritySearch &&
+            undo.toList() == other.undo.toList() && redo.toList() == other.redo.toList()
+
     fun clearAll() {
         mutableSoftEdits.clear()
         mutableEdits.clear()
@@ -150,26 +156,45 @@ internal class PreRecoveryCellEditState(
     /** Re-estimation is transactional, including edits that can still be restored by Undo/Redo. */
     fun remapToGrid(previous: io.github.earthdiver.qrrepair.core.GridGeometry,
                     next: io.github.earthdiver.qrrepair.core.GridGeometry,
-                    priorityAllowed: Set<Coord>): Boolean {
+                    priorityAllowed: Set<Coord>,
+                    cancellation: io.github.earthdiver.qrrepair.core.RecoveryCancellation =
+                        io.github.earthdiver.qrrepair.core.RecoveryCancellation.NONE): Boolean {
+        cancellation.check()
         val required = (mutableEdits.keys + mutablePrioritySearch +
             undo.flatMap { it.values.keys } + redo.flatMap { it.values.keys }).toSet()
         val targets = (0 until next.dimension).flatMap { y -> (0 until next.dimension).map { x -> Coord(x, y) } }
-        val points = targets.associateWith { next.moduleToImage(it.x.toDouble(), it.y.toDouble()) }
+        val points = targets.associateWith {
+            cancellation.check()
+            next.moduleToImage(it.x.toDouble(), it.y.toDouble())
+        }
         val mapping = mutableMapOf<Coord, Coord>()
+        val usedTargets = mutableSetOf<Coord>()
         for (coord in required) {
+            cancellation.check()
             val point = previous.moduleToImage(coord.x.toDouble(), coord.y.toDouble())
-            val target = targets.minBy { points.getValue(it).distanceTo(point) }
+            var target = targets.first()
+            var distance = Double.POSITIVE_INFINITY
+            for (index in targets.indices) {
+                if (index % 256 == 0) cancellation.check()
+                val candidate = targets[index]
+                val candidateDistance = points.getValue(candidate).distanceTo(point)
+                if (candidateDistance < distance) {
+                    target = candidate
+                    distance = candidateDistance
+                }
+            }
             val center = points.getValue(target)
             val pitch = listOf(Coord(target.x + 1, target.y), Coord(target.x - 1, target.y),
                 Coord(target.x, target.y + 1), Coord(target.x, target.y - 1))
                 .mapNotNull { points[it]?.distanceTo(center) }.minOrNull() ?: return false
-            if (center.distanceTo(point) > pitch * .5 || target in mapping.values) return false
+            if (center.distanceTo(point) > pitch * .5 || !usedTargets.add(target)) return false
             mapping[coord] = target
         }
         val priorities = mutablePrioritySearch + (undo + redo).flatMap { entry ->
             entry.values.filterValues { it?.prioritySearch == true }.keys
         }
         if (priorities.any { mapping[it] !in priorityAllowed }) return false
+        cancellation.check()
         // Selection has no data provenance; clear it when changing the grid, as in the browser.
         selection = CellEditSelection.EMPTY
         lastChangedCells = emptySet()
