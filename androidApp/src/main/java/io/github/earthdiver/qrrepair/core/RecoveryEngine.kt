@@ -256,6 +256,7 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
         allowAutomaticPrioritySearch: Boolean = false,
         // Classifies an already requested stop; never decides whether to stop.
         stopIsTimeLimit: () -> Boolean = { false },
+        onPartialResult: ((RecoveryOutcome) -> Unit)? = null,
         onPriorityProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): RecoveryOutcome = recoverWithDiagnostics(
         matrix,
@@ -283,6 +284,7 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
             discoveryCounter = discoveryCounter,
             stopIsTimeLimit = stopIsTimeLimit,
             onPriorityProgress = onPriorityProgress,
+            onPartialResult = onPartialResult,
         ),
     )
 
@@ -332,6 +334,9 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
                 formatConstraint, maxFormatMismatches, maxKnownDataEccMismatches, effectivePartialLimit, listDecodingAdditionalErrors, knownBitErrorLimit, assumeUtf8ByteSegments,
                 exactSpaceBitLimit = run.exactSpaceBitLimit)
             val publisher = RecoveryOutcomePublisher(matrix, manualEdits, conditions, cancellation)
+            if (onPartialResult != null) run.onCandidatesChanged = {
+                onPartialResult(publisher.publish(run.candidates.results(), run, discoveryCounter, interruptedSnapshot = true))
+            }
             val found = RecoveryPhaseRunner(
                 run = run,
                 maxKnownDataEccMismatches = options.maxKnownDataEccMismatches,

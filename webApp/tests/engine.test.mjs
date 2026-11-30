@@ -304,6 +304,26 @@ test('tone refresh rechecks a surviving manually assigned inverted Finder',()=>{
  const result=run({action:'sample',...request,pixels,refreshPolarity:true,settings:{...settings,polarity:'AUTO',confirmedPolarity:'INVERTED',finders:[0,center,center],brightness:5}});
  assert.equal(result.confirmedPolarity,'INVERTED');assert.equal(result.matrix.text[0],'1');
 });
+test('tone refresh without assigned Finders keeps polarity without scanning the whole image',()=>{
+ const {request,settings}=auditImage('TONE ONLY',{inverted:true});
+ let scans=0;globalThis.qrevyNativeScan=()=>{scans++;return {boundaries:[],decoded:null};};
+ try{
+  const base={...request,refreshPolarity:true,settings:{...settings,polarity:'AUTO',confirmedPolarity:'INVERTED',finders:[]}};
+  const brighter=run({...base,action:'sample'});
+  assert.equal(brighter.confirmedPolarity,'INVERTED');assert.equal(brighter.matrix.text[0],'1');
+  assert.equal(run({...base,action:'sample',toneInversionChanged:true}).confirmedPolarity,'NORMAL');
+  assert.equal(run({...base,action:'sample',toneInversionChanged:true,settings:{...base.settings,confirmedPolarity:'UNKNOWN'}}).confirmedPolarity,'UNKNOWN');
+  assert.equal(scans,0);
+ }finally{delete globalThis.qrevyNativeScan;}
+});
+test('grid detection and LM refinement observe the stop request',()=>{
+ const {request,settings}=auditImage('STOP DETECT');
+ const stop=new Int32Array(1);Atomics.store(stop,0,1);
+ assert.match(JSON.parse(execute({action:'detect',...request,stop})).error,/cancel/i);
+ const shifted={...settings,quad:settings.quad.map((v,i)=>v+(i%2?2:-2)),lmEnabled:true};
+ assert.equal(run({action:'refine',...request,settings:shifted}).refined,true);
+ for(const action of ['refine','sample','curve','refineCurve'])assert.match(JSON.parse(execute({action,...request,settings:shifted,stop})).error,/cancel/i);
+});
 test('manual Finder alignment moves its grid center while preserving unassigned corners',()=>{
  const {request,settings,n,pitch}=auditImage('FINDER ALIGNMENT');
  const shifted={...settings,quad:settings.quad.map(v=>v-3)},center=settings.quad[0]+3*pitch;
@@ -401,4 +421,44 @@ test('planar corrections survive QRR export and retain their sampling coordinate
   const raw=run({action:'qrrEncode',id:'inactive-preview',cursor:0,history:JSON.stringify([{label:'Input',matrix,source:matrix,settings:legacy}])});
   assert.equal(run({action:'qrrDecode',...raw}).history[0].settings.previewQuad,null);
  }
+});
+
+test('unassigned previews keep provisional thresholds and cached observations cannot retain edits or stale pixels',()=>{
+ const {request,settings}=auditImage('PROVISIONAL');
+ const pixels=Array.from(request.pixels,p=>p===0?0x6e6e6e:0x969696);
+ const base={action:'sample',...request,pixels,settings:{...settings,assigned:false,automatic:true,provisionalBlack:96,provisionalWhite:160}};
+ const result=run(base);assert.equal(result.black,96);assert.equal(result.white,160);
+ assert.equal(result.matrix.text.replace(/[^01]/g,''),'');
+ const classified=run({...base,settings:{...base.settings,automatic:false,black:120,white:140}});
+ assert.ok(classified.matrix.text.includes('1'));assert.ok(classified.matrix.text.includes('0'));
+ classified.matrix.text='mutated';assert.notEqual(run({...base,settings:{...base.settings,automatic:false,black:120,white:140}}).matrix.text,'mutated');
+ const replaced=run({...base,pixels:new Uint32Array(pixels.length).fill(0xffffff)});
+ assert.equal(replaced.matrix.text.includes('0'),true);assert.equal(replaced.matrix.text.includes('1'),false);
+});
+test('image-only threshold refresh preserves confirmed polarity',()=>{
+ const {request,settings}=auditImage('THRESHOLDS');
+ const result=run({action:'sample',...request,refreshThresholds:true,settings:{...settings,provisionalBlack:1,provisionalWhite:254,confirmedPolarity:'INVERTED'}});
+ assert.equal(result.confirmedPolarity,'INVERTED');
+ assert.notDeepEqual([result.provisionalBlack,result.provisionalWhite],[1,254]);
+});
+test('recovery publishes only validated interruption checkpoints and leaves normal completion intact',()=>{
+ const matrix=run({action:'demo',damage:false,text:'Retained checkpoint'}),snapshots=[];
+ globalThis.qrevyCheckpoint=value=>snapshots.push(value);
+ try{
+  const completed=recover(matrix);
+  assert.ok(snapshots.length>0);
+  const partial=snapshots.at(-1);assert.equal(partial.candidates[0].text,'Retained checkpoint');
+  assert.deepEqual(partial.candidates[0].codewords,completed.candidates[0].codewords);
+  assert.ok(partial.candidates[0].trace);assert.match(partial.summary,/中断|interrupted|未完了|incomplete/i);
+  assert.equal(completed.candidates[0].text,'Retained checkpoint');
+ }finally{delete globalThis.qrevyCheckpoint;}
+});
+
+test('automatic search allowance excludes presenting retained candidates',()=>{
+ const matrix=run({action:'demo',damage:false,text:'Checkpoint allowance'});let checkpoints=0;
+ globalThis.qrevyCheckpoint=()=>{checkpoints++;const until=Date.now()+1200;while(Date.now()<until){}};
+ try{
+  const result=run({action:'quickRecover',matrix,settings:{version:(matrix.text.split('\n').length-17)/4,automatic:false},timeLimitMillis:1000});
+  assert.equal(checkpoints,1);assert.equal(result.automatic.failureReason,null);assert.equal(result.automatic.selectedIndex,0);
+ }finally{delete globalThis.qrevyCheckpoint;}
 });

@@ -176,10 +176,34 @@ test('exit and resume replace only an idle worker', async () => {
   assert.deepEqual(f.progress, []);
 });
 
-for(const action of ['curve','refineCurve','refine','sample'])test(`stopped ${action} discards a partial response and remains retryable`,async()=>{
+for(const action of ['curve','refineCurve','refine','sample','detect'])test(`stopped ${action} discards a partial response and remains retryable`,async()=>{
  const f=fixture(),worker=f.workers[0];
  const first=f.client.call({action});const rejected=assert.rejects(first,{name:'AbortError'});
  assert.equal(f.client.stop(),'stopping');respond(worker,{candidates:['partial']});await rejected;
  const next=f.client.call({action});respond(worker,{candidates:['complete']});
  assert.deepEqual(await next,{candidates:['complete']});
+});
+
+for(const shared of [false,true])for(const action of ['recover','recoverImage','quickRecover','quickRecoverImage']){
+ test(`forced ${action} stop retains only the current request checkpoint (shared: ${shared})`,async()=>{
+  const f=fixture({shared}),worker=f.workers[0];
+  const promise=f.client.call({action});const id=worker.sent[0].id;
+  worker.emit({id:id+1,checkpoint:{candidates:['stale']}});
+  const partial={candidates:[{text:'validated',trace:{}}],summary:'Interrupted'};
+  worker.emit({id,checkpoint:partial});assert.equal(f.client.pending.promise,promise);
+  if(shared)f.client.stop();f.client.stop();
+  assert.deepEqual(await promise,{...partial,needsInspectionRestore:true});
+  const next=f.client.call({action});const rejected=assert.rejects(next,/Stopped/);
+  worker.emit({id:f.workers[1].sent[0].id,checkpoint:{candidates:['late']}});
+  if(shared)f.client.stop();f.client.stop();await rejected;
+ });
+}
+
+test('incremental checkpoints keep candidate evidence, ranking and retention without duplicating payloads',async()=>{
+ const f=fixture({shared:false}),worker=f.workers[0],promise=f.client.call({action:'recoverImage'}),id=worker.sent[0].id;
+ const a={text:'A',trace:{a:1}},b={text:'B',trace:{b:1}},c={text:'C',trace:{c:1}};
+ worker.emit({id,checkpoint:{candidates:[a,b],candidateKeys:[1,2],newCandidateKeys:[1,2],summary:'First'}});
+ worker.emit({id,checkpoint:{candidates:[c],candidateKeys:[3,2],newCandidateKeys:[3],summary:'Latest'}});
+ worker.emit({id,checkpoint:{candidates:[],candidateKeys:[2,3],newCandidateKeys:[],summary:'Ranked'}});
+ f.client.stop();assert.deepEqual(await promise,{candidates:[b,c],summary:'Ranked',needsInspectionRestore:true});
 });

@@ -62,6 +62,28 @@ class RecoveryRequestTest {
         assertEquals(RecoveryDiscoveryCount.Exact(1), complete.discoveredCandidates)
     }
 
+    @Test fun interruptionSnapshotsRetainValidatedCandidatesWithoutChangingCompletion() {
+        val fixture = Fixture()
+        val request = RecoveryRequest(formatConstraint = fixture.format, maxKnownDataEccMismatches = 0)
+        val engine = RecoveryEngine()
+        val snapshots = mutableListOf<RecoveryOutcome>()
+        val complete = engine.recoverWithDiagnostics(fixture.matrix, request,
+            RecoveryExecutionControls(onPartialResult = snapshots::add))
+        val partial = snapshots.last()
+        assertEquals(fixture.text, partial.candidates.single().text)
+        assertTrue(partial.candidates.all { it.isSelectableRecovery })
+        assertTrue(SearchIncompleteReason.USER_INTERRUPTED in partial.searchDiagnostic.incompleteReasons)
+        assertFalse(SearchIncompleteReason.USER_INTERRUPTED in complete.searchDiagnostic.incompleteReasons)
+        assertArrayEquals(complete.candidates.single().correctedInterleaved, partial.candidates.single().correctedInterleaved)
+        assertEquals(engine.recoverWithDiagnostics(fixture.matrix, request).searchDiagnostic, complete.searchDiagnostic)
+        var stop = false
+        fixture.matrix.setImageMargin(10, 10, 20)
+        val stopped = engine.recoverWithDiagnostics(fixture.matrix, request.copy(maxKnownDataEccMismatches = null),
+            RecoveryExecutionControls(stopRequested = { stop }, onPartialResult = { stop = true }))
+        assertEquals(fixture.text, stopped.candidates.single().text)
+        assertTrue(SearchIncompleteReason.USER_INTERRUPTED in stopped.searchDiagnostic.incompleteReasons)
+    }
+
     private class Fixture {
         val text = "REQUEST CONTRACT"
         private val qr = Encoder.encode(text, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 2))

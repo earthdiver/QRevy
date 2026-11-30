@@ -1,6 +1,6 @@
 import {hasPreviewGeometry} from './preview-geometry.js';
 import {resampleImage} from './image-resampling.js';
-import {recordHistory,restoreHistoryEntry,historyChangedCells,saveHistoryCheckpoint,checkpointHistoryIndex,readAutomaticTrial} from './workspace-history.js';
+import {recordHistory,restoreHistoryEntry,historyChangedCells,saveHistoryCheckpoint,checkpointHistoryIndex,readAutomaticTrial,polarityToneOf} from './workspace-history.js';
 import {createRecoveryWorker} from './recovery-worker.js';
 import {drawCodewordOverlay,codewordCellLabel} from './codeword-overlay.js';
 import {needsLegacyImageMigration,migrateLegacyImages,needsPreviewMigration,migrateCorrectionPreviews} from './session-migration.js';
@@ -93,7 +93,7 @@ async function runAutomatic(mode='initial'){
   adoptAutomaticCandidate(res.candidates[candidateIndex]);
   syncSettings();record('簡易自動修復');selected=null;renderResult();setTab('results');$('fitView').onclick();
   if(automaticDetailsRequested)openDetailedAnalysis();else showAutomaticResult();
- }catch(error){session.status={selectedIndex:-1,failureReason:'INTERRUPTED'};if(!state.matrix)await detect({recordHistory:false});if(!session.input.matrix){session.input.matrix=clone(state.matrix);session.input.settings=clone(state.settings);}record('簡易自動修復');renderAutomaticStatus();report(error);openDetailedAnalysis();}
+ }catch(error){session.status={selectedIndex:-1,failureReason:'INTERRUPTED'};if(!state.matrix){if(error.name==='AbortError'){const n=17+4*state.settings.version;state.matrix={text:Array(n).fill('?'.repeat(n)).join('\n'),sources:'0'.repeat(n*n)};state.source=clone(state.matrix);state.settings.assigned=false;syncSettings();}else await detect({recordHistory:false});}if(!session.input.matrix){session.input.matrix=clone(state.matrix);session.input.settings=clone(state.settings);}record('簡易自動修復');renderAutomaticStatus();report(error);openDetailedAnalysis();}
 }
 function showAutomaticResult(){const a=result?.automatic;if(!a)return;const ja=getLanguage()==='ja',success=a.selectedIndex>=0;const retry=a.failureReason==='TIME_LIMIT'&&state.automatic?.mode!=='unlimited';$('automaticTitle').textContent=success?(ja?'復元候補が見つかりました':'Recovery candidate found'):(ja?'簡易自動修復の結果':'Quick automatic repair result');$('automaticMessage').textContent=[success?result.candidates[a.selectedIndex]?.text:'',automaticStatusText(),!success&&result.candidates.length?(ja?'候補の内容一覧から、見つかった候補を確認できます。':'Review retained candidates in Candidate contents.'):null,retry?(state.automatic.mode==='initial'?(ja?'同じ入力・格子を使い、最大10秒の時間枠で最初から再試行できます。':'Retry the same input and grid from the beginning with a time allowance of up to 10 seconds.'):(ja?'同じ入力・格子を使い、時間制限なしで最初から再試行できます。探索量・メモリの上限、復号条件、成功判定は維持します。':'Retry the same input and grid without time limits. Search and memory limits, decoding conditions, and success criteria remain unchanged.')):null].filter(Boolean).join('\n\n');$('automaticRetry').hidden=!retry;$('automaticRetry').textContent=state.automatic?.mode==='initial'?(ja?'時間枠を広げて再試行（10秒）':'Retry with more time (10 seconds)'):(ja?'時間制限なしで再試行':'Retry without time limits');$('automaticCopy').hidden=!success;$('automaticCopy').disabled=!success||result.candidates[a.selectedIndex]?.text==null;if(!$('automaticDialog').open)$('automaticDialog').showModal();}
 $('automaticClose').onclick=()=>$('automaticDialog').close();
@@ -131,10 +131,13 @@ const recoveryWorker=createRecoveryWorker({
 });
 recoveryWorker.start();
 function call(request,label='処理中'){return recoveryWorker.call(request,label);}
-function setBusy(busy,label){$('cancel').textContent=translate(busy&&['quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action)?'詳細解析':'修復を中断');label=busy&&['recover','recoverImage','quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action)?translate('復元を準備中'):label?translate(label):label;
-  $('progress').hidden=!busy;$('forceStopHelp').hidden=true;$('progressTitle').hidden=!busy||!['recover','recoverImage','quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action);$('recover').disabled=busy||!state.matrix||!state.settings.assigned;
-  for(const el of document.querySelectorAll('.viewer-context button,.viewer-context input,.viewer-context select,.panel button,.panel input,.panel select,.import-grid button,#demo,#emptyImport,#sessionsButton,#save,#exportSession,#exportQrr,#exportText,#resultStage,#unmask,#languageButton,#helpButton,#homeButton,#exitButton,#appMenuButton,#workMenuButton'))el.disabled=busy;
-  if(busy){workerProgress='';busySince=Date.now();$('progressText').textContent=label;timer=setInterval(()=>{$('progressText').textContent=`${workerProgress||label}\n${getLanguage()==='ja'?'経過時間: ':'Elapsed: '}${Math.floor((Date.now()-busySince)/1000)}${getLanguage()==='ja'?'秒':'s'}`;},1000);}else{clearInterval(timer);timer=null;$('copyPayload').disabled=result?.candidates[candidateIndex]?.text==null||resultIsStale();$('exportPng').disabled=!result?.candidates[candidateIndex]||resultIsStale();$('undo').disabled=state.cursor<=0;$('redo').disabled=state.cursor>=state.history.length-1;$('imageView').disabled=!imageElement;$('candidatePicker').closest('.candidate-picker').hidden=(result?.candidates.length||0)<2;$('browseCandidates').hidden=(result?.candidates.length||0)<2;$('candidatePicker').disabled=!result?.candidates.length||resultIsStale();$('browseCandidates').disabled=!result?.candidates.length||resultIsStale();$('sameCodeword').disabled=!result?.candidates[candidateIndex];renderNextResultAction();applyEligibility();}
+function setBusy(busy,label){const live=busy&&label==='threshold-preview';$('cancel').textContent=translate(busy&&['quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action)?'詳細解析':'修復を中断');label=busy&&['recover','recoverImage','quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action)?translate('復元を準備中'):label?translate(label):label;
+  $('progress').hidden=!busy||live;$('forceStopHelp').hidden=true;$('progressTitle').hidden=!busy||!['recover','recoverImage','quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action);$('recover').disabled=busy||!state.matrix||!state.settings.assigned;
+  for(const el of document.querySelectorAll('.viewer-context button,.viewer-context input,.viewer-context select,.panel button,.panel input,.panel select,.import-grid button,#demo,#emptyImport,#sessionsButton,#save,#exportSession,#exportQrr,#exportText,#resultStage,#unmask,#languageButton,#helpButton,#homeButton,#exitButton,#appMenuButton,#workMenuButton')){
+    // Disabling a native range even briefly ends its active thumb drag.
+    el.disabled=busy&&!(live&&(el.id==='blackRange'||el.id==='whiteRange'));
+  }
+  if(busy){if(!live){workerProgress='';busySince=Date.now();$('progressText').textContent=label;timer=setInterval(()=>{$('progressText').textContent=`${workerProgress||label}\n${getLanguage()==='ja'?'経過時間: ':'Elapsed: '}${Math.floor((Date.now()-busySince)/1000)}${getLanguage()==='ja'?'秒':'s'}`;},1000);}}else{clearInterval(timer);timer=null;$('copyPayload').disabled=result?.candidates[candidateIndex]?.text==null||resultIsStale();$('exportPng').disabled=!result?.candidates[candidateIndex]||resultIsStale();$('undo').disabled=state.cursor<=0;$('redo').disabled=state.cursor>=state.history.length-1;$('imageView').disabled=!imageElement;$('candidatePicker').closest('.candidate-picker').hidden=(result?.candidates.length||0)<2;$('browseCandidates').hidden=(result?.candidates.length||0)<2;$('candidatePicker').disabled=!result?.candidates.length||resultIsStale();$('browseCandidates').disabled=!result?.candidates.length||resultIsStale();$('sameCodeword').disabled=!result?.candidates[candidateIndex];renderNextResultAction();applyEligibility();}
 }
 $('cancel').onclick=()=>{
   if(!recoveryWorker.pending)return;
@@ -197,7 +200,43 @@ for(const key of Object.keys(defaults)){
   }catch(e){Object.assign(state,before);imagePixelsCache=null;restoreCurveChoices();syncSettings();render();report(e);}
  };
 }
-// Keep native range gestures responsive; commit sampling when the thumb is released.
+// Range gestures reclassify cached observations; only the committed gesture adds history.
+let thresholdPreview=null;
+function previewThresholds(){
+ if(!state.image||!state.matrix)return;
+ const draft=readSettings();draft.automatic=false;
+ const preview=thresholdPreview||(thresholdPreview={workspace:state,before:correctionSnapshot(),revision:0,running:null,failed:false});
+ preview.settings=draft;preview.revision++;
+ if(preview.running)return;
+ preview.running=(async()=>{
+  try{
+   let applied=0;
+   while(applied!==preview.revision){
+    while(recoveryWorker.pending)await recoveryWorker.pending.promise.catch(()=>{});
+    if(state!==preview.workspace)return;
+    const revision=preview.revision,settings=clone(preview.settings);
+    const res=await call({action:'sample',settings,...imageRequest(settings)},'threshold-preview');
+    if(state!==preview.workspace)return;
+    // Paint each completed preview while newer pointer input is queued. Never move the thumb back.
+    applied=revision;
+    state.source=clone(res.matrix);
+    preserveManualEdits(preview.before.matrix,res.matrix,null,res.grid,regionCache.get(settings.version)||new Set());
+    state.matrix=res.matrix;
+    Object.assign(state.settings,{black:settings.black,white:settings.white,automatic:false});
+    render();
+   }
+  }catch(error){preview.failed=true;restoreCorrection(preview.before);report(error);}
+  finally{preview.running=null;}
+ })();
+}
+async function commitThresholdPreview(){
+ const preview=thresholdPreview;if(!preview)return false;
+ while(preview.running)await preview.running;
+ if(thresholdPreview!==preview)return true;
+ thresholdPreview=null;
+ if(state===preview.workspace&&!preview.failed){syncSettings();record('設定を変更');render();}
+ return true;
+}
 function samplingInverted(s){return s.confirmedPolarity==='INVERTED'||s.confirmedPolarity!=='NORMAL'&&s.polarity==='INVERTED';}
 function thresholdsInverted(){return samplingInverted(state.settings);}
 function syncThresholdControls(black=state.settings.black,white=state.settings.white){
@@ -219,10 +258,10 @@ for(const key of ['black','white']){
  const number=$(key),range=$(key+'Range'),commit=number.onchange;
  number.oninput=()=>{if(number.validity.valid&&number.value!==''){range.value=thresholdsInverted()?255-Number(number.value):number.value;range.setAttribute('aria-valuetext',number.value);}};
  number.onchange=()=>{thresholdDraft(key);return commit();};
- range.oninput=()=>{number.value=thresholdsInverted()?255-Number(range.value):range.value;thresholdDraft(key);};
- range.onchange=()=>number.onchange();
+ range.oninput=()=>{number.value=thresholdsInverted()?255-Number(range.value):range.value;if(thresholdDraft(key))previewThresholds();};
+ range.onchange=async()=>{if(!await commitThresholdPreview())await number.onchange();};
 }
-$('version').onchange=async()=>{const v=Number($('version').value);if(state.matrix && v!==state.settings.version&&!confirm(translate('バージョンを変更するとセル編集が解除されます。変更しますか？'))){syncSettings();return;}let remapped;try{remapped=rectifiedVersionSettings(v);}catch(e){syncSettings();report(e);return;}selected=null;selectedCells=[];state.settings.grid=null;state.settings.warp=null;state.settings.previewQuad=null;result=null;renderResult();disableLm();if(remapped){Object.assign(state.settings,remapped);imagePixelsCache=null;}state.settings.version=v;if(state.image){state.source=null;state.matrix=null;await sample(false,{keepOnCurveAbort:true}).catch(report);}else{const n=17+4*v;state.matrix={text:Array(n).fill('?'.repeat(n)).join('\n'),sources:'0'.repeat(n*n)};state.source=clone(state.matrix);await regions();renderLimitLabels();record('バージョン変更');render();}};
+$('version').onchange=async()=>{const before=correctionSnapshot();const v=Number($('version').value);if(state.matrix && v!==state.settings.version&&!confirm(translate('バージョンを変更するとセル編集が解除されます。変更しますか？'))){syncSettings();return;}let remapped;try{remapped=rectifiedVersionSettings(v);}catch(e){syncSettings();report(e);return;}selected=null;selectedCells=[];state.settings.grid=null;state.settings.warp=null;state.settings.previewQuad=null;disableLm();if(remapped){Object.assign(state.settings,remapped);imagePixelsCache=null;}state.settings.version=v;if(state.image){state.source=null;state.matrix=null;try{await sampleEdit(before);result=null;renderResult();}catch(e){report(e);}}else{result=null;renderResult();const n=17+4*v;state.matrix={text:Array(n).fill('?'.repeat(n)).join('\n'),sources:'0'.repeat(n*n)};state.source=clone(state.matrix);await regions();renderLimitLabels();record('バージョン変更');render();}};
 $('orientation').onchange=async()=>{const next=Number($('orientation').value),old=state.settings.orientation;for(let k=0;k<(next-old+4)%4;k++)transformMatrix(false);state.settings.orientation=next;syncSettings();await revalidatePriority();record('向きを変更');render();if(state.image&&state.settings.curved)await sample();};
 function setTab(next){if(next!=='edit'&&$('inputDataPanel').open)$('inputDataPanel').close();tab=next;document.body.dataset.activeTab=next;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==tab);document.querySelectorAll('[data-context]').forEach(p=>p.hidden=p.dataset.context!==tab);if(next==='edit'||next==='results')mode='matrix';if(next==='edit'&&state.matrix&&!regionCache.has(state.settings.version))regions().then(render).catch(report);if(next==='results')renderResult();$('viewLabel').textContent=next==='results'?'RECOVERY / 修復結果':next==='edit'?'MODULE EDITOR / セル編集':'SOURCE / 入力';render();}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{setTab(b.dataset.tab);if(state.matrix)document.querySelector('.steps').scrollIntoView({block:'start'});});
@@ -291,7 +330,9 @@ function render(){
   if(!has)return;
   const comparison=tab==='results'&&$('resultStage').value==='compare',viewport=$('canvasScroll'),viewportStyle=getComputedStyle(viewport);
   const availableWidth=Math.max(1,viewport.clientWidth-parseFloat(viewportStyle.paddingLeft)-parseFloat(viewportStyle.paddingRight)-(comparison?8:0))/(comparison?2:1);
-  const availableHeight=Math.max(1,viewport.clientHeight-parseFloat(viewportStyle.paddingTop)-parseFloat(viewportStyle.paddingBottom)-(comparison?20:0));
+  // Fit against the full square even when zooming out shortens the visible viewport.
+  const verticalPadding=parseFloat(viewportStyle.paddingTop)+parseFloat(viewportStyle.paddingBottom);
+  const availableHeight=Math.max(1,viewport.clientWidth-verticalPadding-(comparison?20:0));
   const base=Math.min(availableWidth,availableHeight,700);
   if(mode==='image'&&imageElement){
     const displaySettings=imageDisplaySettings(),request=imageRequest(displaySettings),ratio=request.height/request.width;
@@ -318,6 +359,7 @@ function render(){
     for(const i of selectedCells){ctx.strokeStyle='#f18a22';ctx.lineWidth=1;ctx.strokeRect((i%n+quiet)*unit,(Math.floor(i/n)+quiet)*unit,unit,unit);}
     if(selected&&selected.x<n&&selected.y<n){ctx.strokeStyle=tab==='results'?'#00ffff':'#f18a22';ctx.lineWidth=2;ctx.strokeRect((selected.x+quiet)*unit,(selected.y+quiet)*unit,unit,unit);}
   }
+  viewport.style.height=zoom<1?`${Math.min(viewport.clientWidth,parseFloat(canvas.style.height)+verticalPadding+(comparison?20:0))}px`:'';
   if(m)$('cellSummary').textContent=classificationText(m);renderBeforeComparison();showCell();
 }
 function isFunction(v,x,y){const n=17+4*v;if(x<9&&y<9||x>=n-8&&y<9||x<9&&y>=n-8||x===6||y===6||v>6&&(x>=n-11&&y<6||y>=n-11&&x<6))return true;if(v===1)return false;const count=Math.floor(v/7)+2,step=v===32?26:Math.floor((v*4+count*2+1)/(count*2-2))*2,a=[6];for(let p=n-7;a.length<count;p-=step)a.splice(1,0,p);for(let i=0;i<a.length;i++)for(let j=0;j<a.length;j++)if(!((i===0&&(j===0||j===a.length-1))||(j===0&&i===a.length-1))&&Math.abs(x-a[i])<=2&&Math.abs(y-a[j])<=2)return true;return false;}
@@ -337,7 +379,7 @@ function imageCellAt(p,grid,n){
 }
 function cellAt(p){if(mode!=='image')return {x:Math.floor(p.x/12)-2,y:Math.floor(p.y/12)-2};return imageCellAt(p,imageDisplaySettings().grid,rowsOf(matrixNow()).length);}
 let cornerSelection=null;canvas.tabIndex=0;
-canvas.onpointerdown=e=>{if(e.button!==0||recoveryWorker.pending||pan)return;cornerSelection=null;if(cellGesture){cellGesture=null;selectedCells=[];render();return;}const p=position(e);if(mode==='image'&&tab==='input'&&state.settings.quad){const role=$('finderRole').value;if(role!==''){assignFinder(p,Number(role)).catch(report);return;}const q=state.settings.quad;const locked=new Set((state.settings.finders||[]).filter((_,i)=>i%3===0)),distances=[0,1,2,3].map(i=>locked.has(i)?Infinity:Math.hypot(q[2*i]-p.x,q[2*i+1]-p.y));const i=distances.indexOf(Math.min(...distances));if(distances[i]<canvasCoordinates.width/canvas.getBoundingClientRect().width*32){cornerSelection=i;canvas.focus({preventScroll:true});drag=i;dragStart={point:p,corner:[q[2*i],q[2*i+1]],changed:false,slop:(e.pointerType==='touch'?8:3)*canvasCoordinates.width/canvas.getBoundingClientRect().width};canvas.setPointerCapture(e.pointerId);}}else{const m=matrixNow();if(!m)return;const n=rowsOf(m).length,{x,y}=cellAt(p);if(x>=0&&y>=0&&x<n&&y<n){selected={x,y};selectedCells=[y*n+x];revealCellEvidence();if(tab==='input')setTab('edit');if(tab==='edit'&&$('cellTool').value!=='select'){cellGesture={start:{x,y},tool:$('cellTool').value,cells:new Set()};canvas.setPointerCapture(e.pointerId);updateGesture(x,y);}render();}}};
+canvas.onpointerdown=e=>{if(e.button!==0||recoveryWorker.pending||pan)return;cornerSelection=null;if(cellGesture){cellGesture=null;selectedCells=[];render();return;}const p=position(e);if(mode==='image'&&tab==='input'&&state.settings.quad){const role=$('finderRole').value;if(role!==''){assignFinder(p,Number(role)).catch(report);return;}const q=state.settings.quad;const locked=new Set((state.settings.finders||[]).filter((_,i)=>i%3===0)),distances=[0,1,2,3].map(i=>locked.has(i)?Infinity:Math.hypot(q[2*i]-p.x,q[2*i+1]-p.y));const i=distances.indexOf(Math.min(...distances));if(distances[i]<canvasCoordinates.width/canvas.getBoundingClientRect().width*32){cornerSelection=i;canvas.focus({preventScroll:true});drag=i;dragStart={before:correctionSnapshot(),point:p,corner:[q[2*i],q[2*i+1]],changed:false,slop:(e.pointerType==='touch'?8:3)*canvasCoordinates.width/canvas.getBoundingClientRect().width};canvas.setPointerCapture(e.pointerId);}}else{const m=matrixNow();if(!m)return;const n=rowsOf(m).length,{x,y}=cellAt(p);if(x>=0&&y>=0&&x<n&&y<n){selected={x,y};selectedCells=[y*n+x];revealCellEvidence();if(tab==='input')setTab('edit');if(tab==='edit'&&$('cellTool').value!=='select'){cellGesture={start:{x,y},tool:$('cellTool').value,cells:new Set()};canvas.setPointerCapture(e.pointerId);updateGesture(x,y);}render();}}};
 canvas.onpointermove=e=>{
   if(cellGesture){const p=position(e),{x,y}=cellAt(p);updateGesture(x,y);render();return;}
   if(drag===null||!dragStart)return;
@@ -347,7 +389,7 @@ canvas.onpointermove=e=>{
   state.settings.quad[drag*2]=Math.max(0,Math.min(canvasCoordinates.width-1,dragStart.corner[0]+dx));
   state.settings.quad[drag*2+1]=Math.max(0,Math.min(canvasCoordinates.height-1,dragStart.corner[1]+dy));render();
 };
-function finishCornerDrag(){const changed=dragStart?.changed;drag=null;dragStart=null;if(changed)sample(false,{keepOnCurveAbort:true}).catch(report);else render();}
+function finishCornerDrag(){const changed=dragStart?.changed,before=dragStart?.before;drag=null;dragStart=null;if(changed)sampleEdit(before).catch(report);else render();}
 canvas.onpointerup=()=>{if(cellGesture){const tool=cellGesture.tool;cellGesture=null;if(tool!=='rect')editCell(tool.startsWith('brush0')?'0':tool.startsWith('brush1')?'1':'?').catch(report);}if(drag!==null)finishCornerDrag();};
 canvas.onpointercancel=()=>{cellGesture=null;selectedCells=[];if(drag!==null)finishCornerDrag();else render();};
 
@@ -360,8 +402,8 @@ canvas.addEventListener('keydown',e=>{
  const distance=(a,b)=>Math.hypot(q[a*2]-q[b*2],q[a*2+1]-q[b*2+1]);
  const step=Math.max(.25,(distance(0,1)+distance(3,2)+distance(0,3)+distance(1,2))/(4*(n-1)))/4;
  const i=cornerSelection*2,x=Math.max(0,Math.min(canvasCoordinates.width-1,q[i]+delta[0]*step)),y=Math.max(0,Math.min(canvasCoordinates.height-1,q[i+1]+delta[1]*step));
- if(x===q[i]&&y===q[i+1])return;state.settings.gridReference=true;disableLm();state.settings.warp=null;state.settings.previewQuad=null;state.settings.grid=null;q[i]=x;q[i+1]=y;
- sample(false,{keepOnCurveAbort:true}).catch(report);
+ if(x===q[i]&&y===q[i+1])return;const before=correctionSnapshot();state.settings.gridReference=true;disableLm();state.settings.warp=null;state.settings.previewQuad=null;state.settings.grid=null;q[i]=x;q[i+1]=y;
+ sampleEdit(before).catch(report);
 });
 
 function updateGesture(x,y){
@@ -394,7 +436,7 @@ async function assignFinder(p,role){
   if(!f.confirmed){await assignRoleOnly(p,role,savedSettings,restore,f.outcome);return;}
   // A tap outside the Finder is not used as its center; cancelling restores the state before the tap.
   if(f.needsConfirmation&&!confirm(translate('タップ位置はFinderの外側です。近くで検出したFinderの中心を使いますか？'))){restore();return;}
-  state.settings.gridReference=true;if(state.settings.visibleFinderRole===role)state.settings.visibleFinderRole=null;if(f.quad)state.settings.quad=f.quad;state.settings.confirmedPolarity=f.confirmedPolarity;const points=state.settings.finders||[];state.settings.finders=points.filter((_,i)=>points[Math.floor(i/3)*3]!==role).concat([role,f.x,f.y]);await revalidatePriority();syncSettings();await sample(false,{keepOnCurveAbort:true});toast('Finder位置を確認しました');}
+  state.settings.gridReference=true;if(state.settings.visibleFinderRole===role)state.settings.visibleFinderRole=null;if(f.quad)state.settings.quad=f.quad;state.settings.confirmedPolarity=f.confirmedPolarity;const points=state.settings.finders||[];state.settings.finders=points.filter((_,i)=>points[Math.floor(i/3)*3]!==role).concat([role,f.x,f.y]);await revalidatePriority();syncSettings();try{await sample(false,{keepOnCurveAbort:true});}catch(e){restore();throw e;}toast('Finder位置を確認しました');}
 // Without a detected Finder the tap only names a corner of the grid; it never moves the grid or adds a Finder.
 async function assignRoleOnly(p,role,savedSettings,restore,outcome){
   const ja=getLanguage()==='ja',label=ja?['左上','右上',,'左下'][role]:['top left','top right',,'bottom left'][role],finders=savedSettings.finders||[];
@@ -409,10 +451,10 @@ async function assignRoleOnly(p,role,savedSettings,restore,outcome){
   }
   if(message){restore();toast(`${failure} ${message}`);return;}
   // The orientation chosen before the search stays; the corners keep their positions.
-  await revalidatePriority();state.settings.visibleFinderRole=role;syncSettings();await sample(false,{keepOnCurveAbort:true});
+  await revalidatePriority();state.settings.visibleFinderRole=role;syncSettings();try{await sample(false,{keepOnCurveAbort:true});}catch(e){restore();throw e;}
   toast(`${failure} `+(ja?`格子は動かさずに${label}の役割だけを指定しました。位置は四隅で調整してください。`:`Only the ${label} role was assigned and the grid was not moved. Adjust the corners to place it.`));
 }
-$('clearFinders').onclick=async()=>{invalidateLm(true);state.settings.warp=null;state.settings.previewQuad=null;curve.candidates=[];state.settings.finders=[];state.settings.visibleFinderRole=null;state.settings.confirmedPolarity='UNKNOWN';state.settings.assigned=false;syncSettings();if(state.image)await sample(false,{recordHistory:false,keepOnCurveAbort:true}).catch(report);record('Finder指定を解除');render();};
+$('clearFinders').onclick=async()=>{const before=correctionSnapshot();invalidateLm(true);state.settings.warp=null;state.settings.previewQuad=null;curve.candidates=[];state.settings.finders=[];state.settings.visibleFinderRole=null;state.settings.confirmedPolarity='UNKNOWN';state.settings.assigned=false;syncSettings();if(state.image)try{await sampleEdit(before,{recordHistory:false});}catch(e){report(e);return;}record('Finder指定を解除');render();};
 function revealCellEvidence(){if(tab==='results'&&result?.candidates[candidateIndex]){$('resultEvidencePanel').open=true;$('resultInspection').querySelector('details').open=true;}}
 function showCell(){if(!selected||!matrixNow()){ $('selectedCell').textContent='セルを選択してください';$('sourceSummary').textContent='';$('cellDetail').textContent='';$('resultCellDetail').textContent=t('inline:セルをタップ：セルの修復理由を表示');return;}const m=matrixNow(),rows=rowsOf(m),v=rows[selected.y]?.[selected.x];if(tab==='edit'&&!cellGesture){const cells=selectedCells.length?selectedCells:[selected.y*rows.length+selected.x],kinds=cells.map(i=>['1','6'].includes(m.sources[i])?'1':m.sources[i]==='5'?'5':'0'),unique=[...new Set(kinds)];$('editKind').value=unique.length===1?unique[0]:'mixed';$('editKind').querySelector('[value="1"]').disabled=cells.some(i=>['?','*'].includes(rows[Math.floor(i/rows.length)]?.[i%rows.length]));$('sourceSummary').textContent=cells.length===1?t('cell_source_preview',v,rowsOf(state.source)[selected.y]?.[selected.x]):t('cell_source_selection',cells.length,kinds.filter(k=>k==='0').length,kinds.filter(k=>k==='5').length,kinds.filter(k=>k==='1').length);}const overlay=tab==='edit'&&$('codewordOverlay').checked&&overlayFingerprint===state.matrix?.text?overlayCells?.[`${selected.x},${selected.y}`]:null;const kind=overlay?codewordCellLabel(overlay,getLanguage()==='ja'):t(regionKindsCache.get(state.settings.version)?.[selected.y*rows.length+selected.x]||'cell_region_codeword');$('selectedCell').textContent=getLanguage()==='ja'?`選択: (${selected.x},${selected.y}) / ${kind} / 値=${v}`:`Selected: (${selected.x},${selected.y}) / ${kind} / value=${v}`;const trace=tab==='results'?resultTrace(result?.candidates[candidateIndex],selected.x,selected.y):null;$('cellDetail').textContent=trace?`${trace.title}\n${trace.detail}`:'';if(tab==='results'){const role=trace?.formatRole,label=translate(role==='ECC'?'ECCレベルのセルを表示':role==='MASK'?'マスク番号のセルを表示':role==='PARITY'?'形式情報の訂正ビットを表示':'同じコード語を表示');const text=[...$('sameCodeword').parentElement.childNodes].find(n=>n.nodeType===Node.TEXT_NODE);if(text)text.nodeValue=label;}$('resultCellDetail').textContent=tab==='results'&&result?.candidates[candidateIndex]?resultBasicCellText(result.candidates[candidateIndex],selected.x,selected.y,trace)+($('calculationDetails').checked?'\n'+technicalCellText(result.candidates[candidateIndex],selected.x,selected.y,trace):''):t('inline:セルをタップ：セルの修復理由を表示');}
 async function editCell(value,restore=false){if(!selected||!state.matrix||recoveryWorker.pending)return;const n=rowsOf(state.matrix).length,cells=selectedCells.length?selectedCells:[selected.y*n+selected.x];const m=await call({action:'edit',matrix:state.matrix,source:state.source,settings:state.settings,cells,value:restore?'source':value,kind:restore?'0':$('editKind').value},'セル編集');if(m.text===state.matrix.text&&m.sources===state.matrix.sources){render();return;}state.matrix=m;record(restore?'セルの読み取りを復元':`${cells.length}セル → ${value}`);render();}
@@ -469,7 +511,7 @@ async function locateSymbol(canvas){while(recoveryWorker.pending)await recoveryW
 async function importImage(file,initial={}){
   if(!file)return;if(file.size>32*1024*1024)throw new Error('画像は32MB以下にしてください');
   const original=await boundedSource(await loadImageElement(file));const cropped=await cropImage(original,{...initial,locate:locateSymbol});if(!cropped)return;const blob=cropped.blob;if(!blob)throw new Error('画像の変換に失敗しました');const img=await loadImageElement(blob),c={width:img.naturalWidth,height:img.naturalHeight};
-  await saveChain;overlayFingerprint=0;curve.candidates=[];curve.failed=false;curve.memoryLimited=false;state={id:crypto.randomUUID(),name:'画像からの修復',nameKey:'画像からの修復',matrix:null,source:null,settings:{...defaults,photographicSource:initial.photographicSource??true,brightness:cropped.brightness,contrast:cropped.contrast,toneInvert:cropped.toneInvert,curved:false,assigned:false,quad:[c.width*.1,c.height*.1,c.width*.9,c.height*.1,c.width*.9,c.height*.9,c.width*.1,c.height*.9]},history:[],cursor:-1,image:blob,imageHash:await digest(await blob.arrayBuffer())};
+  await saveChain;overlayFingerprint=0;curve.candidates=[];curve.failed=false;curve.memoryLimited=false;state={id:crypto.randomUUID(),name:'画像からの修復',nameKey:'画像からの修復',matrix:null,source:null,settings:{...defaults,photographicSource:initial.photographicSource??true,brightness:cropped.brightness,contrast:cropped.contrast,toneInvert:cropped.toneInvert,polarityTone:[cropped.brightness,cropped.contrast,cropped.toneInvert],curved:false,assigned:false,quad:[c.width*.1,c.height*.1,c.width*.9,c.height*.1,c.width*.9,c.height*.9,c.width*.1,c.height*.9]},history:[],cursor:-1,image:blob,imageHash:await digest(await blob.arrayBuffer())};
   imageElement=await loadImageElement(blob);result=null;selected=null;selectedCells=[];zoom=1;mode='image';syncSettings();renderResult();setTab('input');
   imagePixelsCache=null;ordinaryResult=null;if($('automaticRepair').checked)await runAutomatic();else {const read=await call({action:'ordinaryRead',...imageRequest()},'QRコードを読み取り');if(read.ordinary){showOrdinaryResult(read.ordinary);autoSave();}else await detect();}$('fitView').onclick();
 }
@@ -490,7 +532,7 @@ async function detect({recordHistory=true}={}){
   if(detection.quad){
    state.settings.quad=detection.quad;state.settings.version=detection.version;state.settings.assigned=detection.assigned;state.settings.orientation=0;
    state.settings.finders=detection.autoAssignedFinders||[];state.settings.polarity=detection.polarity;state.settings.confirmedPolarity=detection.confirmedPolarity;
-   state.settings.polarityTone=[state.settings.brightness,state.settings.contrast,state.settings.toneInvert];
+   state.settings.polarityTone=polarityToneOf(state.settings);
   }
   syncSettings();await sample(false,{recordHistory:false,editGrid});
   selected=null;selectedCells=[];restoreCurveChoices();
@@ -519,15 +561,23 @@ function preserveManualEdits(previous,matrix,editGrid,grid,allowed){
  matrix.text=Array.from({length:n},(_,y)=>values.slice(y*n,(y+1)*n).join('')).join('\n');matrix.sources=sources.join('');
 }
 $('detect').onclick=()=>detect().catch(report);
+async function sampleEdit(before,options={}){
+ try{await sample(false,{keepOnCurveAbort:true,...options});}
+ catch(error){restoreCorrection(before);throw error;}
+}
+function thresholdImageKey(){return JSON.stringify([state.id,state.imageHash,polarityToneOf(state.settings),state.settings.imageOps]);}
 async function sample(refine=false,{recordHistory=true,editGrid=null,keepOnCurveAbort=false}={}){
  state.settings=readSettings();
  if(state.settings.curved&&!state.settings.assigned){invalidateCurve();state.settings.grid=null;}
  refine=refine||(!!state.settings.lmEnabled&&state.settings.assigned&&!state.settings.lmAppliedQuad&&!state.settings.lmFailed&&!hasPreviewGeometry(state.settings));
  if(refine){state.settings.lmBaseQuad=clone(quadWithoutLm());state.settings.quad=clone(state.settings.lmBaseQuad);}
- const res=await call({action:refine?'refine':'sample',settings:state.settings,refreshPolarity:JSON.stringify(state.settings.polarityTone)!==JSON.stringify([state.settings.brightness,state.settings.contrast,state.settings.toneInvert]),...imageRequest()},refine?'LM格子補正':'セルを読み取り');
+ // Settings without a measured tone keep the polarity saved with them.
+ const tone=polarityToneOf(state.settings),measuredTone=state.settings.polarityTone||tone;
+ const thresholdsKey=thresholdImageKey();
+ const res=await call({refreshThresholds:state.settings.thresholdsImage!==thresholdsKey,action:refine?'refine':'sample',settings:state.settings,refreshPolarity:JSON.stringify(measuredTone)!==JSON.stringify(tone),toneInversionChanged:!!measuredTone[2]!==!!tone[2],...imageRequest()},refine?'LM格子補正':'セルを読み取り');
  state.settings.grid=res.grid;state.settings.confirmedPolarity=res.confirmedPolarity;
  if(res.provisionalBlack!=null){state.settings.provisionalBlack=res.provisionalBlack;state.settings.provisionalWhite=res.provisionalWhite;}
- state.settings.polarityTone=[state.settings.brightness,state.settings.contrast,state.settings.toneInvert];state.imageOnly=false;
+ state.settings.polarityTone=tone;state.settings.thresholdsImage=thresholdsKey;state.imageOnly=false;
  const previous=state.matrix;state.source=clone(res.matrix);state.matrix=res.matrix;
  const allowed=await regions();preserveManualEdits(previous,state.matrix,editGrid,res.grid,allowed);
  if(refine){state.settings.warp=null;state.settings.quad=res.quad;state.settings.lmAppliedQuad=clone(res.quad);state.settings.lmFailed=!res.refined;toast(res.refined?'格子を補正しました':'有効な補正が見つからないため元の格子を維持します');}
@@ -590,7 +640,7 @@ async function openSession(s){
  if(s.kind==='image-import'){
   if(await digest(await s.image.arrayBuffer())!==s.imageHash)throw new Error('保存した画像の整合性チェックに失敗しました');
   const img=await loadImageElement(s.image);
-  clearWorkspace();state={...s,matrix:null,source:null,settings:{...defaults,...s.settings}};
+  clearWorkspace();state={...s,matrix:null,source:null,settings:{...defaults,...s.settings}};if(!state.settings.polarityTone)state.settings.polarityTone=polarityToneOf(state.settings);
   imageElement=img;mode='image';syncSettings();renderResult();renderHistory();setTab('input');
   $('sessionsDialog').close();$('fitView').onclick();
   if(s.ordinary)showOrdinaryResult(s.ordinary);
@@ -699,7 +749,7 @@ $('companionImageFile').onchange=async e=>{const f=e.target.files[0];e.target.va
 window.addEventListener('qrevy-language',async()=>{try{renderNativeHelp();syncSettings();for(let i=0;i<$('curveChoice').options.length;i++)$('curveChoice').options[i].textContent=getLanguage()==='ja'?`補正候補 ${i+1}`:`Correction candidate ${i+1}`;updateCurveStatus();renderThresholdLabels();renderHistory();render();const hadInput=!!$('inputDataReport').textContent,hadTail=!!$('tailReport').textContent,hadData=!!$('hex').textContent;if(result){const saved=result,selectedCandidate=saved.candidates[candidateIndex];const refreshed=await inspectCall({action:'localizeResult'},'保存した候補を再計算');if(saved.automatic)for(const c of refreshed.candidates){const prior=saved.candidates.find(p=>p.version===c.version&&p.ecc===c.ecc&&p.mask===c.mask&&JSON.stringify(p.codewords)===JSON.stringify(c.codewords));if(prior?.automaticScanAssumption!=null)Object.assign(c,{...readAutomaticTrial(prior),settings:clone(prior.settings),input:clone(prior.input)});}result={...refreshed,input:saved.input,settings:saved.settings,fingerprint:saved.fingerprint,automatic:saved.automatic};if(dataDisplayResult===saved)dataDisplayResult=result;candidateIndex=selectedCandidate?result.candidates.findIndex(c=>c.version===selectedCandidate.version&&c.ecc===selectedCandidate.ecc&&c.mask===selectedCandidate.mask&&JSON.stringify(c.codewords)===JSON.stringify(selectedCandidate.codewords)):-1;comparisonKey='';renderResult();render();await comparisonPromise;await refreshCandidateDiagnostic();if(hadData&&(result.candidates[candidateIndex]||result.failureFormat))await updateResultData();if(hadTail)await updateTailAnalysis();}if(hadInput)await updateInputData();}catch(e){report(e);}});
 
 
-$('fineCorners').onclick=async()=>{if(!imageElement||recoveryWorker.pending)return;imageRequest();const quad=await fineCorners(imagePreview,state.settings);if(!quad)return;disableLm();state.settings.gridReference=true;state.settings.quad=quad;state.settings.warp=null;state.settings.grid=null;await sample(false,{keepOnCurveAbort:true}).catch(report);mode='image';render();};
+$('fineCorners').onclick=async()=>{if(!imageElement||recoveryWorker.pending)return;imageRequest();const quad=await fineCorners(imagePreview,state.settings);if(!quad)return;const before=correctionSnapshot();disableLm();state.settings.gridReference=true;state.settings.quad=quad;state.settings.warp=null;state.settings.grid=null;await sampleEdit(before).catch(report);mode='image';render();};
 
 // Remap image observations through the immutable source, preserving logical edits.
 function remappedImageSettings(nextOps){
@@ -738,8 +788,9 @@ async function transformImage(op){
   const mapped=remappedImageSettings([next]);
   // Render before changing state so invalid transforms leave observations intact.
   prepareImage(imageElement,mapped.imageOps);
+  const before=correctionSnapshot();
   Object.assign(state.settings,mapped);invalidateLm();state.settings.warp=null;state.settings.previewQuad=null;state.settings.grid=null;curve.candidates=[];curve.failed=false;
-  imagePixelsCache=null;syncSettings();await sample(false,{keepOnCurveAbort:true});mode='image';render();
+  imagePixelsCache=null;syncSettings();await sampleEdit(before);mode='image';render();
 }
 $('rotateImage').onclick=()=>transformImage({type:'rotate',angle:Number($('imageAngle').value)}).catch(report);
 $('clearPerspective').onclick=()=>transformImage({type:'clearPerspective'}).catch(report);
@@ -772,7 +823,16 @@ $('candidatePicker').onchange=()=>selectCandidate(Number($('candidatePicker').va
 $('imageSettings').ontoggle=()=>render();
 
 // Keep browser focus/scroll-to-control behavior below the pinned preview.
-function updatePreviewInset(){const headerHeight=document.querySelector('body>header').getBoundingClientRect().height;document.documentElement.style.setProperty('--header-height',`${headerHeight}px`);const mobile=getComputedStyle($('previewDock')).position==='sticky'&&document.body.classList.contains('has-work');document.documentElement.style.scrollPaddingTop=mobile?`${headerHeight+$('previewDock').getBoundingClientRect().height+12}px`:'';}
+function updatePreviewInset(){
+ const root=document.documentElement,headerHeight=document.querySelector('body>header').getBoundingClientRect().height,dockHeight=$('previewDock').getBoundingClientRect().height;
+ root.style.setProperty('--header-height',`${headerHeight}px`);
+ // A tall desktop preview scrolls up before pinning, leaving room to reach controls below it.
+ const desktopTop=Math.min(headerHeight,innerHeight-dockHeight-120);
+ root.style.setProperty('--desktop-preview-top',`${desktopTop}px`);
+ const pinned=getComputedStyle($('previewDock')).position==='sticky'&&document.body.classList.contains('has-work');
+ const top=matchMedia('(min-width:701px)').matches?desktopTop:headerHeight;
+ root.style.scrollPaddingTop=pinned?`${Math.max(headerHeight,top+dockHeight)+12}px`:'';
+}
 new ResizeObserver(updatePreviewInset).observe($('previewDock'));new ResizeObserver(updatePreviewInset).observe(document.querySelector('body>header'));window.addEventListener('resize',updatePreviewInset);
 
 let candidatePage=0;const candidatePageSize=20;
@@ -842,22 +902,79 @@ function renderFinderHint(){
  if($('finderHint').textContent!==hint)$('finderHint').textContent=hint;
 }
 $('finderRole').onchange=()=>{$('removeFinder').disabled=!!recoveryWorker.pending||$('finderRole').value==='';renderFinderHint();};
-$('removeFinder').onclick=async()=>{if($('finderRole').value==='')return;const role=Number($('finderRole').value);invalidateLm(true);state.settings.warp=null;state.settings.previewQuad=null;curve.candidates=[];state.settings.finders=(state.settings.finders||[]).filter((_,i,a)=>a[Math.floor(i/3)*3]!==role);if(!state.settings.finders.length){state.settings.confirmedPolarity='UNKNOWN';state.settings.assigned=state.settings.visibleFinderRole!=null;}syncSettings();if(state.image)await sample(false,{recordHistory:false,keepOnCurveAbort:true}).catch(report);record('Finder指定を解除');render();};
-document.querySelectorAll('[data-reset]').forEach(button=>button.onclick=async()=>{const key=button.dataset.reset;state.settings[key]=0;invalidateLm(true);state.settings.warp=null;state.settings.previewQuad=null;curve.candidates=[];syncSettings();await sample(false,{keepOnCurveAbort:true}).catch(report);});
-$('resetImageAdjustments').onclick=async()=>{Object.assign(state.settings,{brightness:0,contrast:0,toneInvert:false});invalidateLm(true);state.settings.warp=null;state.settings.previewQuad=null;curve.candidates=[];syncSettings();await sample(false,{keepOnCurveAbort:true}).catch(report);};
+$('removeFinder').onclick=async()=>{if($('finderRole').value==='')return;const before=correctionSnapshot(),role=Number($('finderRole').value);invalidateLm(true);state.settings.warp=null;state.settings.previewQuad=null;curve.candidates=[];state.settings.finders=(state.settings.finders||[]).filter((_,i,a)=>a[Math.floor(i/3)*3]!==role);if(!state.settings.finders.length){state.settings.confirmedPolarity='UNKNOWN';state.settings.assigned=state.settings.visibleFinderRole!=null;}syncSettings();if(state.image)try{await sampleEdit(before,{recordHistory:false});}catch(e){report(e);return;}record('Finder指定を解除');render();};
+document.querySelectorAll('[data-reset]').forEach(button=>button.onclick=async()=>{const before=correctionSnapshot(),key=button.dataset.reset;state.settings[key]=0;invalidateLm(true);state.settings.warp=null;state.settings.previewQuad=null;curve.candidates=[];syncSettings();await sampleEdit(before).catch(report);});
+$('resetImageAdjustments').onclick=async()=>{const before=correctionSnapshot();Object.assign(state.settings,{brightness:0,contrast:0,toneInvert:false});invalidateLm(true);state.settings.warp=null;state.settings.previewQuad=null;curve.candidates=[];syncSettings();await sampleEdit(before).catch(report);};
 $('resetImageRotation').onclick=()=>{const angle=sourceTransform(state.settings.imageOps,state.settings.version).angle;return transformImage({type:'rotate',angle:-angle}).catch(report);};
 
 // Two fingers zoom the work surface; they never commit a brush transaction.
 // An already moved corner is finalized before zooming, just as on pointer up/cancel.
 for(const surface of [canvas,$('beforeCanvas')]){
+for(const type of ['selectstart','dragstart','contextmenu'])surface.addEventListener(type,e=>e.preventDefault());
 const touchPoints=new Map();let pinchGesture=null,panGesture=null;
-surface.addEventListener('pointerdown',e=>{if(e.button!==0||recoveryWorker.pending)return;if(e.pointerType==='mouse'&&!pan)return;touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touchPoints.size===2){const [a,b]=[...touchPoints.values()],box=viewScroll(),r=surface.getBoundingClientRect();pinchGesture={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom,cx:((a.x+b.x)/2-r.left)/r.width,cy:((a.y+b.y)/2-r.top)/r.height};cellGesture=null;selectedCells=[];if(drag!==null)finishCornerDrag();panGesture=null;surface.setPointerCapture(e.pointerId);e.preventDefault();e.stopImmediatePropagation();}else if(pan){panGesture={x:e.clientX,y:e.clientY,left:viewScroll().scrollLeft,top:viewScroll().scrollTop};surface.setPointerCapture(e.pointerId);e.preventDefault();e.stopImmediatePropagation();}},true);
-surface.addEventListener('pointermove',e=>{if(touchPoints.has(e.pointerId))touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinchGesture&&touchPoints.size>=2){const [a,b]=[...touchPoints.values()],g=pinchGesture,box=viewScroll();zoom=Math.max(.25,Math.min(8,g.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,g.distance)));render();const r=surface.getBoundingClientRect();box.scrollLeft+=r.left+g.cx*r.width-(a.x+b.x)/2;box.scrollTop+=r.top+g.cy*r.height-(a.y+b.y)/2;e.preventDefault();e.stopImmediatePropagation();}else if(panGesture){viewScroll().scrollLeft=panGesture.left+panGesture.x-e.clientX;viewScroll().scrollTop=panGesture.top+panGesture.y-e.clientY;e.preventDefault();e.stopImmediatePropagation();}},true);
-for(const type of ['pointerup','pointercancel'])surface.addEventListener(type,e=>{touchPoints.delete(e.pointerId);if(pinchGesture||panGesture){if(touchPoints.size===0){pinchGesture=null;panGesture=null;}e.preventDefault();e.stopImmediatePropagation();}},true);
+function resetGesture(){
+ const ids=[...touchPoints.keys()];touchPoints.clear();pinchGesture=null;panGesture=null;
+ for(const id of ids)if(surface.hasPointerCapture(id))surface.releasePointerCapture(id);
+ // Match pointer cancellation: discard unfinished brushes and finalize a moved corner once.
+ if(surface===canvas&&(drag!==null||cellGesture))canvas.onpointercancel();
+}
+surface.addEventListener('pointerdown',e=>{
+ if(e.button!==0)return;
+ // A primary touch starts a new contact sequence, even if an earlier end event was lost.
+ if(e.isPrimary&&touchPoints.size)resetGesture();
+ if(recoveryWorker.pending)return;
+ touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(e.pointerType==='touch')surface.setPointerCapture(e.pointerId);
+ if(touchPoints.size===2){
+  const [a,b]=[...touchPoints.values()],r=surface.getBoundingClientRect();
+  pinchGesture={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom,cx:((a.x+b.x)/2-r.left)/r.width,cy:((a.y+b.y)/2-r.top)/r.height};
+  cellGesture=null;selectedCells=[];if(drag!==null)finishCornerDrag();panGesture=null;
+  surface.setPointerCapture(e.pointerId);e.preventDefault();e.stopImmediatePropagation();
+ }else if(pan){
+  panGesture={x:e.clientX,y:e.clientY,left:viewScroll().scrollLeft,top:viewScroll().scrollTop};
+  surface.setPointerCapture(e.pointerId);e.preventDefault();e.stopImmediatePropagation();
+ }
+},true);
+surface.addEventListener('pointermove',e=>{
+ if(!touchPoints.has(e.pointerId))return;
+ touchPoints.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinchGesture&&touchPoints.size>=2){
+  const [a,b]=[...touchPoints.values()],g=pinchGesture,box=viewScroll();
+  zoom=Math.max(.25,Math.min(8,g.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,g.distance)));render();
+  const r=surface.getBoundingClientRect();box.scrollLeft+=r.left+g.cx*r.width-(a.x+b.x)/2;box.scrollTop+=r.top+g.cy*r.height-(a.y+b.y)/2;
+  e.preventDefault();e.stopImmediatePropagation();
+ }else if(panGesture){
+  viewScroll().scrollLeft=panGesture.left+panGesture.x-e.clientX;viewScroll().scrollTop=panGesture.top+panGesture.y-e.clientY;
+  e.preventDefault();e.stopImmediatePropagation();
+ }
+},true);
+function endPointer(e){
+ if(!touchPoints.delete(e.pointerId))return;
+ const navigation=!!(pinchGesture||panGesture);
+ if(touchPoints.size===0){pinchGesture=null;panGesture=null;}
+ if(navigation){e.preventDefault();e.stopImmediatePropagation();}
+ else if(e.target!==surface&&surface===canvas){
+  if(e.type==='pointercancel')canvas.onpointercancel();else canvas.onpointerup();
+ }
+}
+for(const type of ['pointerup','pointercancel']){
+ surface.addEventListener(type,endPointer,true);
+ // Capture can disappear before release; the end may then target another element.
+ window.addEventListener(type,endPointer);
+}
+surface.addEventListener('lostpointercapture',e=>{if(touchPoints.has(e.pointerId))resetGesture();});
+window.addEventListener('blur',resetGesture);
+window.addEventListener('pagehide',resetGesture);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetGesture();});
 }
 
 async function inspectCall(request,label){
   while(recoveryWorker.pending)await recoveryWorker.pending.promise.catch(()=>{});
+  const retained=result?.checkpointDiagnostics?.[getLanguage()];
+  if(request.action==='diagnostic'&&retained){
+    const index=result.candidates.indexOf(request.candidate);
+    if(retained[index])return retained[index];
+  }
   if(result?.needsInspectionRestore){
     const saved=result,oneTime=JSON.parse(saved.fingerprint)[2],trial=readAutomaticTrial(saved.candidates[candidateIndex])||state.automaticTrial,imageSearch=!!imageElement&&!trial,pixels=imageSearch?imageRequest(saved.settings):{};
     if(imageSearch)imageRequest();
@@ -874,7 +991,14 @@ async function inspectCall(request,label){
   }
   if(request.candidate?.inspectionUnavailable||request.other?.inspectionUnavailable||(request.action==='localizeResult'&&result?.inspectionRestoreMissing))
     throw new Error(getLanguage()==='ja'?'以前の候補を再計算で再現できないため、根拠を表示できません。修復をもう一度実行してください。':'The previous candidate could not be reproduced, so its evidence is unavailable. Run recovery again.');
-  return call(request,label);
+  const response=await call(request,label);
+  if(request.action==='localizeResult'&&retained){
+    const saved=result;
+    const candidates=saved.candidates.map(candidate=>response.candidates.find(c=>c.version===candidate.version&&c.ecc===candidate.ecc&&c.mask===candidate.mask&&JSON.stringify(c.codewords)===JSON.stringify(candidate.codewords)));
+    if(candidates.some(c=>!c))throw new Error(getLanguage()==='ja'?'以前の候補を再計算で再現できません。':'The previous candidate could not be reproduced.');
+    return {...response,...retained[candidateIndex],candidates,checkpointDiagnostics:saved.checkpointDiagnostics,formatAttempts:saved.formatAttempts,retryAvailable:saved.retryAvailable};
+  }
+  return response;
 }
 
 function renderThresholdLabels(black=state.settings.black,white=state.settings.white){const inv=thresholdsInverted(),ja=getLanguage()==='ja';$('blackLabel').textContent=inv?(ja?`画像の明部（QRの黒(1)）: ${255-black}以上`:`Light pixels (QR black (1)): ≥ ${255-black}`):(ja?`画像の暗部（QRの黒(1)）: ${black}以下`:`Dark pixels (QR black (1)): ≤ ${black}`);$('whiteLabel').textContent=inv?(ja?`画像の暗部（QRの白(0)）: ${255-white}以下`:`Dark pixels (QR white (0)): ≤ ${255-white}`):(ja?`画像の明部（QRの白(0)）: ${white}以上`:`Light pixels (QR white (0)): ≥ ${white}`);}
@@ -923,7 +1047,7 @@ function resultBasicCellText(c,x,y,trace){const ja=getLanguage()==='ja',n=17+4*c
 
 let eligibilityFingerprint='',singleEligible=false;
 function applyEligibility(){$('clearVisibleFinder').hidden=state.settings.visibleFinderRole==null;$('clearVisibleFinder').disabled=!!recoveryWorker.pending;renderFinderHint();$('removeFinder').disabled=!!recoveryWorker.pending||$('finderRole').value==='';updateCurveStatus();$('refine').disabled=!!recoveryWorker.pending||!imageElement||!state.settings.assigned;$('lmStatus').textContent=!state.settings.assigned?translate('四隅とFinderの役割を指定してください'):state.settings.lmFailed?translate('補正を適用できませんでした'):state.settings.lmEnabled&&state.settings.lmAppliedQuad?translate('補正済み'):state.settings.lmBaseQuad?translate('補正はOFFです'):'';$('single').disabled=!!recoveryWorker.pending||!state.matrix||(!singleEligible&&!$('single').checked);$('colorUnknown').disabled=!!recoveryWorker.pending||!(state.settings.colorClusters||[]).length;}
-function scheduleEligibility(){if(!state.matrix){$('single').disabled=true;$('colorUnknown').disabled=true;return;}const key=JSON.stringify([state.matrix,state.settings]);if(key===eligibilityFingerprint){applyEligibility();return;}queueMicrotask(async()=>{if(recoveryWorker.pending||!state.matrix)return;const current=JSON.stringify([state.matrix,state.settings]);if(current===eligibilityFingerprint)return;eligibilityFingerprint=current;try{const status=await call({action:'uiState',matrix:state.matrix,settings:state.settings});if(current===JSON.stringify([state.matrix,state.settings]))singleEligible=status.single;else eligibilityFingerprint='';applyEligibility();}catch(e){eligibilityFingerprint='';report(e);}});}
+function scheduleEligibility(){if(thresholdPreview)return;if(!state.matrix){$('single').disabled=true;$('colorUnknown').disabled=true;return;}const key=JSON.stringify([state.matrix,state.settings]);if(key===eligibilityFingerprint){applyEligibility();return;}queueMicrotask(async()=>{if(recoveryWorker.pending||!state.matrix)return;const current=JSON.stringify([state.matrix,state.settings]);if(current===eligibilityFingerprint)return;eligibilityFingerprint=current;try{const status=await call({action:'uiState',matrix:state.matrix,settings:state.settings});if(current===JSON.stringify([state.matrix,state.settings]))singleEligible=status.single;else eligibilityFingerprint='';applyEligibility();}catch(e){eligibilityFingerprint='';report(e);}});}
 
 function reasonColor(reason){return reason==='FORMAT_INFORMATION'?'#be8700':reason==='USER_OVERRIDE'?'#0091c8':['RS_ERASURE_RECOVERY','RS_ERROR_CORRECTION'].includes(reason)?'#e67300':reason?.startsWith('PAYLOAD_')?'#8b5cf6':reason==='PARTIAL_BIT_SEARCH'?'#d21469':['FINDER_PATTERN','SEPARATOR','TIMING_PATTERN','ALIGNMENT_PATTERN','VERSION_INFORMATION','FIXED_DARK_MODULE','REMAINDER_BITS'].includes(reason)?'#009b50':'#505050';}
 function candidateAgreement(c,x,y){if(c.formatCells?.[`${x},${y}`])return null;const seen=new Set(),all=(result?.candidates||[]).filter(candidate=>{if(candidate.text==null)return false;const key=JSON.stringify([candidate.version,candidate.ecc,candidate.mask,candidate.codewords]);if(seen.has(key))return false;seen.add(key);return true;}),sample=all.slice(0,16);if(!sample.includes(c)&&all.includes(c)&&sample.length)sample[sample.length-1]=c;const final=rowsOf(c.matrix)[y]?.[x],values=sample.map(candidate=>rowsOf(candidate.matrix)[y]?.[x]).filter(value=>value==='0'||value==='1');return values.length>=2?{same:values.filter(value=>value===final).length,total:values.length}:null;}

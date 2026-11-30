@@ -1,5 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {openResultData, runRecovery} from './input-helpers.js';
+import {changeRecoverySetting, openResultData, runRecovery} from './input-helpers.js';
 
 test.use({serviceWorkers: 'block'});
 
@@ -64,4 +64,38 @@ test('forced stop preserves prior results and supports inspection and recovery a
   await expect(page.locator('#progress')).toBeHidden();
   await expect(page.locator('#payload')).toHaveValue(payload);
   expect(errors).toEqual([]);
+});
+
+for(const [isolated,retainFirst] of [[true,false],[false,false],[false,true]])test(`stopping a running search preserves its candidates and search records (shared memory: ${isolated}, first candidate only: ${retainFirst})`,async({page})=>{
+ await page.addInitScript(isolated=>{localStorage.setItem('qrevy-automatic-repair','false');if(!isolated)Object.defineProperty(globalThis,'SharedArrayBuffer',{value:undefined});},isolated);
+ let workerLoads=0;
+ await page.route('**/worker.js',route=>route.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`
+ import {execute} from './engine/js/engine.js';
+ self.onmessage=({data})=>{
+  let checkpointSent=false;
+  globalThis.qrevyCheckpoint=result=>{if(!${retainFirst}||!checkpointSent){self.postMessage({id:data.id,checkpoint:result});checkpointSent=true;}};
+  const result=JSON.parse(execute(data.request));
+  if(${workerLoads++===0}&&data.request.action==='recover'){self.postMessage({progress:'Checkpoint ready'});return;}
+  self.postMessage({id:data.id,result});
+ };self.postMessage({ready:true});
+ `}));
+ await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
+ if(retainFirst){
+  await page.locator('#textFile').setInputFiles('tests/fixtures/two-candidates.txt');await expect(page.locator('#recover')).toBeEnabled();
+  await page.locator('#repairDetails > summary').click();
+  await changeRecoverySetting(page,'#ecc','selectOption','L');await changeRecoverySetting(page,'#mask','selectOption','0');await changeRecoverySetting(page,'#list','selectOption','0');
+ }else await page.locator('#demo').click();
+ await expect(page.locator('#recover')).toBeEnabled();
+ await runRecovery(page);await expect(page.locator('#progressText')).toContainText('Checkpoint ready');
+ await page.locator('#cancel').click();
+ if(isolated&&await page.locator('#progress').isVisible())await page.locator('#cancel').click();
+ await expect(page.locator('#progress')).toBeHidden();await expect(page.locator('#resultCount')).not.toHaveText('0');
+ await expect(page.locator('#payload')).toHaveValue(retainFirst?'A':'QRevy · Repair with evidence');
+ await expect(page.locator('#resultStatus')).toContainText(/中断|未完了/);
+ await expect(page.locator('#copyPayload')).toBeEnabled();
+ const count=await page.locator('#resultCount').textContent();if(retainFirst)expect(count).toBe('1');
+ await openResultData(page);await expect(page.locator('#hex')).not.toBeEmpty();
+ await page.locator('#languageButton').click();
+ await expect(page.locator('#resultStatus')).toContainText('Search was interrupted by the user.');
+ await expect(page.locator('#resultCount')).toHaveText(count);
 });

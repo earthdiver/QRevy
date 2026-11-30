@@ -14,11 +14,18 @@ async function photo(page,gray=false){
 }
 const latest=page=>page.evaluate(async()=>{const s=(await(await import('/storage.js')).listSessions())[0];return s.history[s.cursor];});
 async function selectCell(page,x=20,y=20){const canvas=page.locator('#canvas'),box=await canvas.boundingBox();await canvas.click({position:{x:box.width*(x+2.5)/25,y:box.height*(y+2.5)/25}});}
-test('committing a sampling threshold updates observations and preserves fixed edits without a read button',async({page})=>{
+test('dragging a threshold previews cells immediately and commits one undo step with fixed edits',async({page})=>{
  await photo(page,true);await expect(page.locator('#sample')).toHaveCount(0);await page.locator('[data-tab="edit"]').click();await selectCell(page);await page.locator('[data-value="0"]').click();await page.locator('#editKind').selectOption('1');
  await expect.poll(async()=>(await latest(page)).matrix.sources.at(-1)).toBe('1');const before=await latest(page);
  await page.locator('[data-tab="input"]').click();const count=await page.evaluate(()=>window.readingRequests.filter(r=>r.action==='sample'||r.action==='refine').length);
- await page.locator('#blackRange').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input',{bubbles:true}));});expect(await page.evaluate(()=>window.readingRequests.filter(r=>r.action==='sample'||r.action==='refine').length)).toBe(count);
+ const summary=await page.locator('#cellSummary').textContent();
+ await page.locator('#blackRange').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ await expect(page.locator('#cellSummary')).not.toHaveText(summary);
+ await expect(page.locator('#blackRange')).toBeEnabled();await expect(page.locator('#progress')).toBeHidden();
+ expect(await latest(page)).toEqual(before);
+ expect(await page.evaluate(()=>window.readingRequests.filter(r=>r.action==='sample'||r.action==='refine').length)).toBeGreaterThan(count);
+ // A burst while the gesture remains open must settle on the newest threshold.
+ await page.locator('#blackRange').evaluate(el=>{for(const value of [110,20,100,0]){el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));}});
  await page.locator('#blackRange').dispatchEvent('change');await expect.poll(async()=>(await latest(page)).settings.black).toBe(0);await expect(page.locator('#recover')).toBeEnabled();const after=await latest(page);
  expect(after.source.text).not.toBe(before.source.text);expect(after.matrix.text.at(-1)).toBe('0');expect(after.matrix.sources.at(-1)).toBe('1');
  await page.locator('[data-tab="edit"]').click();await page.locator('#undo').click();await expect.poll(async()=>(await latest(page)).matrix).toEqual(before.matrix);await page.locator('#redo').click();await expect.poll(async()=>(await latest(page)).matrix).toEqual(after.matrix);
@@ -37,4 +44,19 @@ test('hidden input data stays idle and refreshes on return with current format s
  await page.locator('#closeInputData').click();await changeRecoverySetting(page,'#ecc','selectOption','L');await changeRecoverySetting(page,'#mask','selectOption','0');await expect(page.locator('#inputDataReport')).toBeEmpty();const count=await page.evaluate(()=>window.readingRequests.filter(r=>r.action==='inputData').length);
  await page.locator('[data-tab="edit"]').click();await page.locator('#openInputData').click();await expect(page.locator('#inputDataReport')).toContainText('Binary');await expect.poll(()=>page.evaluate(()=>window.readingRequests.filter(r=>r.action==='inputData').length)).toBeGreaterThan(count);
  const request=await page.evaluate(()=>window.readingRequests.filter(r=>r.action==='inputData').at(-1));expect(request.settings.ecc).toBe('L');expect(request.settings.mask).toBe(0);
+});
+
+test('continuous slider movement paints completed previews before the gesture ends',async({page})=>{
+ await page.route('**/worker.js',route=>route.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`
+ import {execute} from './engine/js/engine.js';
+ self.onmessage=({data})=>{const result=JSON.parse(execute(data.request));setTimeout(()=>self.postMessage({id:data.id,result}),data.request.action==='sample'?150:0);};
+ self.postMessage({ready:true});
+ `}));
+ await photo(page,true);const before=await latest(page),summary=await page.locator('#cellSummary').textContent();
+ await page.evaluate(()=>{let i=0;window.sliderMotion=setInterval(()=>{const el=document.getElementById('blackRange');el.value=String(++i%2?20:30);el.dispatchEvent(new Event('input',{bubbles:true}));},10);});
+ try{
+  await expect(page.locator('#cellSummary')).not.toHaveText(summary);
+  expect(await latest(page)).toEqual(before);await expect(page.locator('#blackRange')).toBeEnabled();
+ }finally{await page.evaluate(()=>{clearInterval(window.sliderMotion);const el=document.getElementById('blackRange');el.value='0';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});}
+ await expect.poll(async()=>(await latest(page)).settings.black).toBe(0);
 });

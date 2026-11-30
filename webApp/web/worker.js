@@ -6,8 +6,10 @@ const ready=loadNativeScanner().then(detect=>{globalThis.qrevyNativeScan=cacheNa
 let queue=ready;
 self.onmessage=({data})=>{
   queue=queue.then(()=>{
+    globalThis.qrevyCheckpoint=result=>self.postMessage({id:data.id,checkpoint:result});
     try{self.postMessage({id:data.id,result:JSON.parse(execute(data.request))});}
     catch(error){self.postMessage({id:data.id,error:String(error?.message||error)});}
+    finally{delete globalThis.qrevyCheckpoint;}
   });
 };
 ready.then(()=>self.postMessage({ready:true}));

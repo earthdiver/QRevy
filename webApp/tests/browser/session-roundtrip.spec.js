@@ -23,9 +23,9 @@ async function selectCell(page,x,y){
  await c.click({position:{x:(x+2.5)/(n+4)*b.width,y:(y+2.5)/(n+4)*b.height}});
 }
 async function workMenu(page){await openAppMenu(page);await page.locator('#workMenuButton').click();}
-async function reopen(page){
+async function reopen(page,assigned=true){
  await page.reload();await openAppMenu(page);await page.locator('#sessionsButton').click();await page.locator('#sessionList .session-item button').first().click();
- await expect(page.locator('#sessionsDialog')).not.toBeVisible();await ready(page);
+ await expect(page.locator('#sessionsDialog')).not.toBeVisible();if(assigned)await ready(page);else await expect(page.locator('#progress')).toBeHidden();
 }
 async function reveal(page,id){await page.locator('#'+id).evaluate(el=>{for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;});}
 
@@ -106,12 +106,12 @@ test('grid re-detection keeps a fixed edit on its physical module and remains un
 });
 
 test('force-stopping the first automatic image repair produces reopenable history and backup',async({page})=>{
- // Hold only the initial automatic operation; fallback detection and sampling use the real engine.
+ // Hold the initial automatic operation; an explicit detection later uses the real engine.
  await page.route('**/worker.js',r=>r.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`import {execute} from './engine/js/engine.js';import {loadNativeScanner} from './native-boundaries.js';const nativeReady=loadNativeScanner().then(scan=>{globalThis.qrevyNativeScan=scan;});self.onmessage=async({data})=>{await nativeReady;if(data.request.action==='quickRecoverImage')return;self.postMessage({id:data.id,result:JSON.parse(execute(data.request))});};self.postMessage({ready:true});`}));
  await start(page,true);await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await expect(page.locator('#progress')).toBeVisible();await page.locator('#cancel').click();
  if(await page.evaluate(()=>typeof SharedArrayBuffer!=='undefined'&&crossOriginIsolated))await page.locator('#cancel').click();
- await expect.poll(async()=>(await latest(page))?.history.at(-1)?.label).toBe('簡易自動修復');await ready(page);
+ await expect.poll(async()=>(await latest(page))?.history.at(-1)?.label).toBe('簡易自動修復');await expect(page.locator('#progress')).toBeHidden();await expect(page.locator('#recover')).toBeDisabled();
  const validation=await page.evaluate(async()=>{const {listSessions,validateSession,exportWorkspace,importWorkspace}=await import('/storage.js');const s=(await listSessions())[0];try{validateSession(s);await importWorkspace(await exportWorkspace(s));return null;}catch(e){return e.message;}});
- expect(validation).toBeNull();const saved=await latest(page);await reopen(page);expect(current(await latest(page)).matrix).toEqual(current(saved).matrix);
- await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy repaired.');
+ expect(validation).toBeNull();const saved=await latest(page);expect(current(saved).settings.assigned).toBe(false);await reopen(page,false);expect(current(await latest(page)).matrix).toEqual(current(saved).matrix);
+ await page.locator('#detect').evaluate(el=>el.onclick());await ready(page);await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy repaired.');
 });

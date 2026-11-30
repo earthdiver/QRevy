@@ -95,7 +95,7 @@ test('phone preview remains pinned while scrolling settings and after zooming',a
  await changeRecoverySetting(page,'#priorityLimit','selectOption','5');
  const dock=page.locator('#previewDock'),header=page.locator('body > header');
  const inset=async()=>{const d=await dock.boundingBox(),h=await header.boundingBox();return Math.abs(d.y-h.y-h.height);};await expect.poll(inset).toBeLessThan(2);
- const first=await dock.boundingBox();await page.evaluate(()=>window.scrollBy(0,120));const second=await dock.boundingBox();expect(Math.abs(second.y-first.y)).toBeLessThan(2);expect(second.height).toBeLessThan(844*.66);
+ const first=await dock.boundingBox();await page.evaluate(()=>window.scrollBy(0,120));const second=await dock.boundingBox();expect(Math.abs(second.y-first.y)).toBeLessThan(2);const viewport=await page.locator('#canvasScroll').boundingBox();expect(viewport.height).toBeCloseTo(viewport.width,0);
  await page.locator('#zoomIn').click();await page.locator('#zoomIn').click();await page.locator('#panView').click();await page.locator('#canvasScroll').evaluate(el=>{el.scrollLeft=80;el.scrollTop=80;});expect(await page.locator('#canvasScroll').evaluate(el=>el.scrollLeft+el.scrollTop)).toBeGreaterThan(0);await page.locator('#priorityLimit').scrollIntoViewIfNeeded();await expect.poll(inset).toBeLessThan(2);
  await page.locator('#fitView').click();await page.locator('#panView').click();await page.locator('#priorityLimit').scrollIntoViewIfNeeded();await page.screenshot({path:`test-results/${testInfo.project.name}-pinned-preview.png`});
  await page.locator('[data-tab="edit"]').click();await page.locator('#cellSourceHelp').scrollIntoViewIfNeeded();await expect.poll(inset).toBeLessThan(2);
@@ -105,3 +105,32 @@ test('phone preview remains pinned while scrolling settings and after zooming',a
 
 // Reading is covered separately; these scenarios continue into the detailed editor.
 test.beforeEach(async({page})=>{await page.addLocatorHandler(page.locator('#ordinaryDialog'),async()=>{await page.locator('#ordinaryDetailed').click();});});
+
+
+test('desktop pins the preview while its editing controls scroll independently',async({page},info)=>{
+ test.skip(info.project.use.isMobile,'Desktop two-column layout');
+ await page.setViewportSize({width:1440,height:1000});
+ await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();
+ await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();
+ await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
+ const dock=page.locator('#previewDock'),actions=page.locator('#editorActions');
+ const inset=async()=>{const d=await dock.boundingBox(),top=await dock.evaluate(el=>parseFloat(getComputedStyle(el).top));return Math.abs(d.y-top);};
+ for(const tab of ['input','edit']){
+  await page.locator(`.steps [data-tab="${tab}"]`).click();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await dock.evaluate(el=>window.scrollTo(0,scrollY+el.getBoundingClientRect().top-parseFloat(getComputedStyle(el).top)+100));
+  await expect.poll(inset).toBeLessThan(2);
+  const before=await dock.boundingBox(),controls=tab==='edit'?await actions.boundingBox():null;
+  await page.evaluate(()=>window.scrollBy(0,120));
+  await expect.poll(inset).toBeLessThan(2);
+  expect((await dock.boundingBox()).y).toBeCloseTo(before.y,0);
+  if(controls)expect((await actions.boundingBox()).y).toBeCloseTo(controls.y-120,0);
+ }
+ await page.locator('#zoomOut').click();await page.locator('#zoomOut').click();
+ await page.locator('#cellSourceHelp').scrollIntoViewIfNeeded();
+ await dock.evaluate(el=>window.scrollBy(0,Math.max(0,el.getBoundingClientRect().top-parseFloat(getComputedStyle(el).top))+100));
+ await expect.poll(inset).toBeLessThan(2);
+ const canvas=page.locator('#canvas'),b=await canvas.boundingBox();await canvas.click({position:{x:b.width/2,y:b.height/2}});
+ await page.locator('[data-value="?"]').click();await expect(page.locator('#selectedCell')).toContainText(/値[=:]\s*\?/);
+ await page.locator('#prioritySettings').click();await expect(page.locator('#priorityDialog')).toBeVisible();await page.locator('#closePriority').click();
+});

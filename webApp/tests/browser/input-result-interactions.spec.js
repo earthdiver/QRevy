@@ -64,7 +64,9 @@ test('both comparison panes can pan the synchronized view',async({page})=>{
  const read=()=>page.evaluate(()=>['beforePane','afterPane'].map(id=>{const e=document.getElementById(id);return [e.scrollLeft,e.scrollTop];}));
  for(const id of ['beforeCanvas','canvas']){
   const previous=await read();await page.locator('#canvasScroll').scrollIntoViewIfNeeded();const r=await page.locator('#'+id).boundingBox();const pane=await page.locator('#'+(id==='canvas'?'afterPane':'beforePane')).boundingBox();
-  const x=pane.x+Math.min(140,pane.width-20),y=Math.max(pane.y,r.y)+80;
+  const header=await page.locator('body > header').boundingBox();
+  const x=Math.max(pane.x,r.x)+Math.min(140,pane.width-20),y=Math.max(pane.y,r.y,header.y+header.height)+80;
+  expect(await page.evaluate(({x,y,id})=>document.elementFromPoint(x,y)?.id==id,{x,y,id})).toBe(true);
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-60,y-30,{steps:8});await page.mouse.up();
   await expect.poll(async()=>(await read())[0][0]).toBeGreaterThan(previous[0][0]);
   // Scroll synchronization is applied by queued scroll events.

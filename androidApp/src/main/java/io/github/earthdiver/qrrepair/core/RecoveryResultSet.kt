@@ -83,6 +83,26 @@ class RecoveryResultAccumulator(
         rebuild(pending.values)
     }
 
+    /** Add a still-running attempt to an independent snapshot without altering completed accounting. */
+    fun includingPending(attempt: GeometryAttempt, profile: SamplingProfile?): AutoRecoveryResult {
+        val copy = RecoveryResultAccumulator(policy)
+        copy.entriesByIdentity = LinkedHashMap(entriesByIdentity)
+        copy.reference = reference
+        copy.referenceProfile = referenceProfile
+        copy.summary = summary
+        copy.sawMissingDiagnostic = sawMissingDiagnostic
+        copy.candidatesOmitted = candidatesOmitted
+        copy.derivationsOmitted = derivationsOmitted
+        copy.incompleteReasons.addAll(incompleteReasons)
+        copy.completedPolicies = completedPolicies
+        copy.excludedInputs = excludedInputs
+        copy.attemptedGeometries = attemptedGeometries
+        copy.testedHypotheses.addAll(testedHypotheses)
+        copy.add(attempt, profile)
+        copy.markIncomplete(SearchIncompleteReason.USER_INTERRUPTED)
+        return copy.result().copy(interrupted = true)
+    }
+
     fun markIncomplete(reason: SearchIncompleteReason) {
         incompleteReasons += reason
     }

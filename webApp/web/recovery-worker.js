@@ -36,12 +36,24 @@ export function createRecoveryWorker({
       if (!pending) return;
       // Engine progress messages have no request ID; responses always have one.
       if (data.id != null && data.id !== pending.id) return;
+      if (data.checkpoint) {
+        if (data.id !== pending.id || !['recover', 'recoverImage', 'quickRecover', 'quickRecoverImage'].includes(pending.action)) return;
+        const {candidateKeys,newCandidateKeys,...snapshot}=data.checkpoint;
+        if (candidateKeys && newCandidateKeys) {
+          const saved=pending.checkpointCandidates||new Map();
+          newCandidateKeys.forEach((key,i)=>saved.set(key,snapshot.candidates[i]));
+          pending.checkpointCandidates=new Map(candidateKeys.map(key=>[key,saved.get(key)]));
+          snapshot.candidates=candidateKeys.map(key=>saved.get(key));
+        }
+        if(snapshot.candidates?.length)pending.checkpoint=snapshot;
+        return;
+      }
       if (data.progress) {
         onProgress(data.progress);
         return;
       }
       if (data.id !== pending.id) return;
-      if (pending.cancelled && ['curve', 'refineCurve', 'refine', 'sample'].includes(pending.action)) {
+      if (pending.cancelled && ['curve', 'refineCurve', 'refine', 'sample', 'detect'].includes(pending.action)) {
         finish(stoppedError());
         return;
       }
@@ -93,7 +105,8 @@ export function createRecoveryWorker({
     }
     terminateWorker();
     onTerminated();
-    finish(stoppedError());
+    const retained = pending.checkpoint;
+    finish(retained ? null : stoppedError(), retained ? {...retained, needsInspectionRestore: true} : undefined);
     start();
     return 'terminated';
   }

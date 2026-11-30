@@ -2,6 +2,7 @@
 androidApp/src/main/java/io/github/earthdiver/qrrepair/CellEditSelection.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/DistortionPreviewState.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/PreRecoveryCellEditState.kt
+androidApp/src/main/java/io/github/earthdiver/qrrepair/PreRecoveryPreviewSampler.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/RecoveryCalculationPresenter.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/RecoveryDataDisplayState.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/RecoveryDiagnosticPresenter.kt

@@ -32,4 +32,8 @@ public final class Interop {
     public static native JSObject parse(String text);
     @JSBody(params={"text"}, script="if (typeof postMessage === 'function' && typeof document === 'undefined') postMessage({progress:text});")
     public static native void progress(String text);
+    @JSBody(params={"text"}, script="if (typeof globalThis.qrevyCheckpoint === 'function') globalThis.qrevyCheckpoint(JSON.parse(text));")
+    public static native void checkpoint(String text);
+    @JSBody(script="return typeof globalThis.qrevyCheckpoint === 'function';")
+    public static native boolean hasCheckpointListener();
 }

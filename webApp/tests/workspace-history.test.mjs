@@ -165,3 +165,19 @@ test('invalid restoration and empty work leave history untouched', () => {
   assert.equal(record(state), false);
   assert.equal(state.history.length, 0);
 });
+
+test('image entries without a polarity tone keep the polarity measured at their own tone', () => {
+  const state = workspace();
+  state.image = new Blob(['image']);
+  state.settings = {...defaults, brightness: 12, contrast: -5, toneInvert: true, confirmedPolarity: 'INVERTED'};
+  record(state, 'QRR');
+  restoreHistoryEntry(state, 0, defaults);
+  assert.deepEqual(state.settings.polarityTone, [12, -5, true]);
+  state.history[0].settings.polarityTone = [0, 0, false];
+  restoreHistoryEntry(state, 0, defaults);
+  assert.deepEqual(state.settings.polarityTone, [0, 0, false]);
+  const text = workspace();
+  record(text, 'TXT行列');
+  restoreHistoryEntry(text, 0, defaults);
+  assert.equal(text.settings.polarityTone, undefined);
+});

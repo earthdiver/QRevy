@@ -12,8 +12,21 @@ test('image viewport and fitted size stay stable across repeated zoom and pan',a
  }
  await page.waitForTimeout(100);const final=await size(page);await page.locator('#toast').waitFor({state:'hidden'});await page.screenshot({path:info.outputPath('repeated-image-gestures.png')});expect(final.viewport.height).toBeGreaterThanOrEqual(initial.viewport.height-1);expect(final.canvas.width).toBeCloseTo(initial.canvas.width,0);await expect(page.locator('#compactPreview')).toHaveCount(0);const tools=await page.locator('#viewTools').boundingBox();for(const id of ['imageView','matrixView','zoomIn','zoomOut','panView','fitView']){const b=await page.locator('#'+id).boundingBox();expect(b.x+b.width).toBeLessThanOrEqual(tools.x+tools.width+1);}
 });
-test('zooming changes the image size without resizing its viewport',async({page})=>{
- await photo(page);const initial=await size(page);await page.locator('#zoomOut').click();await page.waitForTimeout(100);const smaller=await size(page);expect(smaller.viewport.height).toBeCloseTo(initial.viewport.height,0);expect(smaller.canvas.width).toBeLessThan(initial.canvas.width);
+test('zooming out fits the viewport height to the image and fit restores the square',async({page})=>{
+ await photo(page);await page.locator('#imageView').click();const initial=await size(page);
+ const padding=await page.locator('#canvasScroll').evaluate(el=>{const s=getComputedStyle(el);return parseFloat(s.paddingTop)+parseFloat(s.paddingBottom);});
+ for(let i=0;i<3;i++){
+  await page.locator('#zoomOut').click();
+  await expect.poll(async()=>{const s=await size(page);return Math.abs(s.viewport.height-s.canvas.height-padding);}).toBeLessThan(1);
+  const smaller=await size(page);expect(smaller.canvas.width).toBeCloseTo(initial.canvas.width/1.5**(i+1),0);
+  expect(smaller.viewport.width).toBeCloseTo(initial.viewport.width,0);
+  // Further renders must not repeatedly shrink a fit based on the current height.
+  await page.locator('#panView').click();await page.waitForTimeout(100);
+  expect((await size(page)).canvas.width).toBeCloseTo(smaller.canvas.width,0);
+ }
+ await page.locator('#fitView').click();
+ await expect.poll(async()=>(await size(page)).viewport.height).toBeCloseTo(initial.viewport.width,0);
+ expect((await size(page)).canvas.width).toBeCloseTo(initial.canvas.width,0);
 });
 
 async function installFont(page){if(!process.env.QREVY_QA_FONT)return;const bytes=await readFile(process.env.QREVY_QA_FONT);await page.evaluate(async b=>{const f=new FontFace('QRevyQA',`url(data:font/ttf;base64,${b})`);await f.load();document.fonts.add(f);},bytes.toString('base64'));await page.addStyleTag({content:'body,button,input,select,textarea{font-family:QRevyQA,sans-serif}pre{font-family:monospace,QRevyQA,sans-serif}'});}
@@ -35,4 +48,46 @@ test('native two-finger zoom preserves capture, viewport size and subsequent pan
  }
  const end=await size(page);expect(end.viewport.height).toBeCloseTo(initial.viewport.height,0);expect(end.canvas.width).toBeCloseTo(initial.canvas.width,0);expect(await page.evaluate(()=>window.lostDuringGesture)).toBe(0);expect(await page.evaluate(()=>[window.touchStarts,window.touchEnds])).toEqual([10,10]);
  await page.locator('#zoomIn').click();await page.locator('#zoomIn').click();const b=await page.locator('#canvasScroll').boundingBox();await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width*.6,y:b.y+b.height*.6,id:1}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:b.x+b.width*.3,y:b.y+b.height*.3,id:1}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});expect((await size(page)).viewport.scrollLeft).toBeGreaterThan(0);
+});
+
+
+test('preview stays square across tabs and viewport sizes and fills the phone width',async({page})=>{
+ await photo(page);
+ for(const viewport of [{width:320,height:844},{width:390,height:844},{width:390,height:500},{width:844,height:390},{width:1280,height:900}]){
+  await page.setViewportSize(viewport);
+  for(const tab of ['input','edit','results']){
+   await page.locator(`.steps [data-tab="${tab}"]`).click();
+   await page.locator('#imageView').click();await page.locator('#fitView').click();
+   await expect.poll(async()=>{const s=await size(page);return Math.abs(s.viewport.width-s.viewport.height);}).toBeLessThan(1);
+   if(viewport.width<=700)await expect.poll(async()=>(await size(page)).viewport.height).toBeCloseTo(viewport.width,0);
+   const fitted=await size(page);
+   expect(fitted.canvas.width).toBeLessThanOrEqual(fitted.viewport.width);
+   expect(fitted.canvas.height).toBeLessThanOrEqual(fitted.viewport.height);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+   await page.locator('#zoomIn').click();
+   await expect.poll(async()=>(await size(page)).canvas.width).toBeGreaterThan(fitted.canvas.width);
+   const zoomed=await size(page);
+   expect(zoomed.viewport.height).toBeCloseTo(fitted.viewport.height,0);
+   await page.locator('#fitView').click();
+  }
+ }
+});
+
+
+for(const width of [320,390,430])test(`cell editing actions scroll below the pinned preview at width ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:844});await photo(page);
+ await page.locator('.steps [data-tab="edit"]').click();
+ const c=page.locator('#canvas');await c.scrollIntoViewIfNeeded();const box=await c.boundingBox();
+ await c.click({position:{x:box.width/2,y:box.height/2}});
+ expect(await page.locator('#editorActions').evaluate(el=>!!el.closest('#previewDock'))).toBe(false);
+ for(const value of ['0','1','?','*']){
+  const button=page.locator(`[data-value="${value}"]`);await button.click();
+  await expect(page.locator('#selectedCell')).toContainText(new RegExp('値[=:]\\s*'+(value==='?'||value==='*'?'\\':'')+value));
+ }
+ await page.locator('#editorActions details > summary').click();await page.locator('[data-move="0,1"]').click();
+ await page.locator('#prioritySettings').click();await expect(page.locator('#priorityDialog')).toBeVisible();await page.locator('#closePriority').click();
+ await page.locator('#openInputData').click();await expect(page.locator('#inputDataReport')).not.toBeEmpty();await page.locator('#closeInputData').click();
+ await page.locator('#cellSourceHelp').scrollIntoViewIfNeeded();
+ const dock=await page.locator('#previewDock').boundingBox(),header=await page.locator('body > header').boundingBox();
+ expect(Math.abs(dock.y-header.y-header.height)).toBeLessThan(2);
 });

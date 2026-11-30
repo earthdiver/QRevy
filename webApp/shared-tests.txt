@@ -73,3 +73,4 @@ shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/UniformRegionDet
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/WuDecoderTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ImageResamplingTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/ZxingJavaGridDetectorTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/PreRecoveryPreviewSamplerTest.kt

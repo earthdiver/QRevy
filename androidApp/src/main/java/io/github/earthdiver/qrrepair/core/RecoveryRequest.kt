@@ -44,4 +44,6 @@ class RecoveryExecutionControls(
     /** Classifies an already requested stop; never decides whether to stop. */
     val stopIsTimeLimit: () -> Boolean = { false },
     val onPriorityProgress: ((done: Int, total: Int) -> Unit)? = null,
+    /** Validated retained candidates, published before further search; not a completed result. */
+    val onPartialResult: ((RecoveryOutcome) -> Unit)? = null,
 )

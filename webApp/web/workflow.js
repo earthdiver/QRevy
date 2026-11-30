@@ -92,7 +92,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
  const priorityClose=make('button','closePriority','閉じる','Close');priorityClose.onclick=()=>priorityDialog.close();priorityDialog.append(priorityHeading,priorityClose);document.body.append(priorityDialog);
  priority.onclick=()=>{priorityClose.before(priorityField);priorityDialog.showModal();};priorityDialog.onclose=()=>priorityHome.after(priorityField);
  const selection=$('editorActions').querySelector('.selection-line');$('editorActions').prepend($('selectedCell'));$('editorActions').append(selection);selection.append(priority);
- $('previewDock').append($('editorActions'));document.querySelector('.viewer-controls').prepend($('editorTools'));selection.dataset.context='edit';selection.hidden=true;$('editorTools').after(selection);
+ document.querySelector('.viewer-controls').prepend($('editorActions'),$('editorTools'));selection.dataset.context='edit';selection.hidden=true;$('editorTools').after(selection);
  $('editKind').closest('.two-col').after($('cellSourceHelp'));$('editKind').setAttribute('aria-describedby','cellSourceHelp');
  $('editorTools').prepend($('cellEditHelp'));
  $('neighborhood').setAttribute('aria-describedby','geometryHelp');

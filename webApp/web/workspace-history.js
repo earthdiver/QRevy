@@ -2,6 +2,11 @@ const HISTORY_LIMIT = 40;
 const clone = value => structuredClone(value);
 const previewSettings = new Set(['gridReference', 'grid', 'previewQuad', 'provisionalBlack', 'provisionalWhite']);
 
+/** The image tone under which Finder polarity was measured. */
+export function polarityToneOf(settings) {
+  return [settings.brightness, settings.contrast, settings.toneInvert];
+}
+
 export function readAutomaticTrial(value) {
   return value?.automaticScanAssumption == null ? null : {
     automaticScanAssumption: value.automaticScanAssumption,
@@ -76,6 +81,9 @@ export function restoreHistoryEntry(state, index, defaults) {
   state.matrix = clone(entry.matrix);
   state.source = clone(entry.source);
   state.settings = {...defaults, photographicSource: !!state.image, gridReference: !!entry.settings.quad, ...clone(entry.settings)};
+  // Entries without a polarity tone (QRR files and older work) were saved with Finder polarity measured
+  // at their own tone, so only a later tone change needs a polarity refresh.
+  if (state.image && !state.settings.polarityTone) state.settings.polarityTone = polarityToneOf(state.settings);
   return entry;
 }
 

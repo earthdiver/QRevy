@@ -25,3 +25,15 @@ internal fun retryPromptEligible(settings:PreprocessSettings,diagnostic:Recovery
     !settings.trustKnownPayloadCount && !interrupted && diagnostic!=null && diagnostic.coverageComplete && !diagnostic.decodedCandidate && diagnostic.singleSegmentRetryAvailable && SearchIncompleteReason.USER_INTERRUPTED !in diagnostic.incompleteReasons && SearchIncompleteReason.INTERNAL_ERROR !in diagnostic.incompleteReasons
 internal fun discoveryProgressText(count:RecoveryDiscoveryCount):String = io.github.earthdiver.qrrepair.discoveryCountText(count,io.github.earthdiver.qrrepair.AppLanguageManager.isJapanese)+(if(count is RecoveryDiscoveryCount.AtLeast) io.github.earthdiver.qrrepair.localizedText("\n件数の集計上限に達しました。探索は継続します。","\nThe counting limit was reached. Search can continue.") else "")
 internal fun ordinaryPriorityText(hasPriority:Boolean):String=if(hasPriority)io.github.earthdiver.qrrepair.localizedText("通常処理を実行中（必要な場合に*探索を行います）","Running ordinary recovery; * search runs when needed")else ""
+
+/** Preserve search records separately from evidence reconstructed after worker termination. */
+internal fun checkpointDiagnostics(count:Int,describe:(Int)->Map<String,Any?>):Map<String,List<Map<String,Any?>>> {
+    val previous=io.github.earthdiver.qrrepair.AppLanguageManager.current
+    return try {
+        listOf("ja" to io.github.earthdiver.qrrepair.AppLanguage.JAPANESE,
+            "en" to io.github.earthdiver.qrrepair.AppLanguage.ENGLISH).associate { (key,language) ->
+            io.github.earthdiver.qrrepair.AppLanguageManager.current=language
+            key to List(count,describe)
+        }
+    } finally { io.github.earthdiver.qrrepair.AppLanguageManager.current=previous }
+}

@@ -107,21 +107,24 @@ internal fun PreprocessSettings.hasOnlyErasedTextEdits(): Boolean = !photographi
 /** Short, independent trials. The original settings and sampled observations remain immutable. */
 class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
     fun run(image: LumaImage, settings: PreprocessSettings,
-        budget: AutomaticScanBudget = AutomaticScanBudget()): QuickAutoRecoveryResult =
-        runInternal(image, settings.copy(useUniformRegionUnknowns = true), budget, textMatrix = false)
+        budget: AutomaticScanBudget = AutomaticScanBudget(),
+        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null): QuickAutoRecoveryResult =
+        runInternal(image, settings.copy(useUniformRegionUnknowns = true), budget, textMatrix = false, onPartialResult = onPartialResult)
 
     /** The rendered TXT grid has exact cell positions; only explicit stars authorize assignments. */
     fun runTextMatrix(image: LumaImage, settings: PreprocessSettings,
-        budget: AutomaticScanBudget = AutomaticScanBudget()): QuickAutoRecoveryResult {
+        budget: AutomaticScanBudget = AutomaticScanBudget(),
+        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null): QuickAutoRecoveryResult {
         require(settings.hasOnlyErasedTextEdits())
         require(settings.manualQuad != null && !settings.automaticThresholds)
         return runInternal(image, settings.copy(preRecoveryEdits = emptyMap(), preRecoverySoftEdits = emptySet(),
             preRecoveryPrioritySearch = emptySet()), budget, textMatrix = true,
-            textPriority = settings.preRecoveryPrioritySearch)
+            textPriority = settings.preRecoveryPrioritySearch, onPartialResult = onPartialResult)
     }
 
     private fun runInternal(image: LumaImage, settings: PreprocessSettings,
-        budget: AutomaticScanBudget, textMatrix: Boolean, textPriority: Set<Coord> = emptySet()): QuickAutoRecoveryResult {
+        budget: AutomaticScanBudget, textMatrix: Boolean, textPriority: Set<Coord> = emptySet(),
+        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null): QuickAutoRecoveryResult {
         // Quick automatic repair is an import operation, never a way around existing manual constraints.
         require(settings.preRecoveryEdits.isEmpty() && settings.preRecoveryPrioritySearch.isEmpty())
         val trace = budget.trace
@@ -228,6 +231,13 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                         stopIsTimeLimit = budget::stopIsTimeLimit,
                         listDecodingBudget = listBudget,
                         discoveryCounter = discoveryCounter,
+                        onPartialResult = onPartialResult?.let { publish -> { outcome ->
+                            val profile = sample.profile.copy(settings = request.copy(
+                                blackMax = sample.stats.thresholds?.blackMax ?: request.blackMax,
+                                whiteMin = sample.stats.thresholds?.whiteMin ?: request.whiteMin))
+                            publish(accumulator.includingPending(GeometryAttempt(sample.hypothesis, sample.matrix,
+                                sample.stats, outcome.candidates, outcome.failure, outcome.searchDiagnostic), profile))
+                        } },
                     ),
                 )
                 if (exactTrial) outcome.candidates.forEach(counters.getValue(assumption)::record)

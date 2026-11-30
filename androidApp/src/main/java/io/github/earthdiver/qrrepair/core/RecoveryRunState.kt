@@ -79,6 +79,7 @@ internal class RecoveryRunState(
     val incompleteReasons = linkedSetOf<SearchIncompleteReason>()
     var candidateCalculations = 0
     val candidates = BoundedRecoveryCandidates(retentionBudget)
+    var onCandidatesChanged: (() -> Unit)? = null
 
     /** Record validation before bounded retention; search routes decide when a parsed result ends a pass. */
     fun recordEvaluation(evaluation: RecoveryCandidateEvaluation): RecordedRecoveryCandidate = when (evaluation) {
@@ -90,6 +91,7 @@ internal class RecoveryRunState(
             discoveryCounter.record(evaluation.candidate)
             val alreadyParsed = candidates.containsParsed(evaluation.candidate)
             candidates.add(evaluation.candidate)
+            if (!alreadyParsed && evaluation.candidate.isSelectableRecovery) onCandidatesChanged?.invoke()
             when {
                 !evaluation.candidate.payloadParsed -> RecordedRecoveryCandidate.NO_PAYLOAD
                 alreadyParsed -> RecordedRecoveryCandidate.PREVIOUSLY_PARSED

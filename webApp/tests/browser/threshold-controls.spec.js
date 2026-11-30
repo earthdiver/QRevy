@@ -60,3 +60,37 @@ test('threshold labels honor Finder polarity and inverted numeric input uses ima
  await page.locator('#black').fill('0');await page.locator('#black').blur();
  await expect(page.locator('#toast')).toContainText('QRの黒 > QRの白');await expect(page.locator('#black')).toHaveValue('180');
 });
+
+for(const input of ['mouse','touch'])test(`threshold thumbs keep tracking a native ${input} drag across live previews`,async({page,browserName})=>{
+ test.skip(input==='touch'&&browserName!=='chromium','Native multi-event touch input requires CDP.');
+ await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));
+ await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();
+ await page.locator('#imageFile').setInputFiles(sample);await page.locator('#cropApply').click();
+ await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
+ await page.locator('#imageSettings > summary').click();
+ for(const [key,value] of [['black','80'],['white','190']]){
+  await page.locator('#'+key).fill(value);await page.locator('#'+key).blur();await expect(page.locator('#recover')).toBeEnabled();
+ }
+ const cdp=input==='touch'?await page.context().newCDPSession(page):null;
+ for(const [key,start,middle,end] of [['black',80,110,140],['white',190,215,240]]){
+  const range=page.locator('#'+key+'Range');await range.scrollIntoViewIfNeeded();
+  const box=await range.boundingBox(),min=Number(await range.getAttribute('min')),max=Number(await range.getAttribute('max'));
+  const point=value=>({x:box.x+8+(box.width-16)*(value-min)/(max-min),y:box.y+box.height/2});
+  const move=async value=>{const p=point(value);if(cdp)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...p,id:1}]});else await page.mouse.move(p.x,p.y,{steps:4});};
+  const p=point(start);
+  if(cdp)await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...p,id:1}]});
+  else{await page.mouse.move(p.x,p.y);await page.mouse.down();}
+  try{
+   await move(middle);
+   await expect.poll(async()=>Number(await range.inputValue())).toBeGreaterThan(middle-10);
+   // Wait for a preview to finish while the same finger/button remains down.
+   await expect(page.locator('#recover')).toBeEnabled();
+   await move(end);
+   await expect.poll(async()=>Number(await range.inputValue())).toBeGreaterThan(end-10);
+  }finally{
+   if(cdp)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});else await page.mouse.up();
+  }
+  await expect(page.locator('#recover')).toBeEnabled();
+  await expect(page.locator('#'+key)).toHaveValue(await range.inputValue());
+ }
+});

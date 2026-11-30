@@ -18,9 +18,15 @@ internal class RecoveryOutcomePublisher(
         found: List<RecoveryCandidate>,
         run: RecoveryRunState,
         discoveryCounter: RecoveryDiscoveryCounter,
+        interruptedSnapshot: Boolean = false,
     ): RecoveryOutcome {
         // Share one immutable summary across potentially thousands of retained derivations.
-        val publishedDiagnostic by lazy(LazyThreadSafetyMode.NONE) { run.searchDiagnostic() }
+        val publishedDiagnostic by lazy(LazyThreadSafetyMode.NONE) {
+            val diagnostic = run.searchDiagnostic()
+            if (interruptedSnapshot) diagnostic.copy(coverageComplete = false, unsearched = true,
+                incompleteReasons = diagnostic.incompleteReasons + SearchIncompleteReason.USER_INTERRUPTED)
+            else diagnostic
+        }
         fun annotate(candidate: RecoveryCandidate): RecoveryCandidate {
             cancellation.check()
             var manualMismatches = 0

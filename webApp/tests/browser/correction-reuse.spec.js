@@ -23,7 +23,7 @@ async function fixture(page,{curved=false,confirmed=true,failedLm=false,curveFai
   const post=Worker.prototype.postMessage;
   Worker.prototype.postMessage=function(message,...args){
    if(message.request){
-    message.request.reviewHold=window.holdCorrections;
+    message.request.reviewHold=window.holdCorrections;message.request.reviewHoldSample=window.holdSample;
     message.request.reviewFailure=window.failCorrections;
     message.request.reviewDetection=window.detectionResult;
    }
@@ -40,7 +40,7 @@ async function fixture(page,{curved=false,confirmed=true,failedLm=false,curveFai
  let curveCalls=0;
  self.onmessage=async({data})=>{try{
   const r=data.request;let result;
-  if(r.reviewHold&&['curve','refineCurve'].includes(r.action)){
+  if((r.reviewHold&&['curve','refineCurve'].includes(r.action))||(r.reviewHoldSample&&r.action==='sample')){
    while(!r.stop||Atomics.load(r.stop,0)===0)await new Promise(resolve=>setTimeout(resolve,10));
    await new Promise(resolve=>setTimeout(resolve,250));
   }
@@ -288,11 +288,25 @@ test('a retained planar correction is reported as saved correction after a searc
  const before=await current(page);
  await page.evaluate(async()=>{
   const {listSessions,saveSession}=await import('/storage.js');const s=(await listSessions()).find(s=>s.image),h=s.history[s.cursor];
-  h.settings.confirmedPolarity='INVERTED';h.settings.polarityTone=null;await saveSession(s);
+  h.settings.confirmedPolarity='INVERTED';h.settings.polarityTone=[0,0,true];await saveSession(s);
   window.failCorrections=true;
  });
  await reopen(page);await change(page,'colorUnknown',true);
  await expect(page.locator('#curveStatus')).toContainText('再計算に失敗: 保存した補正を使用');
  expect((await current(page)).settings.previewQuad).toEqual(before.settings.previewQuad);
  expect((await current(page)).settings.warp).toBeNull();
+});
+
+for(const forced of [false,true])test(`stopping version sampling restores geometry and manual cells (forced: ${forced})`,async({page})=>{
+ await fixture(page,{curved:true});await change(page,'curved',true);
+ const before=await current(page),count=(await requests(page,'sample')).length;
+ page.on('dialog',dialog=>dialog.accept());
+ await page.evaluate(()=>{window.holdSample=true;const el=document.getElementById('version');el.value='3';window.pendingVersion=el.onchange();});
+ await expect.poll(async()=>(await requests(page,'sample')).length).toBeGreaterThan(count);
+ await page.evaluate(forced=>{document.getElementById('cancel').onclick();if(forced)document.getElementById('cancel').onclick();},forced);
+ await page.evaluate(()=>window.pendingVersion);await expect(page.locator('#recover')).toBeEnabled();
+ await expect(page.locator('#version')).toHaveValue(String(before.settings.version));
+ expect(await current(page)).toEqual(before);
+ await page.evaluate(()=>window.holdSample=false);await change(page,'colorUnknown',true);
+ const after=await current(page);expect(after.settings.quad).toEqual(before.settings.quad);expect(after.matrix.sources.at(-1)).toBe('1');
 });

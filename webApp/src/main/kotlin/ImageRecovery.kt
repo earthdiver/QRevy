@@ -5,6 +5,7 @@ import org.teavm.jso.JSObject
 internal object ImageRecovery {
     /** Same native reader and verified Java fallback as Android. */
     fun boundaries(o: JSObject, img: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE): List<ImageQuad> {
+        cancellation.check()
         val w=o.int("width");val h=o.int("height");val pixels=o.obj("pixels")
         require(w in 1..4096 && h in 1..4096 && w.toLong()*h<=8_000_000 && Interop.length(pixels)==w*h)
         val points=Interop.nativeScan(o,pixels,w,h).obj("boundaries")
@@ -50,12 +51,19 @@ internal object ImageRecovery {
     fun warp(g: GridGeometry)=g.warp?.landmarks?.flatMap { listOf(it.position.x,it.position.y,it.displacement.x,it.displacement.y,it.smoothing) }
     fun curve(o: JSObject): Any {
         val img=image(o);val s=settings(o.obj("settings"));val g=geometry(s)
-        val profile=correctionProfile(s);val detector=CurvedGridDetector(img,profile,maxContourWorkingBytes=16L*1024*1024)
-        var candidates=detector.candidates(g).distinct().sortedBy { quickGeometryScore(img,it,profile) }.sortedBy { geometryRankingUnknownCount(img,it,profile){Interop.stopped(o.obj("stop"))} }
-        if(s.lmCorrectionEnabled){val first=candidates.firstOrNull()?:g;jointlyRefinedGeometry(img,first,profile){Interop.stopped(o.obj("stop"))}?.let { candidates=(listOf(it)+candidates.drop(1)).distinct() }}
-        return mapOf("memoryLimited" to detector.contourMemoryLimited,"candidates" to candidates.mapIndexed { index,it -> curveJson(img,it,profile)+( "refined" to (index==0&&s.lmCorrectionEnabled)) })
+        val stopped={Interop.stopped(o.obj("stop"))}
+        if(stopped())throw RecoveryCancelledException()
+        val profile=correctionProfile(s)
+        val detector=CurvedGridDetector(img,profile,stopRequested=stopped,maxContourWorkingBytes=16L*1024*1024)
+        val counts=mutableMapOf<GridGeometry,Int>()
+        fun unknown(g:GridGeometry)=counts.getOrPut(g){geometryRankingUnknownCount(img,g,profile,stopped)}
+        var candidates=detector.candidates(g).distinct().sortedBy { quickGeometryScore(img,it,profile) }
+            .map { it to unknown(it) }.sortedBy { it.second }.map { it.first }
+        if(s.lmCorrectionEnabled){val first=candidates.firstOrNull()?:g;jointlyRefinedGeometry(img,first,profile,stopped)?.let { candidates=(listOf(it)+candidates.drop(1)).distinct() }}
+        if(stopped())throw RecoveryCancelledException()
+        return mapOf("memoryLimited" to detector.contourMemoryLimited,"candidates" to candidates.mapIndexed { index,it -> curveJson(img,it,profile,unknown(it))+( "refined" to (index==0&&s.lmCorrectionEnabled)) })
     }
-    private fun curveJson(img:LumaImage,g:GridGeometry,p:SamplingProfile):Map<String,Any?> = mapOf("quad" to quadJson(g.imageQuad ?: g.moduleCenterQuad()),"warp" to warp(g),"grid" to grid(g),"unknownCount" to geometryRankingUnknownCount(img,g,p){false},"score" to quickGeometryScore(img,g,p))
+    private fun curveJson(img:LumaImage,g:GridGeometry,p:SamplingProfile,unknownCount:Int):Map<String,Any?> = mapOf("quad" to quadJson(g.imageQuad ?: g.moduleCenterQuad()),"warp" to warp(g),"grid" to grid(g),"unknownCount" to unknownCount,"score" to quickGeometryScore(img,g,p))
     private fun correctionProfile(s:PreprocessSettings):SamplingProfile {
         val profile=SamplingProfile(s,samplingInverted(s))
         return if(s.automaticThresholds)profile.copy(settings=s.copy(
@@ -63,7 +71,11 @@ internal object ImageRecovery {
     }
     fun refineCurve(o:JSObject):Any {
         val img=image(o);val s=settings(o.obj("settings"));val g=geometryWithWarp(s,o.obj("settings"));val p=correctionProfile(s)
-        val refined=jointlyRefinedGeometry(img,g,p){Interop.stopped(o.obj("stop"))}?:g
+        val stopped={Interop.stopped(o.obj("stop"))}
+        if(stopped())throw RecoveryCancelledException()
+        val refined=jointlyRefinedGeometry(img,g,p,stopped)?:g
+        val counts=mutableMapOf<GridGeometry,Int>()
+        fun unknown(g:GridGeometry)=counts.getOrPut(g){geometryRankingUnknownCount(img,g,p,stopped)}
         val choices=o.obj("candidates");val count=Interop.length(choices)
         require(count in 0..13)
         val selected=o.int("selected")
@@ -72,9 +84,10 @@ internal object ImageRecovery {
             val choice=choices.obj(index.toString())
             val candidate=if(index==selected)refined else geometryWithWarp(
                 s.copy(manualQuad=requireNotNull(quad(choice.obj("quad")))),choice)
-            index to geometryRankingUnknownCount(img,candidate,p){Interop.stopped(o.obj("stop"))}
+            index to unknown(candidate)
         }.sortedBy { it.second }.map { it.first }
-        return curveJson(img,refined,p)+mapOf("refined" to true,"order" to order.takeIf { count>0 })
+        if(stopped())throw RecoveryCancelledException()
+        return curveJson(img,refined,p,unknown(refined))+mapOf("refined" to true,"order" to order.takeIf { count>0 })
     }
     fun recover(o: JSObject): Any {
         val img=image(o);val input=readMatrix(o.obj("matrix"));val base=settings(o.obj("settings"));require(base.logicalGridAssigned)
@@ -89,6 +102,7 @@ internal object ImageRecovery {
             previewGeometry=g.takeIf { base.distortionCorrection || it.warp!=null },lmGeometry=quad(o.obj("settings").obj("lmAppliedQuad"))?.takeIf { o.obj("settings").bool("lmEnabled") }?.let { geometry(base.copy(manualQuad=it)) },manualFinders=base.manualFinders)
         var countText=discoveryProgressText(RecoveryDiscoveryCount.Exact(0));var listText="";var priorityText=ordinaryPriorityText(priority.isNotEmpty());var phaseText=io.github.earthdiver.qrrepair.localizedText("復元を準備中","Preparing repair")
         fun progress(){Interop.progress(listOf(listText.ifBlank { phaseText },countText,priorityText.takeIf { listText.isBlank() }.orEmpty()).filter{it.isNotBlank()}.joinToString("\n"))}
+        val checkpoints=RecoveryCheckpoints()
         val retention=RecoveryRetentionBudget()
         val accumulator=RecoveryResultAccumulator(retention)
         val discovery=RecoveryDiscoveryCounter(onChanged={count->countText=discoveryProgressText(count);progress()})
@@ -98,16 +112,25 @@ internal object ImageRecovery {
             if(Interop.stopped(o.obj("stop"))){accumulator.markIncomplete(SearchIncompleteReason.USER_INTERRUPTED);break}
             AutoRecoveryEngine().run(img,profile=profile,retentionBudget=retention,resultAccumulator=accumulator,
                 knownBitErrorBudget=knownBudget,
+                onPartialResult=if(Interop.hasCheckpointListener())({partial->checkpoints.publish(partial.entries.map{it.candidate}){include->ResultInspection.clear();formatResult(partial,input,s,o,includeCandidate=include,checkpoint=true)}})else null,
             stopRequested={Interop.stopped(o.obj("stop"))},onProgress={done,total,message -> phaseText="$done / $total · $message";progress()},
             discoveryCounter=discovery,
             onPriorityProgress={done,total->priorityText=if(total>0)io.github.earthdiver.qrrepair.localizedText("現在の格子の*探索: $done / ${total}通り","* combinations completed for current grid: $done / $total") else ordinaryPriorityText(priority.isNotEmpty());progress()},
             listDecodingBudget=listBudget)
         }
         val r=accumulator.result().copy(discoveredCandidates=discovery.snapshot,interrupted=Interop.stopped(o.obj("stop")))
+        ResultInspection.clear()
         return formatResult(r,input,s,o)
     }
-    fun formatResult(r:AutoRecoveryResult,input:QrMatrix,s:PreprocessSettings,o:JSObject,automatic:QuickAutoRecoveryResult?=null):Any {
-        fun formatted():Any {
+    fun formatResult(r:AutoRecoveryResult,input:QrMatrix,s:PreprocessSettings,o:JSObject,automatic:QuickAutoRecoveryResult?=null,includeCandidate:(RecoveryCandidate)->Boolean={true},checkpoint:Boolean=false):Map<String,Any?> {
+        fun diagnostic(index:Int):Map<String,Any?> {
+            val entry=r.entries[index]
+            val presenter=io.github.earthdiver.qrrepair.RecoveryDiagnosticPresenter(io.github.earthdiver.qrrepair.AppLanguageManager.isJapanese)
+            val context=io.github.earthdiver.qrrepair.RecoveryDiagnosticContext(r.entries.size,r.searchDiagnostic?.coverageComplete!=true,r.candidatesTruncated,r.searchDiagnostic,entry,selectedCandidateNumber=index+1,discoveredCandidates=r.discoveredCandidates,aggregatesTrials=true,trialCount=r.attemptedGeometries,searchSummaryShownSeparately=true)
+            val report=presenter.candidateReport(entry.candidate,entry.attempt.hypothesis.geometry,context)
+            return mapOf("retryAvailable" to (r.searchDiagnostic?.singleSegmentRetryAvailable==true),"summary" to resultSummary(r.entries.map{it.candidate},presenter.searchResultDescription(context),entry.candidate),"diagnosticReport" to diagnosticJson(report),"diagnostic" to report.fullText())
+        }
+        fun formatted():Map<String,Any?> {
             val best=r.bestAttempt
             ResultInspection.failure(best?.matrix?:input,r.bestFailure)
             val presenter=io.github.earthdiver.qrrepair.RecoveryDiagnosticPresenter(io.github.earthdiver.qrrepair.AppLanguageManager.isJapanese)
@@ -116,10 +139,11 @@ internal object ImageRecovery {
             val context=io.github.earthdiver.qrrepair.RecoveryDiagnosticContext(r.entries.size,r.searchDiagnostic?.coverageComplete!=true,r.candidatesTruncated,r.searchDiagnostic,selectedEntry,selectedCandidateNumber=selectedIndex+1,discoveredCandidates=r.discoveredCandidates,aggregatesTrials=true,trialCount=r.attemptedGeometries,searchSummaryShownSeparately=true)
             val diagnosticReport=selectedEntry?.let{presenter.candidateReport(it.candidate,it.attempt.hypothesis.geometry,context)}?:r.bestFailure?.let{presenter.failureReport(it,best?.hypothesis?.geometry,context)}
             val diagnostic=diagnosticReport?.fullText().orEmpty()
-            return mapOf("candidates" to r.entries.mapIndexed { i,entry -> Bridge.candidate(entry.attempt.matrix,entry.candidate) { val selectedContext=context.copy(selectedEntry=entry,selectedCandidateNumber=i+1);val report=presenter.candidateReport(entry.candidate,entry.attempt.hypothesis.geometry,selectedContext);val selectedSearch=presenter.searchResultDescription(selectedContext);mapOf("retryAvailable" to (r.searchDiagnostic?.singleSegmentRetryAvailable==true),"summary" to resultSummary(r.entries.map { it.candidate },selectedSearch,entry.candidate),"diagnosticReport" to diagnosticJson(report),"diagnostic" to report.fullText()) }+mapOf("input" to matrixJson(entry.attempt.matrix),"quad" to quadJson(entry.attempt.hypothesis.geometry.moduleCenterQuad()),"grid" to grid(entry.attempt.hypothesis.geometry)) + if(automatic!=null)QuickRecovery.historyState(s,entry.attempt,entry.profile)else emptyMap() },
+            return mapOf("candidates" to r.entries.mapIndexedNotNull { i,entry -> if(!includeCandidate(entry.candidate))null else Bridge.candidate(entry.attempt.matrix,entry.candidate) { diagnostic(i) }+mapOf("input" to matrixJson(entry.attempt.matrix),"quad" to quadJson(entry.attempt.hypothesis.geometry.moduleCenterQuad()),"grid" to grid(entry.attempt.hypothesis.geometry)) + if(automatic!=null)QuickRecovery.historyState(s,entry.attempt,entry.profile)else emptyMap() },
                 "nextAction" to if(r.entries.isEmpty())failureNextAction(best?.matrix?:input,r.bestFailure,r.searchDiagnostic) else null,"retryAvailable" to (r.searchDiagnostic?.singleSegmentRetryAvailable==true),"retryPromptEligible" to retryPromptEligible(s,r.searchDiagnostic,Interop.stopped(o.obj("stop"))),"summary" to resultSummary(r.entries.map { it.candidate },presenter.searchResultDescription(context),selectedEntry?.candidate),"diagnosticReport" to diagnosticJson(diagnosticReport),"tailAvailable" to tailAvailable(r.entries.isNotEmpty(),r.bestFailure,r.searchDiagnostic),"diagnostic" to diagnostic,"failure" to unverifiedBody(best?.matrix?:input,r.bestFailure),"failureFormat" to r.bestFailure?.let{mapOf("dataDisplay" to recoveryDataDisplayDefaults(false),"version" to ((best?.matrix?:input).dimension-17)/4,"ecc" to it.ecLevel.name,"mask" to it.dataMask)},"formatAttempts" to r.attemptedGeometries) + if(automatic==null)emptyMap()else mapOf("automatic" to mapOf("selectedIndex" to r.entries.indexOfFirst{it.candidate===automatic.selected},"failureReason" to automatic.failureReason?.name,"report" to automatic.diagnosticReport,"timeLimitsEnabled" to !o.bool("unlimited")),"input" to matrixJson(best?.matrix?:input),"settings" to settingsJson(s)) + (best?.let { QuickRecovery.historyState(s,it,r.profile) }?:emptyMap())
         }
         Bridge.resultFormatter=::formatted
-        return formatted()
+        val value=formatted()
+        return if(checkpoint)value+mapOf("checkpointDiagnostics" to checkpointDiagnostics(r.entries.size,::diagnostic)) else value
     }
 }

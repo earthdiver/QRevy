@@ -88,12 +88,20 @@ internal fun adjustedBitmap(o:JSObject):android.graphics.Bitmap {
     val a=o.obj("pixels");require(Interop.length(a)==w*h)
     return android.graphics.Bitmap(w,h,IntArray(w*h){Interop.item(a,it).toInt()})
 }
+private var previewImage: LumaImage? = null
+private val previewSampler = io.github.earthdiver.qrrepair.PreRecoveryPreviewSampler()
 internal fun image(o: JSObject): LumaImage {
     val w=o.int("width");val h=o.int("height");require(w in 1..4096 && h in 1..4096 && w.toLong()*h<=8_000_000)
     val a=o.obj("pixels");require(Interop.length(a)==w*h)
     val rgb=IntArray(w*h) { Interop.item(a,it).toInt() }
     val original=o.obj("originalPixels");val colors=if(Interop.length(original)==w*h)IntArray(w*h){Interop.item(original,it).toInt()} else rgb
-    return LumaImage(w,h,IntArray(w*h) { val p=rgb[it]; ((p shr 16 and 255)*299+(p shr 8 and 255)*587+(p and 255)*114+500)/1000 },colors)
+    val next=LumaImage(w,h,IntArray(w*h) { val p=rgb[it]; ((p shr 16 and 255)*299+(p shr 8 and 255)*587+(p and 255)*114+500)/1000 },colors)
+    // Compare actual pixels, including original colors: request metadata is not image identity.
+    val previous=previewImage
+    if(previous!=null && previous.width==w && previous.height==h &&
+        previous.pixels.contentEquals(next.pixels) && previous.rgbPixels.contentEquals(next.rgbPixels))return previous
+    previewImage=next
+    return next
 }
 object Bridge {
     /** Shared raster arithmetic; native/browser image codecs only supply full-resolution RGBA. */
@@ -120,7 +128,7 @@ object Bridge {
     }
     private val engine=RecoveryEngine()
     internal var resultFormatter: (() -> Any?)? = null
-    @JvmStatic @JSExport fun version(): String = "QRevy 0.21.1"
+    @JvmStatic @JSExport fun version(): String = "QRevy 0.22.1"
     @JvmStatic @JSExport fun execute(o: JSObject): String = try {
         Interop.resetNativeScan(o)
         AppLanguageManager.current=if(o.str("language","ja")=="ja") AppLanguage.JAPANESE else AppLanguage.ENGLISH
@@ -172,13 +180,13 @@ object Bridge {
         "ordinaryRead" -> mapOf("ordinary" to ImageRecovery.ordinaryRead(o))
         "symbolExtent" -> SymbolExtent.initialCrop(image(o))?.toList()
         "detect" -> {
-            val img=image(o);val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img))
-            val f=FinderDetector(img).detect()
+            val img=image(o);val cancellation=RecoveryCancellation{Interop.stopped(o.obj("stop"))}
+            val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation)
             val thresholds=InitialThresholdEstimator.estimate(adjustedBitmap(o))
             val colorEstimate=InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))
             mapOf("black" to thresholds?.blackMax,"white" to thresholds?.whiteMin,"colorClusters" to colorEstimate?.unknownColorClusters?.flatMap { listOf(it.l100,it.a100,it.b100,it.maxDeltaE100) },"version" to e?.version,"quad" to e?.moduleCenterQuad?.let(::quadJson),"assigned" to (e?.autoAssignedFinders?.isNotEmpty()==true),
                 "autoAssignedFinders" to e?.autoAssignedFinders.orEmpty().flatMap { (role,point) -> listOf(when(role){FinderRole.TOP_LEFT->0;FinderRole.TOP_RIGHT->1;FinderRole.BOTTOM_LEFT->3},point.x,point.y) },
-                "confirmedPolarity" to (e?.confirmedPolarity?.name?:"UNKNOWN"),"finders" to f.map { listOf(it.centerX,it.centerY,it.moduleSize,it.angleRad) },"polarity" to when(e?.confirmedPolarity){FinderPolarity.INVERTED->"INVERTED";FinderPolarity.NORMAL->"NORMAL";else->"AUTO"})
+                "confirmedPolarity" to (e?.confirmedPolarity?.name?:"UNKNOWN"),"polarity" to when(e?.confirmedPolarity){FinderPolarity.INVERTED->"INVERTED";FinderPolarity.NORMAL->"NORMAL";else->"AUTO"})
         }
         "finder" -> run finder@{
             val s=settings(o.obj("settings"));val img=image(o);val hint=PointD(o.num("x"),o.num("y"))
@@ -200,17 +208,26 @@ object Bridge {
                 "outcome" to refinement.outcome.name,"needsConfirmation" to refinement.needsConfirmation)
         }
         "sample", "refine" -> {
-            val img=image(o);val raw=settings(o.obj("settings"));val estimate=if(o.bool("refreshPolarity"))InitialThresholdEstimator.estimate(adjustedBitmap(o))else null;val s=if(o.bool("refreshPolarity"))raw.copy(confirmedFinderPolarity=run {
+            val stopped={Interop.stopped(o.obj("stop"))};if(stopped())throw RecoveryCancelledException()
+            val img=image(o);val raw=settings(o.obj("settings"));val estimate=if(o.bool("refreshThresholds") || o.bool("refreshPolarity"))InitialThresholdEstimator.estimate(adjustedBitmap(o))else null;val s=raw.copy(confirmedFinderPolarity=if(o.bool("refreshPolarity"))run {
                 val probe=raw.copy(confirmedFinderPolarity=FinderPolarity.UNKNOWN,polarity=PolarityMode.AUTO)
                 val local=raw.manualFinders.values.mapNotNull { refineFinder(img,probe,it)?.polarity }.filter { it!=FinderPolarity.UNKNOWN }.distinct()
-                local.singleOrNull()?:BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img))?.confirmedPolarity?:FinderPolarity.UNKNOWN
-            },provisionalBlackMax=estimate?.blackMax?:raw.provisionalBlackMax,provisionalWhiteMin=estimate?.whiteMin?:raw.provisionalWhiteMin)else raw; var g=ImageRecovery.geometryWithWarp(s,o.obj("settings"))
+                // Like Android, only assigned Finders are re-measured. Brightness and contrast keep the
+                // dark/light order, so without Finder evidence the previous result is kept and flipped
+                // only when tone inversion changed.
+                local.singleOrNull()?:if(o.bool("toneInversionChanged"))when(raw.confirmedFinderPolarity){
+                    FinderPolarity.NORMAL->FinderPolarity.INVERTED
+                    FinderPolarity.INVERTED->FinderPolarity.NORMAL
+                    else->FinderPolarity.UNKNOWN
+                } else raw.confirmedFinderPolarity
+            } else raw.confirmedFinderPolarity,provisionalBlackMax=estimate?.blackMax?:raw.provisionalBlackMax,provisionalWhiteMin=estimate?.whiteMin?:raw.provisionalWhiteMin); var g=ImageRecovery.geometryWithWarp(s,o.obj("settings"))
             var refined=false
             if(o.str("action")=="refine") {
                 val profile=SamplingProfile(s,samplingInverted(s))
-                projectivePatternHypothesis(img,profile,listOf(GeometryHypothesis(emptyList(),g,quickGeometryScore(img,g,profile)))) { false }?.let { g=it.geometry;refined=true }
+                projectivePatternHypothesis(img,profile,listOf(GeometryHypothesis(emptyList(),g,quickGeometryScore(img,g,profile)))) { Interop.stopped(o.obj("stop")) }?.let { g=it.geometry;refined=true }
             }
-            val (m,stats)=MatrixSampler(img,SamplingProfile(s,samplingInverted(s))).sample(g)
+            val (m,stats)=previewSampler.sample(img,g,SamplingProfile(s,samplingInverted(s)),s.logicalGridAssigned,stopped)
+            if(stopped())throw RecoveryCancelledException()
             mapOf("matrix" to matrixJson(m),"quad" to quadJson(g.moduleCenterQuad()),"grid" to ImageRecovery.grid(g),"refined" to refined,
                 "provisionalBlack" to s.provisionalBlackMax,"provisionalWhite" to s.provisionalWhiteMin,"confirmedPolarity" to s.confirmedFinderPolarity.name,"black" to stats.thresholds?.blackMax,"white" to stats.thresholds?.whiteMin)
         }
@@ -242,6 +259,7 @@ object Bridge {
         }
         var countText=discoveryProgressText(RecoveryDiscoveryCount.Exact(0));var listText="";var priorityText=ordinaryPriorityText((0 until m.dimension).any { y -> (0 until m.dimension).any { x -> m[x,y].prioritySearch } })
         fun progress(){Interop.progress(listOf(listText.ifBlank { io.github.earthdiver.qrrepair.localizedText("復元を準備中","Preparing repair") },countText,priorityText.takeIf { listText.isBlank() }.orEmpty()).filter{it.isNotBlank()}.joinToString("\n"))}
+        val checkpoints=RecoveryCheckpoints()
         val autoBudget=assumption?.let{AutomaticScanBudget(stopRequested={Interop.stopped(o.obj("stop"))})}
         val result=engine.recoverWithDiagnostics(m,executionPolicy=if(assumption==AutomaticScanAssumption.EXACT_KNOWN_BITS)RecoveryExecutionPolicy.AUTOMATIC_EXACT else if(assumption!=null)RecoveryExecutionPolicy.AUTOMATIC_EXTENDED else RecoveryExecutionPolicy.DETAILED,allowAutomaticPrioritySearch=assumption!=null&&!s.photographicSource,stopIsTimeLimit={autoBudget?.stopIsTimeLimit()==true},trustKnownPayloadCount=s.trustKnownPayloadCount,
             formatConstraint=s.formatConstraint,maxFormatMismatches=s.effectiveFormatMismatchLimit,
@@ -249,19 +267,33 @@ object Bridge {
             partialBitSearchLimit=s.partialBitSearchLimit,listDecodingAdditionalErrors=s.listDecodingAdditionalErrors,
             knownBitErrorLimit=s.knownBitErrorLimit,assumeUtf8ByteSegments=s.assumeUtf8ByteSegments,
             stopRequested={ Interop.stopped(o.obj("stop")) || autoBudget?.stopped()==true },
+            onPartialResult=if(Interop.hasCheckpointListener())({partial->checkpoints.publish(partial.candidates){include->ResultInspection.clear();formatMatrixResult(partial,m,s,o,include,checkpoint=true)}})else null,
             discoveryCounter=RecoveryDiscoveryCounter(onChanged={ count -> countText=discoveryProgressText(count);progress() }),
             listDecodingBudget=ListDecodingBudget(onProgress={elapsed,limit -> listText=io.github.earthdiver.qrrepair.localizedText("リスト復号による追加探索: 累計${elapsed/1000} / ${limit/1000}秒","List-decoding fallback: ${elapsed/1000} / ${limit/1000}s cumulative");progress()},onIdle={listText="";progress()}),
             onPriorityProgress={done,total -> priorityText=if(total>0)io.github.earthdiver.qrrepair.localizedText("現在の格子の*探索: $done / ${total}通り","* combinations completed for current grid: $done / $total") else ordinaryPriorityText((0 until m.dimension).any { y -> (0 until m.dimension).any { x -> m[x,y].prioritySearch } });progress()})
-        fun formatted():Any {
+        ResultInspection.clear()
+        return formatMatrixResult(result,m,s,o)
+    }
+    private fun formatMatrixResult(result:RecoveryOutcome,m:QrMatrix,s:PreprocessSettings,o:JSObject,includeCandidate:(RecoveryCandidate)->Boolean={true},checkpoint:Boolean=false):Map<String,Any?> {
+        val candidates=result.candidates.filter{it.isSelectableRecovery}
+        fun diagnostic(index:Int):Map<String,Any?> {
+            val c=candidates[index]
+            val presenter=io.github.earthdiver.qrrepair.RecoveryDiagnosticPresenter(AppLanguageManager.isJapanese)
+            val context=io.github.earthdiver.qrrepair.RecoveryDiagnosticContext(candidates.size,!result.searchDiagnostic.coverageComplete,result.searchDiagnostic.candidatesOmitted,result.searchDiagnostic,null,selectedCandidateNumber=index+1,discoveredCandidates=result.discoveredCandidates,searchSummaryShownSeparately=true)
+            val report=presenter.candidateReport(c,null,context)
+            return mapOf("summary" to resultSummary(candidates,presenter.searchResultDescription(context),c),"diagnosticReport" to diagnosticJson(report),"diagnostic" to report.fullText())
+        }
+        fun formatted():Map<String,Any?> {
         ResultInspection.failure(m,result.failure)
         val presenter=io.github.earthdiver.qrrepair.RecoveryDiagnosticPresenter(AppLanguageManager.isJapanese)
         val context=io.github.earthdiver.qrrepair.RecoveryDiagnosticContext(result.candidates.count { it.isSelectableRecovery },!result.searchDiagnostic.coverageComplete,result.searchDiagnostic.candidatesOmitted,result.searchDiagnostic,null,selectedCandidateNumber=1,discoveredCandidates=result.discoveredCandidates,searchSummaryShownSeparately=true)
         val diagnosticReport=result.candidates.firstOrNull { it.isSelectableRecovery }?.let{presenter.candidateReport(it,null,context)}?:result.failure?.let{presenter.failureReport(it,null,context)}
         val diagnostic=diagnosticReport?.fullText().orEmpty()
-        return mapOf("candidates" to result.candidates.filter { it.isSelectableRecovery }.mapIndexed { i,c -> candidate(m,c) { val report=presenter.candidateReport(c,null,context.copy(selectedCandidateNumber=i+1));mapOf("summary" to resultSummary(result.candidates.filter { it.isSelectableRecovery },presenter.searchResultDescription(context),c),"diagnosticReport" to diagnosticJson(report),"diagnostic" to report.fullText()) } },
+        return mapOf("candidates" to result.candidates.filter { it.isSelectableRecovery }.mapIndexedNotNull { i,c -> if(!includeCandidate(c))null else candidate(m,c) { diagnostic(i) } },
             "nextAction" to if(result.candidates.none{it.isSelectableRecovery})failureNextAction(m,result.failure,result.searchDiagnostic) else null,"retryPromptEligible" to retryPromptEligible(s,result.searchDiagnostic,Interop.stopped(o.obj("stop"))),"summary" to resultSummary(result.candidates.filter { it.isSelectableRecovery },presenter.searchResultDescription(context)),"diagnosticReport" to diagnosticJson(diagnosticReport),"tailAvailable" to tailAvailable(result.candidates.any { it.isSelectableRecovery },result.failure,result.searchDiagnostic),"diagnostic" to diagnostic,"failure" to unverifiedBody(m,result.failure),"failureFormat" to result.failure?.let { mapOf("dataDisplay" to recoveryDataDisplayDefaults(false),"version" to (m.dimension-17)/4,"ecc" to it.ecLevel.name,"mask" to it.dataMask) },"retryAvailable" to result.searchDiagnostic.singleSegmentRetryAvailable,"formatAttempts" to result.formatAttempts)        }
         resultFormatter=::formatted
-        return formatted()
+        val value=formatted()
+        return if(checkpoint)value+mapOf("checkpointDiagnostics" to checkpointDiagnostics(candidates.size,::diagnostic)) else value
     }
 
     internal fun candidate(m: QrMatrix,c: RecoveryCandidate,diagnostic:(()->Any?)?=null): Map<String,Any?> {

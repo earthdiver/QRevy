@@ -125,6 +125,7 @@ class AutoRecoveryEngine(
         knownBitErrorBudget: KnownBitErrorBudget = KnownBitErrorBudget(),
         discoveryCounter: RecoveryDiscoveryCounter = RecoveryDiscoveryCounter(),
         onProgress: ((done: Int, total: Int, message: String) -> Unit)? = null,
+        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null,
         sampleGrid: ((GridGeometry, SamplingProfile) -> Pair<QrMatrix, MatrixSampler.SamplingStats>)? = null,
     ): AutoRecoveryResult {
         cancellation.check()
@@ -245,6 +246,11 @@ class AutoRecoveryEngine(
                         knownBitErrorBudget = knownBitErrorBudget,
                         discoveryCounter = discoveryCounter,
                         onPriorityProgress = { done, total -> onPriorityProgress?.invoke(done, total) },
+                        onPartialResult = onPartialResult?.let { publish -> { outcome ->
+                            publish(resultAccumulator.includingPending(GeometryAttempt(hypothesis, matrix, stats,
+                                outcome.candidates, outcome.failure, outcome.searchDiagnostic), profile)
+                                .copy(discoveredCandidates = outcome.discoveredCandidates))
+                        } },
                     ),
                 )
                 GeometryAttempt(hypothesis, matrix, stats, outcome.candidates, outcome.failure, outcome.searchDiagnostic)

@@ -9,9 +9,12 @@ internal object QuickRecovery {
         val trace=if(o.bool("diagnostics"))AutomaticScanTrace()else null
         val stopped={Interop.stopped(o.obj("stop"))}
         val unlimited=o.bool("unlimited")
-        val budget=if(unlimited)AutomaticScanBudget(limitMillis=10_000,stopRequested=stopped,timeLimitsEnabled=false,trace=trace,sliceMultiplier=3)
-            else if(o.num("timeLimitMillis")>0)AutomaticScanBudget(o.num("timeLimitMillis").toLong().coerceIn(1,10_000),stopped,trace=trace,sliceMultiplier=3)
-            else AutomaticScanBudget.forImport(o.bool("firstRun"),stopped,trace=trace)
+        // Candidate presentation is outside the search allowance, just like final-result formatting.
+        var presentationMillis=0L
+        val clockMillis={System.nanoTime()/1_000_000-presentationMillis}
+        val budget=if(unlimited)AutomaticScanBudget(limitMillis=10_000,stopRequested=stopped,clockMillis=clockMillis,timeLimitsEnabled=false,trace=trace,sliceMultiplier=3)
+            else if(o.num("timeLimitMillis")>0)AutomaticScanBudget(o.num("timeLimitMillis").toLong().coerceIn(1,10_000),stopped,clockMillis=clockMillis,trace=trace,sliceMultiplier=3)
+            else AutomaticScanBudget.forImport(o.bool("firstRun"),stopped,clockMillis=clockMillis,trace=trace)
         val text=o.str("action")=="quickRecover"
         if(!text && o.bool("tryOrdinary")) {
             val ordinary=ImageRecovery.ordinaryRead(o){!budget.stopped()}
@@ -49,18 +52,30 @@ internal object QuickRecovery {
                     blackMax=tones?.blackMax?:s.blackMax,whiteMin=tones?.whiteMin?:s.whiteMin,
                     unknownColorClusters=colors?.unknownColorClusters.orEmpty(),photographicSource=true)
             }
-            initial=s.manualQuad?.let{MatrixSampler(img,SamplingProfile(s,samplingInverted(s))).sample(geometry(s)).first}?:QrMatrix(17+4*s.version)
+            initial=s.manualQuad?.takeUnless{budget.stopped()}?.let{MatrixSampler(img,SamplingProfile(s,samplingInverted(s))).sample(geometry(s)).first}?:QrMatrix(17+4*s.version)
         }
-        val result=if(text)QuickAutoRecovery().runTextMatrix(img,s,budget)
-            else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0)
+        val checkpoints=RecoveryCheckpoints()
+        val partial:((AutoRecoveryResult)->Unit)?=if(Interop.hasCheckpointListener())({recovery->
+            val started=System.nanoTime()/1_000_000
+            try {
+                checkpoints.publish(recovery.entries.map{it.candidate}){include->
+                    ResultInspection.clear()
+                    ImageRecovery.formatResult(recovery,initial,s,o,
+                        QuickAutoRecoveryResult(recovery,failureReason=QuickAutoFailureReason.INTERRUPTED),include,checkpoint=true)
+                }
+            } finally { presentationMillis+=System.nanoTime()/1_000_000-started }
+        })else null
+        val result=if(text)QuickAutoRecovery().runTextMatrix(img,s,budget,partial)
+            else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial)
+        ResultInspection.clear()
         return ImageRecovery.formatResult(result.recovery,initial,s,o,result)
     }
 
     /** Preserve a missing grid's preparation timeout when repair receives a fresh allowance. */
     internal fun runPreparedImage(image:LumaImage,settings:PreprocessSettings,
-        preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean):QuickAutoRecoveryResult {
+        preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean,onPartialResult:((AutoRecoveryResult)->Unit)?=null):QuickAutoRecoveryResult {
         val repairBudget=if(separateRepairBudget)preparationBudget.repairAfterPreparation()else preparationBudget
-        val result=QuickAutoRecovery().run(image,settings,repairBudget)
+        val result=QuickAutoRecovery().run(image,settings,repairBudget,onPartialResult)
         return if(result.selected==null&&settings.manualQuad==null&&preparationBudget.stopReason()=="TOTAL_TIME_LIMIT"&&
             result.failureReason in setOf(null,QuickAutoFailureReason.NO_INITIAL_GRID,QuickAutoFailureReason.TIME_LIMIT)) {
             val trace=preparationBudget.trace
