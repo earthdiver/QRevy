@@ -93,6 +93,8 @@ body[data-appearance="classic"]{background:#fff;color:#222;--line:#aaa;--green:#
 
 .comparison-pane{display:contents}.comparison-caption{display:none}#canvasScroll.comparison-view .comparison-pane{display:block;flex:1 1 0;width:0;min-width:0;overflow:auto;overscroll-behavior:contain}#canvasScroll.comparison-view #beforePane{order:-1}#canvasScroll.comparison-view .comparison-caption{display:block;position:sticky;top:0;background:#fff;text-align:center;font-size:12px;line-height:20px;z-index:1}#canvasScroll.comparison-view canvas{max-width:none}
 
+/* Native selection and callouts must not interrupt work-surface gestures. */
+#canvas,#beforeCanvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 /* Keep image gestures inside the modal; repeated controls are not page zoom gestures. */
 .image-dialog{overscroll-behavior:contain}.image-dialog canvas{user-select:none;-webkit-user-select:none}.image-dialog button,.direction-pad button,.view-toolbar button{touch-action:manipulation}
 
@@ -170,12 +172,19 @@ body[data-active-tab="results"] #evidenceTools .check{min-height:44px;font-size:
 body[data-active-tab="results"] #evidenceTools .stage-picker{flex-basis:100%}
 body[data-active-tab="results"] #evidenceTools select{font-size:16px;width:100%}
 
-/* Viewport dimensions must not depend on the zoomed canvas or flex shrinkage. */
+/* Pin only the preview; the desktop viewer also contains scrolling controls. */
+@media(min-width:701px) and (min-height:601px){
+ .has-work:not([data-active-tab="results"]) .workspace>.viewer{position:static;overflow:visible;align-self:stretch}
+ .has-work:not([data-active-tab="results"]) #previewDock{position:sticky;top:var(--desktop-preview-top,var(--header-height,56px));z-index:4;background:#fff}
+}
+/* Full-size previews are square; zooming out may shorten their height. */
 .has-work #previewDock{max-height:none}
-.has-work #previewDock #canvasScroll{flex:0 0 auto;height:clamp(240px,48svh,650px);min-height:0;max-height:none}
-@media(max-width:700px){.has-work #previewDock #canvasScroll{height:clamp(180px,34svh,360px)}}
-.has-work[data-active-tab="edit"] #previewDock #canvasScroll{height:clamp(140px,30svh,300px)}
-.has-work[data-active-tab="results"] #previewDock #canvasScroll{height:clamp(180px,32svh,320px)}
+.has-work[data-active-tab] #previewDock #canvasScroll{flex:0 0 auto;width:100%;aspect-ratio:1;height:auto;min-height:0;max-height:none}
+@media(max-width:700px){
+ .has-work[data-active-tab] #previewDock{width:100vw;margin-inline:calc((100% - 100vw)/2);border-inline:0;border-radius:0}
+ .has-work [data-panel="results"]{overflow:visible}
+}
+@media(max-height:600px){.has-work #previewDock{position:static}}
 /* Data gets its own reading surface instead of competing with the pinned editor. */
 #inputDataPanel{width:min(960px,calc(100vw - 16px));max-width:calc(100vw - 16px);overscroll-behavior:contain;height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);max-height:none;padding:16px;overflow:hidden}
 #inputDataPanel[open]{display:flex;flex-direction:column;gap:8px}

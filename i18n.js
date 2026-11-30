@@ -1,5 +1,7 @@
 import {nativeStrings} from './native-strings.js';
 const translations={
+'QRコードを読み取り':'Reading QR code',
+'通常読み取りの結果':'Ordinary reading result',
 '射影補正を解除':'Remove perspective correction',
 'Finder指定をすべて解除':'Clear all Finder assignments',
 '位置未測定の役割指定を解除':'Clear role without a center',
@@ -165,12 +167,12 @@ const translations={
 'マスク解除（表示のみ）':'Unmask (display only)','同じコード語のセルを表示':'Highlight the same codeword','セルをタップすると、修復の根拠を表示します。':'Tap a module to inspect its repair evidence.',
 '修復の根拠':'Repair evidence','データ・コード語 HEX':'Data / codewords HEX','探索の診断情報':'Search diagnostics','未実行':'Not run','終端後の追加セグメントを解析':'Inspect post-terminator segments','入力データを解析':'Analyze input data',
 '処理中…':'Processing…','中断':'Stop','修復する':'Recover','作業を保存':'Save workspace','ファイルに書き出す':'Export backup','自動保存は、このブラウザの端末内に保存されます。':'Autosave uses this browser’s local storage.',
-'/ 手がかりを、読み取れるかたちに。':'/ Turn evidence into readable data.','保存した作業':'Saved workspaces','閉じる':'Close','最大20件。大切な作業はファイルにも書き出してください。':'Up to 20 workspaces. Export important work as a backup.',
+'/ 手がかりを、読み取れるかたちに。':'/ Turn evidence into readable data.','保存した作業':'Saved workspaces','閉じる':'Close','解析済み・詳細解析前の作業を各20件保存します。大切な作業はファイルにも書き出してください。':'Up to 20 analyzed workspaces and 20 workspaces awaiting detailed analysis. Export important work as a backup.',
 'QRevyについて':'About QRevy','アプリの利用とインストール':'Using and installing the app','iPhone・Android・パソコンのブラウザーで利用できます。インストールする場合、iPhoneはSafariの共有 →「ホーム画面に追加」、Android・パソコンはブラウザーのインストール項目を使います。オフライン準備完了後は、通信せずに利用できます。':'Use the app in a browser on iPhone, Android, or a desktop computer. To install it, choose Share → Add to Home Screen in iPhone Safari, or use the browser’s installation option on Android or desktop. Once offline preparation finishes, you can work without a connection.',
 '使い方':'How to use','画像かTXT行列を読み込む。':'Import an image or TXT matrix.','QRのバージョン、四隅、Finderの向きを確認。':'Confirm QR version, corners and Finder orientation.',
 '損傷箇所を ?、分かるセルを 0 / 1 に編集。':'Set damaged modules to ? and known modules to 0 or 1.','修復を実行し、候補の全文と根拠を比較。':'Run recovery and compare complete candidates and evidence.',
 '不明なURLを自動で開くことはありません。画像と作業は端末内で処理し、サーバーへ送信しません。ブラウザーのデータ削除や空き容量不足で保存内容が消える場合があります。':'Recovered URLs never open automatically. Images and workspaces are processed locally without uploads. Browser data deletion or storage pressure may remove saved work.',
-'修復エンジン: QRevy v0.21.1 / Apache-2.0':'Recovery engine: QRevy v0.21.1 / Apache-2.0','権利表示':'Notices','依存ライブラリ':'Dependencies','ヘルプ':'Help',
+'修復エンジン: QRevy v0.22.1 / Apache-2.0':'Recovery engine: QRevy v0.22.1 / Apache-2.0','権利表示':'Notices','依存ライブラリ':'Dependencies','ヘルプ':'Help',
 '自動保存できません。作業をファイルに書き出してください。':'Autosave failed. Export a workspace backup.','保存した作業はまだありません。':'No saved workspaces yet.','削除':'Delete','作業を再開しました。':'Workspace restored.','全文をコピーしました':'Copied complete text',
 '条件を満たす候補が見つかりませんでした。向き・不明セル・設定を確認してください。':'No candidates satisfy the selected conditions. Check orientation, erased modules and recovery settings.'
 };

@@ -14,6 +14,8 @@ export function createRecoveryWorker({
   let pending = null;
   let sequence = 0;
 
+  function stoppedError() {return Object.assign(new Error(messages.stopped), {name: 'AbortError'});}
+
   function finish(error, result) {
     const completed = pending;
     pending = null;
@@ -34,11 +36,27 @@ export function createRecoveryWorker({
       if (!pending) return;
       // Engine progress messages have no request ID; responses always have one.
       if (data.id != null && data.id !== pending.id) return;
+      if (data.checkpoint) {
+        if (data.id !== pending.id || !['recover', 'recoverImage', 'quickRecover', 'quickRecoverImage'].includes(pending.action)) return;
+        const {candidateKeys,newCandidateKeys,...snapshot}=data.checkpoint;
+        if (candidateKeys && newCandidateKeys) {
+          const saved=pending.checkpointCandidates||new Map();
+          newCandidateKeys.forEach((key,i)=>saved.set(key,snapshot.candidates[i]));
+          pending.checkpointCandidates=new Map(candidateKeys.map(key=>[key,saved.get(key)]));
+          snapshot.candidates=candidateKeys.map(key=>saved.get(key));
+        }
+        if(snapshot.candidates?.length)pending.checkpoint=snapshot;
+        return;
+      }
       if (data.progress) {
         onProgress(data.progress);
         return;
       }
       if (data.id !== pending.id) return;
+      if (pending.cancelled && ['curve', 'refineCurve', 'refine', 'sample', 'detect'].includes(pending.action)) {
+        finish(stoppedError());
+        return;
+      }
       const error = data.error || data.result?.error;
       finish(error ? new Error(error) : null, data.result);
     };
@@ -80,13 +98,15 @@ export function createRecoveryWorker({
 
   function stop() {
     if (!pending) return 'idle';
+    pending.cancelled = true;
     if (pending.stop && Atomics.load(pending.stop, 0) === 0) {
       Atomics.store(pending.stop, 0, 1);
       return 'stopping';
     }
     terminateWorker();
     onTerminated();
-    finish(new Error(messages.stopped));
+    const retained = pending.checkpoint;
+    finish(retained ? null : stoppedError(), retained ? {...retained, needsInspectionRestore: true} : undefined);
     start();
     return 'terminated';
   }

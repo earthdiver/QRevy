@@ -46,7 +46,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
 
  const orientationNotice=make('p','orientationNotice','Finderの役割を指定してください。','Assign a Finder role.');orientationNotice.className='notice';orientationNotice.setAttribute('role','status');geometry.after(orientationNotice,$('matrixImageTools'));
  const reading=make('section','basicReading');reading.append(make('h3','','白黒の読み取り','Module sampling'));
- reading.append($('automatic').closest('label'),document.querySelector('.threshold-controls'),$('colorUnknown').closest('label'));correction.after(reading);reading.after($('openCellEditor'));
+ reading.append($('automatic').closest('label'),document.querySelector('.threshold-controls'),$('colorUnknown').closest('label'),$('uniformUnknown').closest('label'));correction.after(reading);reading.after($('openCellEditor'));
  $('imageSettings').querySelector('summary').dataset.userContent='';Object.assign($('imageSettings').querySelector('summary').dataset,{ja:'画像の追加調整',en:'Additional image adjustments'});
  const transforms=$('rotateImage').closest('details');$('fineCorners').after(transforms.querySelector('p.hint'));transforms.querySelector('summary').dataset.userContent='';Object.assign(transforms.querySelector('summary').dataset,{ja:'画像回転・射影変換',en:'Image rotation and perspective'});
  const sampling=section('samplingOptions','読み取りの詳細','Sampling options');sampling.append($('neighborhood').closest('label'),$('geometryHelp'));reading.append(sampling);
@@ -92,7 +92,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
  const priorityClose=make('button','closePriority','閉じる','Close');priorityClose.onclick=()=>priorityDialog.close();priorityDialog.append(priorityHeading,priorityClose);document.body.append(priorityDialog);
  priority.onclick=()=>{priorityClose.before(priorityField);priorityDialog.showModal();};priorityDialog.onclose=()=>priorityHome.after(priorityField);
  const selection=$('editorActions').querySelector('.selection-line');$('editorActions').prepend($('selectedCell'));$('editorActions').append(selection);selection.append(priority);
- $('previewDock').append($('editorActions'));document.querySelector('.viewer-controls').prepend($('editorTools'));selection.dataset.context='edit';selection.hidden=true;$('editorTools').after(selection);
+ document.querySelector('.viewer-controls').prepend($('editorActions'),$('editorTools'));selection.dataset.context='edit';selection.hidden=true;$('editorTools').after(selection);
  $('editKind').closest('.two-col').after($('cellSourceHelp'));$('editKind').setAttribute('aria-describedby','cellSourceHelp');
  $('editorTools').prepend($('cellEditHelp'));
  $('neighborhood').setAttribute('aria-describedby','geometryHelp');

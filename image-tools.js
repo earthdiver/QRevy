@@ -1,3 +1,5 @@
+import {hasPreviewGeometry} from './preview-geometry.js';
+import {resampleImage} from './image-resampling.js';
 import {drawQrGrid} from './grid-overlay.js';
 import {t} from './i18n.js';
 // Image edits remain drafts until Apply. Crop coordinates use original decoded pixels.
@@ -40,8 +42,8 @@ export function cropImage(image, initial={}) {
   const point=e=>{const b=c.getBoundingClientRect();return [clamp((e.clientX-b.left)*w/b.width,0,w),clamp((e.clientY-b.top)*h/b.height,0,h)];};
   surface.onpointerdown=e=>{if(drag){drag=null;return;}const p=point(e),[x,y,rw,rh]=rect,points=[[x,y],[x+rw,y],[x+rw,y+rh],[x,y+rh]],dist=points.map(q=>Math.hypot(p[0]-q[0],p[1]-q[1])),i=dist.indexOf(Math.min(...dist));const radius=20*w/c.getBoundingClientRect().width,edge=dist[i]<radius?null:Math.abs(p[0]-x)<radius?'left':Math.abs(p[0]-x-rw)<radius?'right':Math.abs(p[1]-y)<radius?'top':Math.abs(p[1]-y-rh)<radius?'bottom':null;drag={p,rect:[...rect],edge,corner:dist[i]<radius?i:-1};surface.setPointerCapture(e.pointerId);};
   surface.onpointermove=e=>{if(!drag)return;const p=point(e),[x,y,rw,rh]=drag.rect;if(drag.edge){const left=drag.edge==='left'?clamp(p[0],0,x+rw-1):x,right=drag.edge==='right'?clamp(p[0],x+1,w):x+rw,top=drag.edge==='top'?clamp(p[1],0,y+rh-1):y,bottom=drag.edge==='bottom'?clamp(p[1],y+1,h):y+rh;rect=[left,top,right-left,bottom-top];}else if(drag.corner<0)rect=[clamp(x+p[0]-drag.p[0],0,w-rw),clamp(y+p[1]-drag.p[1],0,h-rh),rw,rh];else{const opposite=[[x+rw,y+rh],[x,y+rh],[x,y],[x+rw,y]][drag.corner];rect=[Math.min(p[0],opposite[0]),Math.min(p[1],opposite[1]),Math.max(1,Math.abs(p[0]-opposite[0])),Math.max(1,Math.abs(p[1]-opposite[1]))];}render();};surface.onpointerup=()=>drag=null;surface.onpointercancel=()=>{if(drag)rect=drag.rect;drag=null;render();};
-  el('cropApply').onclick=async()=>{el('cropApply').disabled=true;// The larger of the selection and the initial crop sets the analysis scale.
-  const layout=analysisCropLayout(w,h,rect,initialRect),cropped=document.createElement('canvas');cropped.width=layout.width;cropped.height=layout.height;const cx=cropped.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cropped.width,cropped.height);drawSource(cx,1,layout.left,layout.top);const out=document.createElement('canvas');out.width=layout.outputWidth;out.height=layout.outputHeight;out.getContext('2d').drawImage(cropped,0,0,out.width,out.height);const blob=await new Promise(r=>out.toBlob(r,'image/png'));finish({blob,brightness:+el('cropBrightness').value,contrast:+el('cropContrast').value,toneInvert:el('cropInvert').checked});};
+  el('cropApply').onclick=async()=>{el('cropApply').disabled=true;try{// The larger of the selection and the initial crop sets the analysis scale.
+  const layout=analysisCropLayout(w,h,rect,initialRect),cropped=document.createElement('canvas');cropped.width=layout.width;cropped.height=layout.height;const cx=cropped.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cropped.width,cropped.height);drawSource(cx,1,layout.left,layout.top);const out=await resampleImage(cropped,'resize',layout.outputWidth,layout.outputHeight);const blob=await new Promise(r=>out.toBlob(r,'image/png'));finish({blob,brightness:+el('cropBrightness').value,contrast:+el('cropContrast').value,toneInvert:el('cropInvert').checked});}catch(error){el('cropToneError').textContent=String(error?.message||error);el('cropApply').disabled=false;}};
   el('cropInvert').checked=!!initial.toneInvert;d.showModal();render();locateSymbol();
  });
 }
@@ -102,7 +104,7 @@ export function prepareImage(image,ops=[]){
 
 // Use sampled warp displacements for display; straight/projective guides use the exact homography.
 export function moduleMap(settings){
- const n=17+4*settings.version,q=settings.warp&&settings.previewQuad?settings.previewQuad:settings.quad;
+ const n=17+4*settings.version,q=hasPreviewGeometry(settings)&&settings.previewQuad?settings.previewQuad:settings.quad;
  const project=(x,y)=>quadMap(q,x/(n-1),y/(n-1));
  if(!settings.warp||settings.grid?.length!==n*n)return project;
  const offsets=settings.grid.map(([x,y],i)=>{const p=project(i%n,Math.floor(i/n));return [x-p[0],y-p[1]];});
