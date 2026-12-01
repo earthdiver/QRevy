@@ -346,10 +346,10 @@ function render(){
   $('dimensions').textContent=m?`V${(rowsOf(m).length-17)/4} · ${rowsOf(m).length}×${rowsOf(m).length}`:'未読み込み';
   $('imageView').disabled=!imageElement;$('imageView').classList.toggle('selected',mode==='image');$('matrixView').classList.toggle('selected',mode==='matrix');
   $('zoomLabel').textContent=`${Math.round(zoom*100)}%`;
-  if(!has)return;
+  if(!has){$('canvasScroll').style.height='';return;}
   const comparison=tab==='results'&&$('resultStage').value==='compare',viewport=$('canvasScroll'),viewportStyle=getComputedStyle(viewport);
   const availableWidth=Math.max(1,viewport.clientWidth-parseFloat(viewportStyle.paddingLeft)-parseFloat(viewportStyle.paddingRight)-(comparison?8:0))/(comparison?2:1);
-  // Fit against the full square even when zooming out shortens the visible viewport.
+  // Keep the fitted scale independent of the content-dependent viewport height.
   const verticalPadding=parseFloat(viewportStyle.paddingTop)+parseFloat(viewportStyle.paddingBottom);
   const availableHeight=Math.max(1,viewport.clientWidth-verticalPadding-(comparison?20:0));
   const base=Math.min(availableWidth,availableHeight,700);
@@ -378,7 +378,7 @@ function render(){
     for(const i of selectedCells){ctx.strokeStyle='#f18a22';ctx.lineWidth=1;ctx.strokeRect((i%n+quiet)*unit,(Math.floor(i/n)+quiet)*unit,unit,unit);}
     if(selected&&selected.x<n&&selected.y<n){ctx.strokeStyle=tab==='results'?'#00ffff':'#f18a22';ctx.lineWidth=2;ctx.strokeRect((selected.x+quiet)*unit,(selected.y+quiet)*unit,unit,unit);}
   }
-  viewport.style.height=zoom<1?`${Math.min(viewport.clientWidth,parseFloat(canvas.style.height)+verticalPadding+(comparison?20:0))}px`:'';
+  viewport.style.height=`${Math.min(viewport.clientWidth,parseFloat(canvas.style.height)+verticalPadding+(comparison?20:0))}px`;
   if(m)$('cellSummary').textContent=classificationText(m);renderBeforeComparison();showCell();
 }
 function isFunction(v,x,y){const n=17+4*v;if(x<9&&y<9||x>=n-8&&y<9||x<9&&y>=n-8||x===6||y===6||v>6&&(x>=n-11&&y<6||y>=n-11&&x<6))return true;if(v===1)return false;const count=Math.floor(v/7)+2,step=v===32?26:Math.floor((v*4+count*2+1)/(count*2-2))*2,a=[6];for(let p=n-7;a.length<count;p-=step)a.splice(1,0,p);for(let i=0;i<a.length;i++)for(let j=0;j<a.length;j++)if(!((i===0&&(j===0||j===a.length-1))||(j===0&&i===a.length-1))&&Math.abs(x-a[i])<=2&&Math.abs(y-a[j])<=2)return true;return false;}

@@ -1,10 +1,32 @@
 import {continueAfterOrdinaryReading} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
-import {runRecovery,clickInputAction} from './input-helpers.js';
+import {runRecovery,clickInputAction,changeEvidenceControl,openAppMenu} from './input-helpers.js';
 test.beforeEach(async({page})=>{await page.addInitScript(()=>{localStorage.setItem('qrevy-automatic-repair','false');localStorage.setItem('qrevy-language','ja');});});
-async function photo(page){await page.goto('/');await installFont(page);await expect(page.locator('#imageImport')).toBeEnabled();await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();}
+async function photo(page,shape='square'){
+ await page.goto('/');await installFont(page);await expect(page.locator('#imageImport')).toBeEnabled();
+ let file='tests/fixtures/clean.png';
+ if(shape!=='square'){
+  const png=await page.evaluate(async({source,shape})=>{
+   const image=new Image();image.src='data:image/png;base64,'+source;await image.decode();
+   const canvas=document.createElement('canvas');canvas.width=image.width*(shape==='landscape'?3:1);canvas.height=image.height*(shape==='portrait'?3:1);
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,(canvas.width-image.width)/2,(canvas.height-image.height)/2);
+   return canvas.toDataURL().split(',')[1];
+  },{source:(await readFile(file)).toString('base64'),shape});
+  file={name:shape+'.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
+ }
+ await page.locator('#imageFile').setInputFiles(file);
+ if(shape!=='square'){await expect(page.locator('#cropApply')).toBeEnabled();await page.locator('#cropAll').click();}
+ await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
+}
 const size=page=>page.evaluate(()=>{const r=id=>{const e=document.getElementById(id),b=e.getBoundingClientRect();return {width:b.width,height:b.height,scrollLeft:e.scrollLeft,scrollTop:e.scrollTop};};return {canvas:r('canvas'),viewport:r('canvasScroll'),dock:r('previewDock'),zoom:document.getElementById('zoomLabel').textContent};});
+async function expectContentHeight(page){
+ await expect.poll(()=>page.evaluate(()=>{
+  const viewport=document.getElementById('canvasScroll'),style=getComputedStyle(viewport),canvas=document.getElementById('canvas');
+  const padding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom),caption=document.querySelector('#afterPane .comparison-caption').getBoundingClientRect().height;
+  return Math.abs(viewport.getBoundingClientRect().height-Math.min(viewport.clientWidth,canvas.getBoundingClientRect().height+padding+caption));
+ })).toBeLessThan(1);
+}
 test('image viewport and fitted size stay stable across repeated zoom and pan',async({page},info)=>{
  await photo(page);await page.locator('#imageView').click();await page.locator('#fitView').click();await page.waitForTimeout(100);const initial=await size(page);
  for(let i=0;i<8;i++){
@@ -12,7 +34,7 @@ test('image viewport and fitted size stay stable across repeated zoom and pan',a
  }
  await page.waitForTimeout(100);const final=await size(page);await page.locator('#toast').waitFor({state:'hidden'});await page.screenshot({path:info.outputPath('repeated-image-gestures.png')});expect(final.viewport.height).toBeGreaterThanOrEqual(initial.viewport.height-1);expect(final.canvas.width).toBeCloseTo(initial.canvas.width,0);await expect(page.locator('#compactPreview')).toHaveCount(0);const tools=await page.locator('#viewTools').boundingBox();for(const id of ['imageView','matrixView','zoomIn','zoomOut','panView','fitView']){const b=await page.locator('#'+id).boundingBox();expect(b.x+b.width).toBeLessThanOrEqual(tools.x+tools.width+1);}
 });
-test('zooming out fits the viewport height to the image and fit restores the square',async({page})=>{
+test('zooming out fits the viewport height to the image and fit restores the fitted height',async({page})=>{
  await photo(page);await page.locator('#imageView').click();const initial=await size(page);
  const padding=await page.locator('#canvasScroll').evaluate(el=>{const s=getComputedStyle(el);return parseFloat(s.paddingTop)+parseFloat(s.paddingBottom);});
  for(let i=0;i<3;i++){
@@ -25,7 +47,7 @@ test('zooming out fits the viewport height to the image and fit restores the squ
   expect((await size(page)).canvas.width).toBeCloseTo(smaller.canvas.width,0);
  }
  await page.locator('#fitView').click();
- await expect.poll(async()=>(await size(page)).viewport.height).toBeCloseTo(initial.viewport.width,0);
+ await expect.poll(async()=>(await size(page)).viewport.height).toBeCloseTo(initial.viewport.height,0);
  expect((await size(page)).canvas.width).toBeCloseTo(initial.canvas.width,0);
 });
 
@@ -51,25 +73,69 @@ test('native two-finger zoom preserves capture, viewport size and subsequent pan
 });
 
 
-test('preview stays square across tabs and viewport sizes and fills the phone width',async({page})=>{
+test('preview follows image height across tabs and viewport sizes and fills the phone width',async({page})=>{
  await photo(page);
  for(const viewport of [{width:320,height:844},{width:390,height:844},{width:390,height:500},{width:844,height:390},{width:1280,height:900}]){
   await page.setViewportSize(viewport);
   for(const tab of ['input','edit','results']){
    await page.locator(`.steps [data-tab="${tab}"]`).click();
    await page.locator('#imageView').click();await page.locator('#fitView').click();
-   await expect.poll(async()=>{const s=await size(page);return Math.abs(s.viewport.width-s.viewport.height);}).toBeLessThan(1);
-   if(viewport.width<=700)await expect.poll(async()=>(await size(page)).viewport.height).toBeCloseTo(viewport.width,0);
+   await expectContentHeight(page);
+   if(viewport.width<=700)await expect.poll(async()=>(await size(page)).viewport.width).toBeCloseTo(viewport.width,0);
    const fitted=await size(page);
    expect(fitted.canvas.width).toBeLessThanOrEqual(fitted.viewport.width);
    expect(fitted.canvas.height).toBeLessThanOrEqual(fitted.viewport.height);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
    await page.locator('#zoomIn').click();
    await expect.poll(async()=>(await size(page)).canvas.width).toBeGreaterThan(fitted.canvas.width);
-   const zoomed=await size(page);
-   expect(zoomed.viewport.height).toBeCloseTo(fitted.viewport.height,0);
+   await expectContentHeight(page);
    await page.locator('#fitView').click();
   }
+ }
+});
+
+
+for(const shape of ['square','landscape','portrait'])test(`${shape} preview follows image height below and above 100% with a square upper bound`,async({page})=>{
+ await photo(page,shape);
+ for(const tab of ['input','edit','results']){
+  await page.locator(`.steps [data-tab="${tab}"]`).click();await page.locator('#imageView').click();await page.locator('#fitView').click();
+  await expectContentHeight(page);const fitted=await size(page);
+  expect(fitted.canvas.width/fitted.canvas.height).toBeCloseTo(shape==='landscape'?3:shape==='portrait'?1/3:1,2);
+  // Landscape images still fit below the height limit at 150%, including on phones.
+  if(shape==='landscape')expect(fitted.viewport.height).toBeLessThan(fitted.viewport.width);
+  for(let i=0;i<5;i++){
+   await page.locator('#zoomIn').click();await expectContentHeight(page);
+   expect((await size(page)).canvas.width).toBeCloseTo(fitted.canvas.width*1.5**(i+1),0);
+  }
+  const enlarged=await size(page);expect(enlarged.viewport.height).toBeCloseTo(enlarged.viewport.width,0);
+  for(let i=0;i<7;i++){
+   await page.locator('#zoomOut').click();await expectContentHeight(page);
+   expect((await size(page)).viewport.width).toBeCloseTo(fitted.viewport.width,0);
+  }
+  await page.locator('#fitView').click();await expectContentHeight(page);
+  expect((await size(page)).canvas.width).toBeCloseTo(fitted.canvas.width,0);
+  expect((await size(page)).viewport.height).toBeCloseTo(fitted.viewport.height,0);
+ }
+});
+
+
+test('deleting the current workspace restores the empty preview height',async({page})=>{
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();const initial=await size(page);
+ await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await page.locator('#fitView').click();
+ await openAppMenu(page);await page.locator('#sessionsButton').click();page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#deleteAllSessions').click();await expect(page.locator('#sessionList .session-item')).toHaveCount(0);await page.locator('[data-close="sessionsDialog"]').click();
+ await expect(page.locator('#emptyState')).toBeVisible();await expect(page.locator('#recover')).toBeDisabled();
+ await expect.poll(async()=>(await size(page)).viewport.height).toBeCloseTo(initial.viewport.height,0);
+});
+
+
+test('comparison viewport follows both previews and their captions across zoom levels',async({page})=>{
+ await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);
+ await expect(page.locator('#payload')).not.toHaveValue('');await page.locator('#resultEvidenceTab').click();await changeEvidenceControl(page,'#resultStage','selectOption','compare');
+ for(const action of ['fitView','zoomIn','zoomIn','zoomOut','zoomOut','zoomOut','fitView']){
+  await page.locator('#'+action).click();await expectContentHeight(page);
+  const after=await page.locator('#canvas').boundingBox(),before=await page.locator('#beforeCanvas').boundingBox();
+  expect(before.width).toBeCloseTo(after.width,0);expect(before.height).toBeCloseTo(after.height,0);
  }
 });
 
