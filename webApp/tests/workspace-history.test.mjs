@@ -181,3 +181,22 @@ test('image entries without a polarity tone keep the polarity measured at their 
   restoreHistoryEntry(text, 0, defaults);
   assert.equal(text.settings.polarityTone, undefined);
 });
+
+
+test('automatic candidate observations are retained separately from editable input and settings', () => {
+  const state=workspace(),editor=structuredClone(state);
+  state.automaticTrial={automaticScanAssumption:'NONE',samplingInverted:true,
+    observation:{matrix:{text:'10\n??',sources:'0000'},settings:{...defaults,black:20,assigned:true,confirmedPolarity:'INVERTED'}}};
+  record(state,'簡易自動修復');
+  const saved=structuredClone(state.history[0]);
+  assert.deepEqual(saved.matrix,editor.matrix);
+  assert.deepEqual(saved.settings,editor.settings);
+  state.automaticTrial.observation.settings.black=99;
+  assert.equal(saved.observation.settings.black,20);
+  restoreHistoryEntry(state,0,defaults);
+  assert.equal(state.settings.black,editor.settings.black);
+  assert.equal(state.automaticTrial.observation.settings.black,20);
+  state.matrix.text='11\n?*';record(state);
+  assert.equal(state.automaticTrial,null);
+  assert.equal(state.history[1].observation,undefined);
+});

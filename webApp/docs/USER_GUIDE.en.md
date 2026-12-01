@@ -58,7 +58,13 @@ Choose **Detailed analysis** during processing to stop automatic repair and adju
 | Time ran out | Retry with a ten-second limit. |
 | The ten-second retry also timed out | Retry without time limits. No further retry button is offered after this attempt. |
 
-Retries restart from the same input and reuse an available grid. Even without time limits, an attempt can stop for insufficient memory or other reasons. Retained candidates remain available in the repair result even when no single result is selected. Changing detailed settings does not change the automatic execution conditions recorded with the result.
+Retries start from the same input and initial settings as the import. They are not narrowed to a failed attempt's orientation or polarity, and cover the same range as the first run. If the grid could not be estimated during import, retries estimate it again until estimation completes. The next retry reuses the completed grid. Even without time limits, an attempt can stop for insufficient memory or other reasons.
+
+Retained candidates remain available in the repair result even when no single result is selected. Choosing a different candidate in the repair result changes only what is displayed.
+
+Detailed analysis starts from the grid, thresholds, and Finder roles estimated during import. If a retry estimates the grid, detailed analysis uses that grid. The orientation and polarity used by automatic attempts are not applied to detailed-analysis settings. If Finder roles could not be determined automatically, set the orientation as described in [Finder roles and orientation](#finder-roles-and-orientation) before repairing.
+
+The conditions under which each candidate was found are recorded in the history. Candidates are recalculated under those conditions when you return to that history entry. Repair after changing detailed settings uses the changed settings.
 
 When needed, enable **Record quick automatic repair diagnostics** before importing. Open **Repair result → Quick automatic repair diagnostics** to review each attempt and use **Copy diagnostics** to copy the record.
 

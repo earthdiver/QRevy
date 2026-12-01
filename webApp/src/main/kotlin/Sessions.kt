@@ -31,9 +31,16 @@ internal object Sessions {
                 val s=h.snapshot;val originalMatrix=s.workingMatrix ?: s.sourceMatrix
                 val m=originalMatrix ?: QrMatrix(17+4*(s.preprocessSettings?.version ?: s.geometry?.version ?: 1))
                 val settings=s.preprocessSettings ?: PreprocessSettings(version=(m.dimension-17)/4)
+                val editorEdits=QrMatrix(17+4*settings.version)
+                io.github.earthdiver.qrrepair.PreRecoveryCellEditState(settings.preRecoveryEdits,settings.preRecoveryPrioritySearch,settings.prioritySearchLimit,initialSoftEdits=settings.preRecoverySoftEdits).applyTo(editorEdits,false)
                 val observations=m.copy()
                 if(originalMatrix==null)io.github.earthdiver.qrrepair.PreRecoveryCellEditState(settings.preRecoveryEdits,settings.preRecoveryPrioritySearch,settings.prioritySearchLimit,initialSoftEdits=settings.preRecoverySoftEdits).applyTo(m,false)
-                mapOf("timestamp" to h.timestampMs.toDouble(),"kind" to h.kind.name,"detail" to h.detail,"selection" to s.selectedQr?.let { mapOf("version" to it.version,"ecc" to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.entries[it.ecLevel].name,"mask" to it.mask,"codewords" to it.codewordBytes().map { b -> b.toInt() and 255 }) },"imageOnly" to (originalMatrix==null),"oneTimeSingleSegment" to s.oneTimeSingleSegment,"automaticScanAssumption" to s.automaticScanAssumption?.name,"automaticScanListExtension" to s.automaticScanListExtension,"samplingInverted" to s.samplingInverted,"qrrIndex" to index,"label" to h.label,"matrix" to matrixJson(m),"source" to matrixJson(s.sourceMatrix ?: observations),"settings" to settingsJson(settings))
+                mapOf("timestamp" to h.timestampMs.toDouble(),"kind" to h.kind.name,"detail" to h.detail,"selection" to s.selectedQr?.let { mapOf("version" to it.version,"ecc" to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.entries[it.ecLevel].name,"mask" to it.mask,"codewords" to it.codewordBytes().map { b -> b.toInt() and 255 }) },"imageOnly" to (originalMatrix==null),"oneTimeSingleSegment" to s.oneTimeSingleSegment,"automaticScanAssumption" to s.automaticScanAssumption?.name,"automaticScanListExtension" to s.automaticScanListExtension,"samplingInverted" to s.samplingInverted,"qrrIndex" to index,"label" to h.label,"matrix" to matrixJson(m),"source" to matrixJson(s.sourceMatrix ?: observations),"settings" to settingsJson(settings),
+                    "editorNeedsSampling" to (s.automaticScanAssumption!=null),
+                    "editorEdits" to s.automaticScanAssumption?.let { matrixJson(editorEdits) },
+                    "observation" to s.automaticScanAssumption?.let { mapOf("matrix" to matrixJson(s.sourceMatrix?:m),
+                        "settings" to (settingsJson(QuickRecovery.observationSettings(settings,s.geometry,s.samplingInverted?:false))+
+                            mapOf("grid" to s.geometry?.let(ImageRecovery::grid)))) })
             },"image" to null,"imageHash" to null,
             "qrrRaw" to o.str("raw"),"qrrVersion" to version)
     }
@@ -44,13 +51,19 @@ internal object Sessions {
             RecoverySessionPayloadCodec.read(Base64.getDecoder().decode(it),version)
         }
         val entries=(0 until size).map { i ->
-            val h=Interop.`object`(list,i.toString());val m=readMatrix(h.obj("matrix"));val source=readMatrix(h.obj("source"))
+            val h=Interop.`object`(list,i.toString())
+            val editor=readMatrix(if(h.bool("editorNeedsSampling") && h.obj("editorEdits").str("text").isNotEmpty())h.obj("editorEdits")else h.obj("matrix"))
+            val observation=h.obj("observation")
+            val hasObservation=observation.obj("matrix").str("text").isNotEmpty()
+            require(!hasObservation || h.str("automaticScanAssumption").isNotEmpty())
+            val m=if(hasObservation)readMatrix(observation.obj("matrix"))else editor
+            val source=if(hasObservation)m.copy()else readMatrix(h.obj("source"))
             val inputSettings=settings(h.obj("settings"))
             val manual=mutableMapOf<Coord,ModuleValue>();val soft=mutableSetOf<Coord>();val priority=mutableSetOf<Coord>()
-            for(y in 0 until m.dimension)for(x in 0 until m.dimension){val c=m[x,y];val coord=Coord(x,y);if(c.source.isUserEdit||c.prioritySearch){manual[coord]=c.value;if(c.source==ModuleSource.USER_SOFT&&!c.prioritySearch)soft+=coord};if(c.prioritySearch)priority+=coord}
+            for(y in 0 until editor.dimension)for(x in 0 until editor.dimension){val c=editor[x,y];val coord=Coord(x,y);if(c.source.isUserEdit||c.prioritySearch){manual[coord]=c.value;if(c.source==ModuleSource.USER_SOFT&&!c.prioritySearch)soft+=coord};if(c.prioritySearch)priority+=coord}
             val ui=h.obj("settings");val lm=quad(ui.obj("lmAppliedQuad"))?.takeIf { ui.bool("lmEnabled") && inputSettings.logicalQuad!=null }?.let { geometry(inputSettings.copy(manualQuad=it)) }
             val edits=inputSettings.copy(lmGeometry=lm,manualQuad=if(lm!=null)quad(ui.obj("lmBaseQuad"))?:inputSettings.manualQuad else inputSettings.manualQuad,preRecoveryEdits=manual,preRecoverySoftEdits=soft,preRecoveryPrioritySearch=priority)
-            require(edits.version==(m.dimension-17)/4)
+            require(edits.version==(m.dimension-17)/4 && edits.version==(editor.dimension-17)/4)
             val prior=original?.historyEntries?.getOrNull(h.int("qrrIndex",-1))
             val timestamp=h.num("timestamp",prior?.timestampMs?.toDouble()?:System.currentTimeMillis().toDouble()).toLong()
             val kind=runCatching{HistoryEventKind.valueOf(h.str("kind",prior?.kind?.name?:"USER_EDIT"))}.getOrDefault(HistoryEventKind.USER_EDIT)
@@ -78,11 +91,15 @@ internal object Sessions {
             }
             val auto=h.str("automaticScanAssumption").takeIf{it.isNotEmpty()}?.let(AutomaticScanAssumption::valueOf)
             val autoList=h.int("automaticScanListExtension",1)
-            val g=s.manualQuad?.let { ImageRecovery.geometryWithWarp(s,h.obj("settings")) }
+            val observationSettings=if(hasObservation)settings(observation.obj("settings"))else null
+            require(observationSettings==null || observationSettings.version==s.version)
+            val g=if(observationSettings!=null)observationSettings.manualQuad?.let { ImageRecovery.geometryWithWarp(observationSettings,observation.obj("settings")) }
+                else s.manualQuad?.let { ImageRecovery.geometryWithWarp(s,h.obj("settings")) }
             if(prior!=null && h.bool("imageOnly")) prior.copy(timestampMs=timestamp,kind=kind,label=label,detail=detail,snapshot=prior.snapshot.copy(preprocessSettings=s,oneTimeSingleSegment=h.bool("oneTimeSingleSegment"),automaticScanAssumption=auto,automaticScanListExtension=autoList,samplingInverted=h.bool("samplingInverted")))
             else if(prior!=null && matrixJson(prior.snapshot.workingMatrix ?: prior.snapshot.sourceMatrix ?: m)==matrixJson(m) &&
                 matrixJson(prior.snapshot.sourceMatrix ?: m)==matrixJson(source) && prior.snapshot.oneTimeSingleSegment==h.bool("oneTimeSingleSegment") &&
-                prior.snapshot.automaticScanAssumption==auto && prior.snapshot.automaticScanListExtension==autoList && base!=null && settingsJson(base)==settingsJson(s) && prior.snapshot.selectedQr==selected) prior.copy(timestampMs=timestamp,kind=kind,label=label,detail=detail)
+                prior.snapshot.automaticScanAssumption==auto && prior.snapshot.automaticScanListExtension==autoList &&
+                prior.snapshot.samplingInverted==h.bool("samplingInverted") && (!hasObservation || prior.snapshot.geometry==g) && base!=null && settingsJson(base)==settingsJson(s) && prior.snapshot.selectedQr==selected) prior.copy(timestampMs=timestamp,kind=kind,label=label,detail=detail)
             else RecoveryHistoryEntry(timestampMs=timestamp,kind=kind,label=label,detail=detail,
                 snapshot=RecoverySnapshot(geometry=g,sourceMatrix=source,workingMatrix=m,recoveryIndex=if(selected==null) -1 else 0,selectedQr=selected,preprocessSettings=s,oneTimeSingleSegment=h.bool("oneTimeSingleSegment"),automaticScanAssumption=auto,automaticScanListExtension=autoList,samplingInverted=h.bool("samplingInverted")))
         }

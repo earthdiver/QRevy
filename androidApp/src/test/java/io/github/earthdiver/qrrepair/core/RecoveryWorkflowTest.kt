@@ -20,6 +20,19 @@ class RecoveryWorkflowTest {
         assertEquals(0, result.attemptedGeometries)
     }
 
+    @Test fun aFailedProfileIsReportedAndRemainingProfilesStillRun() {
+        val visited = mutableListOf<Int>()
+        val result = RecoveryWorkflow(RecoveryEngine()).run(image, settings, RecoveryRetentionBudget(),
+            onProgress = {
+                visited += it.variantIndex
+                if (it.variantIndex == 0) error("Synthetic profile failure")
+            })
+        assertEquals(listOf(0, 1), visited.distinct())
+        assertTrue(SearchIncompleteReason.INTERNAL_ERROR in result.searchDiagnostic!!.incompleteReasons)
+        assertEquals(1, result.attemptedGeometries)
+        assertFalse(result.interrupted)
+    }
+
     @Test fun aLoweredLimitBlocksRepairWithoutDeletingMarks() {
         val coords = (0 until 5).map { Coord(it, 12) }.toSet()
         val overLimit = settings.copy(prioritySearchLimit = 4,
@@ -87,18 +100,20 @@ class RecoveryWorkflowTest {
             formatConstraint = QrFormatConstraint(com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L, qr.maskPattern),
             manualQuad = ImageQuad(PointD(start, start), PointD(end, start), PointD(end, end), PointD(start, end)))
         val events = mutableListOf<RecoveryDiscoveryCount>()
+        val partials = mutableListOf<AutoRecoveryResult>()
         var completedGrids = 0
         val counter = RecoveryDiscoveryCounter(onChanged = {
             assertEquals("Discovery must precede grid completion", 0, completedGrids)
             events += it
         })
         val result = RecoveryWorkflow(RecoveryEngine()).run(LumaImage(width, width, pixels), input,
-            RecoveryRetentionBudget(), discoveryCounter = counter,
+            RecoveryRetentionBudget(), discoveryCounter = counter, onPartialResult = partials::add,
             onProgress = { if (it.done == it.total) completedGrids++ })
         assertEquals(2, result.attemptedGeometries)
         assertTrue(result.entries.any { it.candidate.text == "DISCOVERY" })
         assertEquals(listOf(RecoveryDiscoveryCount.Exact(1)), events)
         assertEquals(events.last(), result.discoveredCandidates)
+        assertTrue(partials.any { partial -> partial.entries.any { it.candidate.text == "DISCOVERY" } })
     }
 
     @Test fun repeatedRepairReusesReadingsButAppliesCurrentAssumptionsAndFixedEdits() {

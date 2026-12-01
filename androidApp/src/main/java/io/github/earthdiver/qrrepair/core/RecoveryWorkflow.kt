@@ -12,7 +12,10 @@ data class RecoveryProgress(
 
 /** Runs the requested sampling profiles with one retention budget and one result accumulator. */
 internal class RecoveryWorkflow(private val engine: RecoveryEngine,
-    private val observationCache: RecoveryObservationCache = RecoveryObservationCache()) {
+    private val sampler: (LumaImage, () -> Unit) -> (GridGeometry, SamplingProfile) -> Pair<QrMatrix, MatrixSampler.SamplingStats>) {
+    constructor(engine: RecoveryEngine, observationCache: RecoveryObservationCache = RecoveryObservationCache()) :
+        this(engine, observationCache::sampler)
+
     fun run(
         image: LumaImage,
         settings: PreprocessSettings,
@@ -24,9 +27,10 @@ internal class RecoveryWorkflow(private val engine: RecoveryEngine,
         knownBitErrorBudget: KnownBitErrorBudget = KnownBitErrorBudget(),
         discoveryCounter: RecoveryDiscoveryCounter = RecoveryDiscoveryCounter(),
         onProgress: (RecoveryProgress) -> Unit = {},
+        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null,
     ): AutoRecoveryResult {
         require(settings.preRecoveryPrioritySearch.size <= settings.prioritySearchLimit) { "Priority marks exceed the configured limit" }
-        val sampleGrid = observationCache.sampler(image) { cancellation.check() }
+        val sampleGrid = sampler(image) { cancellation.check() }
         val variants = settings.variants()
         val accumulator = RecoveryResultAccumulator(retentionBudget)
         var finders = emptyList<FinderCandidate>()
@@ -40,6 +44,7 @@ internal class RecoveryWorkflow(private val engine: RecoveryEngine,
                 finders = AutoRecoveryEngine(engine).run(
                     image, profile = profile, retentionBudget = retentionBudget, resultAccumulator = accumulator,
                     cancellation = cancellation, sampleGrid = sampleGrid,
+                    onPartialResult = onPartialResult,
                     stopRequested = stopRequested,
                     onPriorityProgress = onPriorityProgress,
                     listDecodingBudget = listDecodingBudget, knownBitErrorBudget = knownBitErrorBudget,

@@ -31,28 +31,24 @@ internal object QuickRecovery {
                 if(x !in 0 until n||y !in 0 until n)255 else when(initial[x,y].value){ModuleValue.ZERO->255;ModuleValue.ONE->0;else->128}
             })
             val first=35.5;val last=first+(n-1)*8
+            val orientation=QrTextMatrixOrientationEstimator.estimate(initial)
+            val finders=orientation?.finderCenters?.mapValues{(_,cell)->PointD(first+cell.x*8,first+cell.y*8)}.orEmpty()
             val priority=initial.prioritySearchCoordinates().map{Coord(it.first,it.second)}.toSet()
             s=s.copy(version=(n-17)/4,photographicSource=false,automaticThresholds=false,
                 manualQuad=ImageQuad(PointD(first,first),PointD(last,first),PointD(last,last),PointD(first,last)),
-                logicalGridAssigned=true,blackMax=96,whiteMin=160,polarity=PolarityMode.NORMAL,
-                confirmedFinderPolarity=FinderPolarity.NORMAL,preRecoveryEdits=priority.associateWith{ModuleValue.ERASED},preRecoverySoftEdits=emptySet(),
+                logicalGridAssigned=finders.isNotEmpty(),manualFinders=finders,blackMax=64,whiteMin=192,polarity=PolarityMode.NORMAL,
+                confirmedFinderPolarity=if(finders.isNotEmpty())FinderPolarity.NORMAL else FinderPolarity.UNKNOWN,preRecoveryEdits=priority.associateWith{ModuleValue.ERASED},preRecoverySoftEdits=emptySet(),
                 preRecoveryPrioritySearch=priority)
         }else{
             s=s.copy(useUniformRegionUnknowns=true)
             img=image(o)
             if(s.manualQuad==null){
-                val cancellation=RecoveryCancellation{budget.stopped()}
-                val estimate=try{cancellation.check();BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,trace?.gridObserver())}catch(_:RecoveryCancelledException){null}
-                val tones=InitialThresholdEstimator.estimate(adjustedBitmap(o))
-                val colors=InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))
-                s=s.copy(version=estimate?.version?:s.version,manualQuad=estimate?.moduleCenterQuad,
-                    logicalGridAssigned=estimate?.autoAssignedFinders?.isNotEmpty()==true,
-                    manualFinders=estimate?.autoAssignedFinders.orEmpty(),confirmedFinderPolarity=estimate?.confirmedPolarity?:FinderPolarity.UNKNOWN,
-                    provisionalBlackMax=tones?.blackMax?:s.provisionalBlackMax,provisionalWhiteMin=tones?.whiteMin?:s.provisionalWhiteMin,
-                    blackMax=tones?.blackMax?:s.blackMax,whiteMin=tones?.whiteMin?:s.whiteMin,
-                    unknownColorClusters=colors?.unknownColorClusters.orEmpty(),photographicSource=true)
+                s=prepareImageSettings(s,RecoveryCancellation{budget.stopped()},retry=o.bool("retry"),
+                    thresholds={InitialThresholdEstimator.estimate(adjustedBitmap(o))},
+                    colors={InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))},
+                    estimateGrid={cancellation->BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,trace?.gridObserver())})
             }
-            initial=s.manualQuad?.takeUnless{budget.stopped()}?.let{MatrixSampler(img,SamplingProfile(s,samplingInverted(s))).sample(geometry(s)).first}?:QrMatrix(17+4*s.version)
+            initial=s.manualQuad?.takeUnless{budget.stopped()}?.let{io.github.earthdiver.qrrepair.PreRecoveryPreviewSampler().sample(img,geometry(s),SamplingProfile(s,samplingInverted(s)),s.logicalGridAssigned).first}?:QrMatrix(17+4*s.version)
         }
         val checkpoints=RecoveryCheckpoints()
         val partial:((AutoRecoveryResult)->Unit)?=if(Interop.hasCheckpointListener())({recovery->
@@ -69,6 +65,28 @@ internal object QuickRecovery {
             else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial)
         ResultInspection.clear()
         return ImageRecovery.formatResult(result.recovery,initial,s,o,result)
+    }
+
+    /** Match Android import preparation: classify tones before spending the grid allowance. */
+    internal fun prepareImageSettings(saved:PreprocessSettings,cancellation:RecoveryCancellation,retry:Boolean=false,
+        thresholds:()->InitialThresholdEstimate?,colors:()->InitialThresholdEstimate?,
+        estimateGrid:(RecoveryCancellation)->InitialGridEstimate?):PreprocessSettings {
+        var settings=saved
+        var grid:InitialGridEstimate?=null
+        try {
+            cancellation.check()
+            if(!retry){
+                val tones=thresholds()
+                val original=colors()
+                settings=settings.copy(blackMax=tones?.blackMax?:96,whiteMin=tones?.whiteMin?:160,
+                    provisionalBlackMax=tones?.blackMax?:96,provisionalWhiteMin=tones?.whiteMin?:160,
+                    unknownColorClusters=original?.unknownColorClusters.orEmpty())
+            }
+            grid=estimateGrid(cancellation)
+        }catch(_:RecoveryCancelledException){}
+        if(retry && grid==null)return saved
+        return settings.withInitialGrid(grid).copy(lmCorrectionEnabled=saved.lmCorrectionEnabled,
+            photographicSource=true).withInitialErrorLimits()
     }
 
     /** Preserve a missing grid's preparation timeout when repair receives a fresh allowance. */
@@ -94,13 +112,19 @@ internal object QuickRecovery {
             actual.effectiveDataEccMismatchLimit==0->AutomaticScanAssumption.EXACT_KNOWN_BITS
             else->AutomaticScanAssumption.NONE
         }
-        val selected=saved.copy(version=g.version,manualQuad=g.moduleCenterQuad(),logicalGridAssigned=true,
-            previewGeometry=g.takeIf{it.warp!=null},distortionCorrection=saved.distortionCorrection||g.warp!=null,lmGeometry=null,
+        val selected=observationSettings(saved,g,profile?.inverted?:false).copy(
             blackMax=attempt.samplingStats.thresholds?.blackMax?:actual.blackMax,
-            whiteMin=attempt.samplingStats.thresholds?.whiteMin?:actual.whiteMin,
-            confirmedFinderPolarity=if(profile?.inverted==true)FinderPolarity.INVERTED else FinderPolarity.NORMAL)
+            whiteMin=attempt.samplingStats.thresholds?.whiteMin?:actual.whiteMin)
         return mapOf("settings" to (settingsJson(selected)+mapOf("grid" to ImageRecovery.grid(g))),"input" to matrixJson(attempt.matrix),
             "automaticScanAssumption" to assumption.name,"automaticScanListExtension" to if(actual.listDecodingAdditionalErrors==2)2 else 1,
             "samplingInverted" to (profile?.inverted?:false))
     }
+
+    /** Conditions used to display/replay evidence; never an assignment to editable preferences. */
+    internal fun observationSettings(saved:PreprocessSettings,g:GridGeometry?,inverted:Boolean):PreprocessSettings =
+        saved.copy(version=g?.version?:saved.version,manualQuad=g?.moduleCenterQuad()?:saved.manualQuad,
+            logicalGridAssigned=true,visibleFinderRole=null,
+            previewGeometry=g?.takeIf{it.warp!=null},distortionCorrection=saved.distortionCorrection||g?.warp!=null,lmGeometry=null,
+            confirmedFinderPolarity=if(inverted)FinderPolarity.INVERTED else FinderPolarity.NORMAL)
+
 }

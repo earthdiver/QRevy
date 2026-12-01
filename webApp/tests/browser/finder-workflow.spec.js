@@ -148,8 +148,16 @@ test('after clearing Finders on automatically estimated corners, an undetected F
  await page.locator('#imageFile').setInputFiles({name:'dotted-finders.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64')});
  await page.locator('#cropApply').click();await detailed(page);
  await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();
+ // Automatic trials leave unverified roles unassigned. Assign one before testing its removal.
+ if(await page.locator('#refine').isDisabled()){
+  await page.locator('#imageView').click();await page.locator('#fitView').click();
+  await page.locator('#finderRole').selectOption('0');
+  const canvas=page.locator('#canvas'),bounds=await canvas.boundingBox();
+  await canvas.click({position:{x:bounds.width*(quiet+3.5)/total,y:bounds.height*(quiet+3.5)/total}});
+  await expect(page.locator('#refine')).toBeEnabled();
+ }
  // Without LM correction the corners move only if a tap moves them.
- if(await page.locator('#refine').isChecked()&&await page.locator('#refine').isEnabled())await page.locator('#refine').uncheck();
+ if(await page.locator('#refine').isChecked())await page.locator('#refine').uncheck();
  await page.locator('#clearFinders').click();await expect(page.locator('#orientationNotice')).toBeVisible();
  const before=await settings(page);expect(before.assigned).toBe(false);expect(before.lmEnabled).toBe(false);expect(before.version).toBe(3);
  await page.locator('#imageView').click();await page.locator('#fitView').click();

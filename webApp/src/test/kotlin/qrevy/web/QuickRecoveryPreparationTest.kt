@@ -10,6 +10,40 @@ class QuickRecoveryPreparationTest {
     private val blank = LumaImage(1, 1, intArrayOf(255))
     private val noGrid = PreprocessSettings(photographicSource = true)
 
+    @Test fun thresholdsArePreparedBeforeAGridTimeoutAndFinderRolesRemainUnknown() {
+        val events=mutableListOf<String>()
+        var stopped=false
+        val result=QuickRecovery.prepareImageSettings(noGrid,RecoveryCancellation{stopped},
+            thresholds={events+="tones";InitialThresholdEstimate(30,210,emptyList(),false)},
+            colors={events+="colors";null},
+            estimateGrid={cancellation->events+="grid";stopped=true;cancellation.check();null})
+        assertEquals(listOf("tones","colors","grid"),events)
+        assertEquals(30,result.blackMax)
+        assertEquals(210,result.whiteMin)
+        assertNull(result.manualQuad)
+        assertFalse(result.logicalGridAssigned)
+        assertEquals(FinderPolarity.UNKNOWN,result.confirmedFinderPolarity)
+    }
+
+    @Test fun aMissingGridRetryKeepsPreparedTonesAndDoesNotRepeatThresholdWork() {
+        val saved=noGrid.copy(blackMax=30,whiteMin=210)
+        var gridCalls=0
+        val result=QuickRecovery.prepareImageSettings(saved,RecoveryCancellation.NONE,retry=true,
+            thresholds={error("Prepared tones must be reused")},colors={error("Prepared colors must be reused")},
+            estimateGrid={gridCalls++;null})
+        assertEquals(1,gridCalls)
+        assertEquals(saved,result)
+    }
+
+    @Test fun stoppingBeforePreparationDoesNotRunThresholdOrGridWork() {
+        val result=QuickRecovery.prepareImageSettings(noGrid,RecoveryCancellation{true},
+            thresholds={error("Thresholds must not run")},colors={error("Colors must not run")},
+            estimateGrid={error("Grid must not run")})
+        assertNull(result.manualQuad)
+        assertFalse(result.logicalGridAssigned)
+        assertEquals(noGrid.blackMax,result.blackMax)
+    }
+
     @Test fun preparationTimeoutSurvivesTheFreshRepairAllowanceWithOrWithoutTracing() {
         for (firstRun in listOf(false, true)) for (diagnostics in listOf(false, true)) {
             var now = 0L

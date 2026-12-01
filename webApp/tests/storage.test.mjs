@@ -76,3 +76,12 @@ test('workspace validates correction provenance and planar preview coordinates',
  for(const marker of [0,2,'1',true]){const bad=structuredClone(value);bad.history[0].settings.previewGeometryVersion=marker;assert.throws(()=>validateSession(bad));}
  for(const quad of [[],[NaN,10,20,10,20,20,10,20],{}]){const bad=structuredClone(value);bad.history[0].settings.previewQuad=quad;assert.throws(()=>validateSession(bad));}
 });
+
+test('automatic observations validate their own matrix and settings without changing editor preferences',async()=>{
+ const s=workspace(),h=s.history[0];h.observation={matrix:structuredClone(h.matrix),settings:{...h.settings,assigned:true,confirmedPolarity:'INVERTED'}};
+ assert.doesNotThrow(()=>validateSession(s));
+ const copy=await importWorkspace(await exportWorkspace(s));assert.deepEqual(copy.history[0].observation,h.observation);
+ for(const change of [v=>v.history[0].automaticScanAssumption=null,v=>v.history[0].observation.matrix.text='x',v=>v.history[0].observation.settings.black=-1,v=>v.history[0].observation.settings.version=2]){
+  const invalid=structuredClone(s);change(invalid);assert.throws(()=>validateSession(invalid));
+ }
+});

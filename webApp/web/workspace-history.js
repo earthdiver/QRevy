@@ -12,6 +12,8 @@ export function readAutomaticTrial(value) {
     automaticScanAssumption: value.automaticScanAssumption,
     automaticScanListExtension: value.automaticScanListExtension ?? 1,
     samplingInverted: !!value.samplingInverted,
+    ...(value.observation ? {observation: clone(value.observation)} : value.input && value.settings
+      ? {observation: {matrix: clone(value.input), settings: clone(value.settings)}} : {}),
   };
 }
 

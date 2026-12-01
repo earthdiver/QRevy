@@ -3,6 +3,15 @@ import io.github.earthdiver.qrrepair.core.*
 import org.teavm.jso.JSObject
 
 internal object ImageRecovery {
+    // Browser sampling has no JVM SHA-256 cache; orchestration and failure handling are shared.
+    private val workflow=RecoveryWorkflow(RecoveryEngine()) { image,check ->
+        { grid,profile ->
+            check()
+            val observations=GridThresholdEstimator.observe(image,grid,profile.inverted){check();false}
+            check()
+            MatrixSampler(image,profile).sampleObserved(grid,profile,observations)
+        }
+    }
     /** Same native reader and verified Java fallback as Android. */
     fun boundaries(o: JSObject, img: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE): List<ImageQuad> {
         cancellation.check()
@@ -104,21 +113,15 @@ internal object ImageRecovery {
         fun progress(){Interop.progress(listOf(listText.ifBlank { phaseText },countText,priorityText.takeIf { listText.isBlank() }.orEmpty()).filter{it.isNotBlank()}.joinToString("\n"))}
         val checkpoints=RecoveryCheckpoints()
         val retention=RecoveryRetentionBudget()
-        val accumulator=RecoveryResultAccumulator(retention)
         val discovery=RecoveryDiscoveryCounter(onChanged={count->countText=discoveryProgressText(count);progress()})
         val listBudget=ListDecodingBudget(onProgress={elapsed,limit->listText=io.github.earthdiver.qrrepair.localizedText("リスト復号による追加探索: 累計${elapsed/1000} / ${limit/1000}秒","List-decoding fallback: ${elapsed/1000} / ${limit/1000}s cumulative");progress()},onIdle={listText="";progress()})
-        val knownBudget=KnownBitErrorBudget()
-        for(profile in s.variants()) {
-            if(Interop.stopped(o.obj("stop"))){accumulator.markIncomplete(SearchIncompleteReason.USER_INTERRUPTED);break}
-            AutoRecoveryEngine().run(img,profile=profile,retentionBudget=retention,resultAccumulator=accumulator,
-                knownBitErrorBudget=knownBudget,
-                onPartialResult=if(Interop.hasCheckpointListener())({partial->checkpoints.publish(partial.entries.map{it.candidate}){include->ResultInspection.clear();formatResult(partial,input,s,o,includeCandidate=include,checkpoint=true)}})else null,
-            stopRequested={Interop.stopped(o.obj("stop"))},onProgress={done,total,message -> phaseText="$done / $total · $message";progress()},
+        val r=workflow.run(img,s,retention,
+            stopRequested={Interop.stopped(o.obj("stop"))},
+            onPartialResult=if(Interop.hasCheckpointListener())({partial->checkpoints.publish(partial.entries.map{it.candidate}){include->ResultInspection.clear();formatResult(partial,input,s,o,includeCandidate=include,checkpoint=true)}})else null,
+            onProgress={phase->phaseText="${phase.done} / ${phase.total} · ${phase.message}";progress()},
             discoveryCounter=discovery,
             onPriorityProgress={done,total->priorityText=if(total>0)io.github.earthdiver.qrrepair.localizedText("現在の格子の*探索: $done / ${total}通り","* combinations completed for current grid: $done / $total") else ordinaryPriorityText(priority.isNotEmpty());progress()},
             listDecodingBudget=listBudget)
-        }
-        val r=accumulator.result().copy(discoveredCandidates=discovery.snapshot,interrupted=Interop.stopped(o.obj("stop")))
         ResultInspection.clear()
         return formatResult(r,input,s,o)
     }
@@ -139,8 +142,9 @@ internal object ImageRecovery {
             val context=io.github.earthdiver.qrrepair.RecoveryDiagnosticContext(r.entries.size,r.searchDiagnostic?.coverageComplete!=true,r.candidatesTruncated,r.searchDiagnostic,selectedEntry,selectedCandidateNumber=selectedIndex+1,discoveredCandidates=r.discoveredCandidates,aggregatesTrials=true,trialCount=r.attemptedGeometries,searchSummaryShownSeparately=true)
             val diagnosticReport=selectedEntry?.let{presenter.candidateReport(it.candidate,it.attempt.hypothesis.geometry,context)}?:r.bestFailure?.let{presenter.failureReport(it,best?.hypothesis?.geometry,context)}
             val diagnostic=diagnosticReport?.fullText().orEmpty()
+            val automaticState=if(automatic==null)emptyMap()else mapOf("automatic" to mapOf("selectedIndex" to r.entries.indexOfFirst{it.candidate===automatic.selected},"failureReason" to automatic.failureReason?.name,"report" to automatic.diagnosticReport,"timeLimitsEnabled" to !o.bool("unlimited")),"input" to matrixJson(best?.matrix?:input),"settings" to settingsJson(s)) + (best?.let { QuickRecovery.historyState(s,it,r.profile) }?:emptyMap()) + mapOf("editorInput" to matrixJson(input),"editorSettings" to settingsJson(s))
             return mapOf("candidates" to r.entries.mapIndexedNotNull { i,entry -> if(!includeCandidate(entry.candidate))null else Bridge.candidate(entry.attempt.matrix,entry.candidate) { diagnostic(i) }+mapOf("input" to matrixJson(entry.attempt.matrix),"quad" to quadJson(entry.attempt.hypothesis.geometry.moduleCenterQuad()),"grid" to grid(entry.attempt.hypothesis.geometry)) + if(automatic!=null)QuickRecovery.historyState(s,entry.attempt,entry.profile)else emptyMap() },
-                "nextAction" to if(r.entries.isEmpty())failureNextAction(best?.matrix?:input,r.bestFailure,r.searchDiagnostic) else null,"retryAvailable" to (r.searchDiagnostic?.singleSegmentRetryAvailable==true),"retryPromptEligible" to retryPromptEligible(s,r.searchDiagnostic,Interop.stopped(o.obj("stop"))),"summary" to resultSummary(r.entries.map { it.candidate },presenter.searchResultDescription(context),selectedEntry?.candidate),"diagnosticReport" to diagnosticJson(diagnosticReport),"tailAvailable" to tailAvailable(r.entries.isNotEmpty(),r.bestFailure,r.searchDiagnostic),"diagnostic" to diagnostic,"failure" to unverifiedBody(best?.matrix?:input,r.bestFailure),"failureFormat" to r.bestFailure?.let{mapOf("dataDisplay" to recoveryDataDisplayDefaults(false),"version" to ((best?.matrix?:input).dimension-17)/4,"ecc" to it.ecLevel.name,"mask" to it.dataMask)},"formatAttempts" to r.attemptedGeometries) + if(automatic==null)emptyMap()else mapOf("automatic" to mapOf("selectedIndex" to r.entries.indexOfFirst{it.candidate===automatic.selected},"failureReason" to automatic.failureReason?.name,"report" to automatic.diagnosticReport,"timeLimitsEnabled" to !o.bool("unlimited")),"input" to matrixJson(best?.matrix?:input),"settings" to settingsJson(s)) + (best?.let { QuickRecovery.historyState(s,it,r.profile) }?:emptyMap())
+                "nextAction" to if(r.entries.isEmpty())failureNextAction(best?.matrix?:input,r.bestFailure,r.searchDiagnostic) else null,"retryAvailable" to (r.searchDiagnostic?.singleSegmentRetryAvailable==true),"retryPromptEligible" to retryPromptEligible(s,r.searchDiagnostic,Interop.stopped(o.obj("stop"))),"summary" to resultSummary(r.entries.map { it.candidate },presenter.searchResultDescription(context),selectedEntry?.candidate),"diagnosticReport" to diagnosticJson(diagnosticReport),"tailAvailable" to tailAvailable(r.entries.isNotEmpty(),r.bestFailure,r.searchDiagnostic),"diagnostic" to diagnostic,"failure" to unverifiedBody(best?.matrix?:input,r.bestFailure),"failureFormat" to r.bestFailure?.let{mapOf("dataDisplay" to recoveryDataDisplayDefaults(false),"version" to ((best?.matrix?:input).dimension-17)/4,"ecc" to it.ecLevel.name,"mask" to it.dataMask)},"formatAttempts" to r.attemptedGeometries) + automaticState
         }
         Bridge.resultFormatter=::formatted
         val value=formatted()

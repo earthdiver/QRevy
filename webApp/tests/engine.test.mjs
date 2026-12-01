@@ -462,3 +462,28 @@ test('automatic search allowance excludes presenting retained candidates',()=>{
   assert.equal(checkpoints,1);assert.equal(result.automatic.failureReason,null);assert.equal(result.automatic.selectedIndex,0);
  }finally{delete globalThis.qrevyCheckpoint;}
 });
+
+
+test('automatic inverted evidence leaves the editor and QRR preferences unassigned',()=>{
+ const matrix=run({action:'demo',text:'SEPARATE CONDITIONS',damage:false}),rows=matrix.text.split('\n'),n=rows.length,pitch=8,width=(n+8)*pitch;
+ const pixels=Array(width*width).fill(0);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(rows[y][x]==='1')for(let dy=0;dy<pitch;dy++)for(let dx=0;dx<pitch;dx++)pixels[((y+4)*pitch+dy)*width+(x+4)*pitch+dx]=0xffffff;
+ const first=35.5,last=first+(n-1)*pitch;
+ const settings={version:(n-17)/4,quad:[first,first,last,first,last,last,first,last],assigned:false,confirmedPolarity:'UNKNOWN',polarity:'AUTO',automatic:false,black:64,white:192};
+ const r=run({action:'quickRecoverImage',width,height:width,pixels,settings,firstRun:true,timeLimitMillis:10000});
+ const c=r.candidates.find(c=>c.text==='SEPARATE CONDITIONS');assert.ok(c);
+ assert.equal(c.settings.confirmedPolarity,'INVERTED');
+ assert.equal(r.editorSettings.assigned,false);assert.equal(r.editorSettings.confirmedPolarity,'UNKNOWN');
+ assert.equal(r.editorSettings.black,64);assert.equal(r.editorSettings.white,192);
+ assert.notEqual(r.editorInput.text,c.input.text);
+ const history=[{label:'Automatic',matrix:r.editorInput,source:r.editorInput,settings:r.editorSettings,
+  automaticScanAssumption:c.automaticScanAssumption,automaticScanListExtension:c.automaticScanListExtension,samplingInverted:c.samplingInverted,
+  observation:{matrix:c.input,settings:c.settings},selection:{version:c.version,ecc:c.ecc,mask:c.mask,codewords:c.codewords}}];
+ const encoded=run({action:'qrrEncode',id:'separate-conditions',history:JSON.stringify(history),cursor:0});
+ const restored=run({action:'qrrDecode',...encoded}).history[0];
+ assert.equal(restored.settings.assigned,false);assert.equal(restored.settings.confirmedPolarity,'UNKNOWN');
+ assert.equal(restored.observation.settings.confirmedPolarity,'INVERTED');assert.equal(restored.observation.settings.assigned,true);
+ assert.equal(restored.observation.matrix.text,c.input.text);
+ const replay=run({action:'recover',matrix:restored.observation.matrix,settings:restored.observation.settings,automaticScanAssumption:restored.automaticScanAssumption,automaticScanListExtension:restored.automaticScanListExtension});
+ assert.ok(replay.candidates.some(c=>c.text==='SEPARATE CONDITIONS'));
+});
