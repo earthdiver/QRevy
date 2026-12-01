@@ -92,6 +92,13 @@ export function validateSession(s) {
     if(h.automaticScanAssumption!=null&&!['NONE','UTF8','SINGLE_SEGMENT','EXACT_KNOWN_BITS','UTF8_SINGLE_SEGMENT'].includes(h.automaticScanAssumption))throw new Error('自動修復の実行条件が不正です');
     if(h.automaticScanListExtension!=null&&![1,2].includes(h.automaticScanListExtension))throw new Error('自動修復の探索条件が不正です');
     if(h.samplingInverted!=null&&typeof h.samplingInverted!=='boolean')throw new Error('自動修復の白黒判定が不正です');
+    if(h.editorNeedsSampling!=null&&typeof h.editorNeedsSampling!=='boolean')throw new Error('Invalid editor sampling flag');
+    if(h.editorEdits!=null&&validateMatrix(h.editorEdits)!==validateMatrix(h.matrix))throw new Error('Invalid editor edits');
+    if(h.observation!=null){
+      if(h.automaticScanAssumption==null||!h.observation.matrix||!h.observation.settings)throw new Error('Invalid automatic observation');
+      validateSettings(h.observation.settings,validateMatrix(h.matrix));
+      snapshots.push(h.observation);
+    }
     if(h.automatic!=null){
       const a=h.automatic;
       if(typeof a!=='object'||!['initial','extended','unlimited'].includes(a.mode)||typeof a.firstRun!=='boolean'||!a.input||!a.input.matrix||!a.input.settings)throw new Error('自動修復の履歴が不正です');
