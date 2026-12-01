@@ -177,7 +177,7 @@ body[data-active-tab="results"] #evidenceTools select{font-size:16px;width:100%}
  .has-work:not([data-active-tab="results"]) .workspace>.viewer{position:static;overflow:visible;align-self:stretch}
  .has-work:not([data-active-tab="results"]) #previewDock{position:sticky;top:var(--desktop-preview-top,var(--header-height,56px));z-index:4;background:#fff}
 }
-/* Full-size previews are square; zooming out may shorten their height. */
+/* Preview height follows its content, capped at the viewport width by the renderer. */
 .has-work #previewDock{max-height:none}
 .has-work[data-active-tab] #previewDock #canvasScroll{flex:0 0 auto;width:100%;aspect-ratio:1;height:auto;min-height:0;max-height:none}
 @media(max-width:700px){
