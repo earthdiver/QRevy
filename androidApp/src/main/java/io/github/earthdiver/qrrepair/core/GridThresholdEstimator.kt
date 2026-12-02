@@ -69,8 +69,10 @@ internal object GridThresholdEstimator {
             (image.luma(x0, y1) * (1 - fx) + image.luma(x1, y1) * fx) * fy
     }
 
-    fun estimate(version: Int, observations: Array<ModuleObservation?>): ThresholdPair? {
-        val n = 17 + 4 * version
+    fun estimate(image: LumaImage, geometry: GridGeometry, inverted: Boolean,
+        observations: Array<ModuleObservation?>): ThresholdPair? {
+        val version = geometry.version
+        val n = geometry.dimension
         require(observations.size == n * n)
         val pattern = patterns[version - 1]
         val labels = pattern.labels
@@ -94,7 +96,7 @@ internal object GridThresholdEstimator {
             if (keptBlack.size < 4 || keptWhite.size < 4) continue
             black += keptBlack; white += keptWhite
         }
-        if (black.size < 8 || white.size < 8) return estimateGridHistogram(observations)
+        if (black.size < 8 || white.size < 8) return estimateGridHistogram(image, geometry, inverted, observations)
         val blackUpper = black.maxOf { observations[it]!!.let { o -> o.mean + o.allowance } }
         val whiteLower = white.minOf { observations[it]!!.let { o -> o.mean - o.allowance } }
         var low = if (blackUpper < whiteLower) (blackUpper + whiteLower) / 2 else whiteLower
@@ -160,9 +162,23 @@ internal object GridThresholdEstimator {
         return kept
     }
 
-    private fun estimateGridHistogram(observations: Array<ModuleObservation?>): ThresholdPair? {
+    private fun estimateGridHistogram(image: LumaImage, geometry: GridGeometry, inverted: Boolean,
+        observations: Array<ModuleObservation?>): ThresholdPair? {
+        if (observations.count { it != null } < 64) return null
         val histogram = IntArray(256)
-        observations.forEach { it?.let { o -> histogram[o.mean.roundToInt().coerceIn(0, 255)]++ } }
+        // Fit original pixel tones inside the current sampling windows. Averaging across a
+        // black/white edge invents gray peaks when a trial grid is displaced; those peaks
+        // must not widen the global unknown interval as if the image contained gray damage.
+        observations.forEachIndexed { index, observation ->
+            if (observation != null) for (dy in offsets) for (dx in offsets) {
+                val point = geometry.moduleToImage(index % geometry.dimension + dx,
+                    index / geometry.dimension + dy)
+                if (point.x >= 0 && point.y >= 0 && point.x <= image.width - 1 && point.y <= image.height - 1) {
+                    val tone = image.luma(point.x.roundToInt(), point.y.roundToInt()).coerceIn(0, 255)
+                    histogram[if (inverted) 255 - tone else tone]++
+                }
+            }
+        }
         return InitialThresholdEstimator.estimateLuminanceHistogram(histogram)?.let {
             ThresholdPair(it.blackMax, it.whiteMin)
         }

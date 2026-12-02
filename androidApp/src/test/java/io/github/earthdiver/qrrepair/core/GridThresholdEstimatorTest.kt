@@ -295,6 +295,27 @@ class GridThresholdEstimatorTest {
             assertEquals("$x,$y", qr[x, y].toInt(), matrix[x, y].value.bitOrNull())
     }
 
+    @Test fun displacedBinaryGridDoesNotInventGrayTonesForFallbackThresholds() {
+        val source = image { _, _, black -> if (black) 0 else 255 }
+        val shifts = listOf(-4.8 to 0.0, 4.8 to 0.0, 0.0 to -4.8, 0.0 to 4.8)
+        for (inverted in listOf(false, true)) {
+            val input = if (inverted) LumaImage(source.width, source.height,
+                source.pixels.map { 255 - it }.toIntArray()) else source
+            val profile = automatic.copy(inverted = inverted)
+            for ((dx, dy) in shifts) {
+                val displaced = geometry.copy(finderCenterX = geometry.finderCenterX + dx,
+                    finderCenterY = geometry.finderCenterY + dy)
+                val (matrix, stats) = MatrixSampler(input, profile).sample(displaced)
+                assertEquals("shift=$dx,$dy inverted=$inverted", ThresholdPair(127, 128), stats.thresholds)
+                val manual = profile.copy(settings = profile.settings.copy(automaticThresholds = false,
+                    blackMax = 127, whiteMin = 128))
+                val expected = MatrixSampler(input, manual).sample(displaced).first
+                for (y in 0 until n) for (x in 0 until n)
+                    assertEquals("$x,$y", expected[x, y].value, matrix[x, y].value)
+            }
+        }
+    }
+
     @Test fun gridHistogramFollowsTheCurrentGeometryWithoutUsingTheBackgroundOrPreviousThresholds() {
         val left = image { x, y, black -> if (QrFunctionMask.isFunction(2, x, y)) 60 else if (black) 20 else 100 }
         val width = left.width * 2

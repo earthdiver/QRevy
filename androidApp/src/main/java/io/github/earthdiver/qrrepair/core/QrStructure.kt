@@ -84,7 +84,7 @@ class MatrixSampler(
     ): Pair<QrMatrix, SamplingStats> {
         val settings = requested.settings
         val pair = if (settings.automaticThresholds) {
-            GridThresholdEstimator.estimate(geometry.version, observations)
+            GridThresholdEstimator.estimate(image, geometry, requested.inverted, observations)
                 ?: requested.provisionalThresholds
         } else ThresholdPair(settings.blackMax, settings.whiteMin)
         val effective = requested.copy(settings = settings.copy(blackMax = pair.blackMax, whiteMin = pair.whiteMin))
