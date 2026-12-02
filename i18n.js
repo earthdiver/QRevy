@@ -3,10 +3,8 @@ const translations={
 'QRコードを読み取り':'Reading QR code',
 '通常読み取りの結果':'Ordinary reading result',
 '射影補正を解除':'Remove perspective correction',
-'Finder指定をすべて解除':'Clear all Finder assignments',
 '位置未測定の役割指定を解除':'Clear role without a center',
 '役割指定を解除':'Cleared Finder role',
-'選択したFinderを解除':'Clear selected Finder',
 "明るさをリセット":"Reset brightness",
 "コントラストをリセット":"Reset contrast",
 "比較相手":"Compare with",
@@ -147,7 +145,7 @@ const translations={
 '画像として調整（新しい作業）':'Adjust as an image (new workspace)',
 '元の行列を疑似画像にして、四隅・閾値・バージョンを調整できます。手動編集は別の指定として引き継ぎます。元の作業は作業一覧から再開できます。':'Create a synthetic image of the original matrix to adjust corners, thresholds and version. Manual edits remain separate overrides. Reopen the original work from Workspaces.',
 '行列を画像として準備':'Preparing matrix as an image',
-'格子と向き':'Grid & orientation','QRバージョン':'QR version','向き':'Orientation','90°回転':'Rotate 90°','鏡像にする':'Transpose / mirror','Finderの向きを確認した':'Finder orientation confirmed',
+'説明':'Help','格子と向き':'Grid & orientation','QRバージョン':'QR version','向き':'Orientation','90°回転':'Rotate 90°','鏡像にする':'Transpose / mirror','Finderの向きを確認した':'Finder orientation confirmed',
 'オレンジの四隅を最外側セルの中心に合わせます。拡大して位置を調整できます。':'Align the orange corners with the outermost module centers. Zoom in for precise positioning.',
 '格子を自動推定':'Detect grid','LM法で格子を補正':'Refine grid (LM)','曲面補正（試験的）':'Curved surface (experimental)','サンプリング位置を自動微調整':'Search nearby sampling positions',
 'Finderの役割を指定':'Assign Finder role','役割を選択':'Select a role','役割を選び、画像上のFinder付近をタップしてください。役割を選択していない間は、四隅をドラッグできます。':'Choose a role, then tap near its Finder in the image. When no role is selected, you can drag the corners.','左上のFinderをタップ':'Tap top-left Finder','右上のFinderをタップ':'Tap top-right Finder','左下のFinderをタップ':'Tap bottom-left Finder',
@@ -172,7 +170,7 @@ const translations={
 '使い方':'How to use','画像かTXT行列を読み込む。':'Import an image or TXT matrix.','QRのバージョン、四隅、Finderの向きを確認。':'Confirm QR version, corners and Finder orientation.',
 '損傷箇所を ?、分かるセルを 0 / 1 に編集。':'Set damaged modules to ? and known modules to 0 or 1.','修復を実行し、候補の全文と根拠を比較。':'Run recovery and compare complete candidates and evidence.',
 '不明なURLを自動で開くことはありません。画像と作業は端末内で処理し、サーバーへ送信しません。ブラウザーのデータ削除や空き容量不足で保存内容が消える場合があります。':'Recovered URLs never open automatically. Images and workspaces are processed locally without uploads. Browser data deletion or storage pressure may remove saved work.',
-'修復エンジン: QRevy v0.22.1 / Apache-2.0':'Recovery engine: QRevy v0.22.1 / Apache-2.0','権利表示':'Notices','依存ライブラリ':'Dependencies','ヘルプ':'Help',
+'修復エンジン: QRevy v0.22.2 / Apache-2.0':'Recovery engine: QRevy v0.22.2 / Apache-2.0','権利表示':'Notices','依存ライブラリ':'Dependencies','ヘルプ':'Help',
 '自動保存できません。作業をファイルに書き出してください。':'Autosave failed. Export a workspace backup.','保存した作業はまだありません。':'No saved workspaces yet.','削除':'Delete','作業を再開しました。':'Workspace restored.','全文をコピーしました':'Copied complete text',
 '条件を満たす候補が見つかりませんでした。向き・不明セル・設定を確認してください。':'No candidates satisfy the selected conditions. Check orientation, erased modules and recovery settings.'
 };

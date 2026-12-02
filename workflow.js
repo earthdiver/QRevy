@@ -37,18 +37,19 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
  };
  $('automaticRepair').closest('label').nextElementSibling.after($('automaticDiagnostics').closest('label'));
  const geometry=make('section','basicGeometry');geometry.append(make('h3','','格子と向き','Grid and orientation'));
- n=$('version').closest('.two-col');while(n&&n.id!=='openCellEditor'){const next=n.nextElementSibling;geometry.append(n);n=next;}
- quick.prepend(geometry);geometry.append($('imageQuickActions'));$('imageQuickActions').append($('removeFinder'));
+ n=$('versionControl');while(n&&n.id!=='openCellEditor'){const next=n.nextElementSibling;geometry.append(n);n=next;}
+ quick.prepend(geometry);geometry.append($('imageQuickActions'));
  const finderHint=make('p','finderHint');finderHint.className='hint';finderHint.dataset.userContent='';$('imageQuickActions').after(finderHint);
- const finder=make('section','finderSettings');geometry.append($('fineCorners'));finder.append(make('h3','','Finderの指定','Finder assignment'),$('imageQuickActions'),finderHint,$('clearFinders'));geometry.after(finder);
+ const finder=make('section','finderSettings');geometry.append($('fineCorners'));finder.append(make('h3','','Finderの指定','Finder assignment'),$('imageQuickActions'),finderHint);geometry.after(finder);
  const correction=make('section','gridCorrection');correction.append(make('h3','','格子の補正','Grid correction'));
- const lm=$('refine').closest('.two-col');geometry.querySelector('h3').after($('detect'));correction.append(lm,$('lmStatus'),$('curved').closest('label'),$('curveStatus'),$('curveChoice'));finder.after(correction);
+ const lm=$('refine').closest('.two-col');$('mirrorControl').after($('detect'));$('detect').classList.add('wide');correction.append(lm,$('lmStatus'),$('curved').closest('label'),$('curveStatus'),$('curveChoice'));finder.after(correction);
 
  const orientationNotice=make('p','orientationNotice','Finderの役割を指定してください。','Assign a Finder role.');orientationNotice.className='notice';orientationNotice.setAttribute('role','status');geometry.after(orientationNotice,$('matrixImageTools'));
  const reading=make('section','basicReading');reading.append(make('h3','','白黒の読み取り','Module sampling'));
  reading.append($('automatic').closest('label'),document.querySelector('.threshold-controls'),$('colorUnknown').closest('label'),$('uniformUnknown').closest('label'));correction.after(reading);reading.after($('openCellEditor'));
  $('imageSettings').querySelector('summary').dataset.userContent='';Object.assign($('imageSettings').querySelector('summary').dataset,{ja:'画像の追加調整',en:'Additional image adjustments'});
  const transforms=$('rotateImage').closest('details');$('fineCorners').after(transforms.querySelector('p.hint'));transforms.querySelector('summary').dataset.userContent='';Object.assign(transforms.querySelector('summary').dataset,{ja:'画像回転・射影変換',en:'Image rotation and perspective'});
+ const perspective=make('div','perspectiveControls');perspective.append($('rectifyImage'),$('clearPerspective'));geometry.append(perspective);
  const sampling=section('samplingOptions','読み取りの詳細','Sampling options');sampling.append($('neighborhood').closest('label'),$('geometryHelp'));reading.append(sampling);
  const output=$('exportSource');$('imageSettings').querySelector('.image-adjustment-body').append(output);
  const repair=$('ecc').closest('details');repair.id='repairDetails';repair.open=false;
@@ -136,7 +137,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
   if(lastTab!==tab){const y=scrolls[tab]||0;lastTab=tab;requestAnimationFrame(()=>window.scrollTo(0,y));}
   const previewAnchor=tab==='results'?$('resultDetail'):previewHome;
   if(previewAnchor.nextSibling!==$('previewDock'))previewAnchor.after($('previewDock'));
-  geometry.hidden=!has;finder.hidden=!state.image;correction.hidden=!state.image;output.hidden=!state.image;reading.hidden=!state.image;repair.hidden=!has;$('openCellEditor').hidden=!has;
+  geometry.hidden=!has;perspective.hidden=!state.image;finder.hidden=!state.image;correction.hidden=!state.image;output.hidden=!state.image;reading.hidden=!state.image;repair.hidden=!has;$('openCellEditor').hidden=!has;
   $('colorUnknown').closest('label').hidden=!(state.settings.colorClusters||[]).length;
   $('detect').hidden=!state.image;$('fineCorners').hidden=!state.image;lm.hidden=!state.image;$('lmStatus').hidden=!state.image;orientationNotice.hidden=!has||state.settings.assigned;
   legend.hidden=tab!=='edit'||!$('codewordOverlay').checked;
