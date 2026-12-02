@@ -28,7 +28,7 @@ internal class FinderRefinementCoordinator(
         physicalGrid: ImageQuad?,
         onNotFound: (FinderRefinementOutcome) -> Unit,
         onRefined: (FinderCandidate) -> Unit,
-        confirm: (accept: () -> Unit) -> Unit,
+        confirm: (refinement: FinderRefinement, accept: () -> Unit) -> Unit,
     ) {
         val token = generation.incrementAndGet()
         val image = currentImage()
@@ -41,7 +41,7 @@ internal class FinderRefinementCoordinator(
                 when {
                     candidate == null -> onNotFound(refinement.outcome)
                     // Confirmation can outlive a newer tap, a removed Finder, or the dialog.
-                    refinement.needsConfirmation -> confirm { if (current()) onRefined(candidate) }
+                    refinement.needsConfirmation -> confirm(refinement) { if (current()) onRefined(candidate) }
                     else -> onRefined(candidate)
                 }
             }

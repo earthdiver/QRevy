@@ -43,6 +43,22 @@ class FinderPlacementRefinementTest {
     private fun settings(quad: ImageQuad, assigned: Boolean) = PreprocessSettings(version = version,
         automaticThresholds = false, blackMax = 96, whiteMin = 160, manualQuad = quad, logicalGridAssigned = assigned)
 
+    @Test fun tapInsideAPartialFinderIsNotReportedAsOutside() {
+        val width = 170
+        // Keep the central 3x3 core and white ring, but remove the outer black ring.
+        val image = LumaImage(width, width, IntArray(width * width) { i ->
+            if (i % width in 70..99 && i / width in 70..99) 0 else 255
+        })
+        val profile = PreprocessSettings(version = 1, automaticThresholds = false, blackMax = 96, whiteMin = 160)
+        val tap = PointD(84.5, 84.5)
+        val result = refineFinderPlacement(image, profile, tap)
+        assertEquals(FinderRefinementOutcome.REFINED, result.outcome)
+        assertEquals(FinderEvidence.PARTIAL_CORE, result.candidate!!.evidence)
+        assertTrue(result.candidate.contains(tap))
+        assertTrue("An incomplete pattern does not put an interior tap outside: $result", result.tapOnFinder)
+        assertTrue("Partial pattern evidence still needs confirmation", result.needsConfirmation)
+    }
+
     @Test fun outsideTapRequiresConfirmationEvenWhenTheGridPitchIsTooLarge() {
         val width = 300
         val image = LumaImage(width, width, IntArray(width * width) { index ->

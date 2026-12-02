@@ -41,6 +41,28 @@ test.describe('Finder placement rejection',()=>{
  });
 });
 
+test.describe('Partial Finder confirmation',()=>{
+ test.use({serviceWorkers:'block'});
+ test('an interior tap explains incomplete evidence in both languages and cancellation preserves the grid',async({page})=>{
+  // Exercise the UI with an incomplete detection; real partial-pattern detection is covered by engine tests.
+  await page.route('**/worker.js',route=>route.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`import {execute} from './engine/js/engine.js';import {loadNativeScanner} from './native-boundaries.js';const nativeReady=loadNativeScanner().then(scan=>{globalThis.qrevyNativeScan=scan;});self.onmessage=async({data})=>{await nativeReady;const result=JSON.parse(execute(data.request));if(data.request.action==='finder'&&result.confirmed){result.needsConfirmation=true;result.tapOnFinder=true;}self.postMessage({id:data.id,result});};self.postMessage({ready:true});`}));
+  await ready(page);await image(page,'tests/fixtures/clean.png');await expect(page.locator('#recover')).toBeEnabled();
+  await page.locator('#imageView').click();await page.locator('#fitView').click();
+  const before=await settings(page);
+  for(const language of ['ja','en']){
+   if(language==='en')await page.locator('#languageButton').click();
+   await selectFinderRole(page,'0');
+   let message='';page.once('dialog',dialog=>{message=dialog.message();dialog.dismiss();});
+   const canvas=page.locator('#canvas'),bounds=await canvas.boundingBox();
+   await canvas.click({position:{x:bounds.width*5.5/25,y:bounds.height*5.5/25}});
+   await expect.poll(()=>message).toContain(language==='ja'?'模様を部分的に検出':'Only part of the Finder pattern');
+   expect(message).not.toContain(language==='ja'?'外側':'outside');
+   await expect(page.locator('#recover')).toBeEnabled();
+   expect(await settings(page)).toEqual(before);
+  }
+ });
+});
+
 test('Finder buttons select a role, cancel selection, and remove only the tapped Finder',async({page})=>{
  await ready(page);await image(page,'tests/fixtures/clean.png');await expect(page.locator('#recover')).toBeEnabled();
  await expect(page.locator('#finderRole,#clearFinders')).toHaveCount(0);

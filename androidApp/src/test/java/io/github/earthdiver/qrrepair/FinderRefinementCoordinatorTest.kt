@@ -27,6 +27,7 @@ class FinderRefinementCoordinatorTest {
         val applied = mutableListOf<FinderCandidate>()
         val missing = mutableListOf<FinderRefinementOutcome>()
         val confirmations = mutableListOf<() -> Unit>()
+        val confirmationResults = mutableListOf<FinderRefinement>()
         val settings = PreprocessSettings(version = 2, automaticThresholds = false)
         val hint = PointD(10.0, 11.0)
         val physicalGrid = ImageQuad(PointD(0.0, 0.0), PointD(39.0, 0.0), PointD(39.0, 39.0), PointD(0.0, 39.0))
@@ -44,7 +45,7 @@ class FinderRefinementCoordinatorTest {
         )
 
         fun request() = coordinator.request(settings, hint, FinderRole.TOP_LEFT, physicalGrid,
-            { missing += it }, { applied += it }, { confirmations += it })
+            { missing += it }, { applied += it }, { result, accept -> confirmationResults += result; confirmations += accept })
         fun complete() { workers.removeFirst().run(); ui.removeFirst().invoke() }
         fun release() { images.forEach { if (!it.isRecycled) it.recycle() } }
     }
@@ -114,6 +115,18 @@ class FinderRefinementCoordinatorTest {
             fixture.confirmations.single().invoke()
             assertEquals(if (change == "none") listOf(fixture.candidate) else emptyList<FinderCandidate>(), fixture.applied)
         }
+    }
+
+    @Test fun incompleteInteriorPatternRequestsConfirmationWithoutClaimingAnOutsideTap() = withFixture { fixture ->
+        val partial = fixture.candidate.copy(evidence = FinderEvidence.PARTIAL_CORE)
+        fixture.refinement = fixture.refinement.copy(candidate = partial, tapOnFinder = true)
+        fixture.request()
+        fixture.complete()
+        assertTrue(fixture.applied.isEmpty())
+        assertEquals(listOf(fixture.refinement), fixture.confirmationResults)
+        assertTrue(fixture.confirmationResults.single().tapOnFinder)
+        fixture.confirmations.single().invoke()
+        assertEquals(listOf(partial), fixture.applied)
     }
 
     @Test fun undetectedAndRejectedPatternsKeepTheirDistinctOutcomesWithoutApplyingACenter() {

@@ -448,7 +448,8 @@ internal data class FinderRefinement(
      * part, is shown to the user before it is used.
      */
     val needsConfirmation: Boolean
-        get() = outcome == FinderRefinementOutcome.REFINED && !tapOnFinder
+        get() = outcome == FinderRefinementOutcome.REFINED &&
+            (!tapOnFinder || candidate?.evidence != FinderEvidence.COMPLETE_CROSS)
 }
 
 /** A tap anywhere on a 7x7 Finder, including its corners, lies within this many modules of the center. */
@@ -572,8 +573,7 @@ internal fun refineFinderPlacement(image: LumaImage, settings: PreprocessSetting
     } ?: return FinderRefinement(FinderRefinementOutcome.REJECTED)
     val candidate = accepted.candidate
     return FinderRefinement(FinderRefinementOutcome.REFINED, candidate, displacement(candidate),
-        tapOnFinder = candidate.evidence == FinderEvidence.COMPLETE_CROSS &&
-            candidate.contains(hint))
+        tapOnFinder = candidate.contains(hint))
 }
 
 internal fun manualGeometrySeeds(settings: PreprocessSettings): List<Pair<Int, ImageQuad>> {

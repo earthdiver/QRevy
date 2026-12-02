@@ -35,6 +35,14 @@ test('first Finder search ignores the provisional grid pitch until orientation i
  const found=run(request);assert.equal(found.confirmed,true);assert.ok(Math.hypot(found.x-80.5,found.y-80.5)<1);assert.equal(found.needsConfirmation,false);
  assert.equal(run({...request,gridAssigned:true}).confirmed,false);
 });
+test('an interior tap on a partial Finder keeps its location separate from confirmation',()=>{
+ const width=170,pixels=new Uint32Array(width*width).fill(0xffffff);
+ for(let y=70;y<=99;y++)for(let x=70;x<=99;x++)pixels[y*width+x]=0;
+ const result=run({action:'finder',width,height:width,pixels,x:84.5,y:84.5,
+  settings:{version:1,automatic:false,black:96,white:160}});
+ assert.equal(result.confirmed,true);assert.equal(result.tapOnFinder,true);assert.equal(result.needsConfirmation,true);
+ assert.ok(Math.hypot(result.x-84.5,result.y-84.5)<.1);
+});
 test('QRR preserves and clears unmeasured Finder roles across re-export',()=>{
  const matrix=run({action:'demo',damage:false}),version=(matrix.text.split('\n').length-17)/4;
  for(const role of [0,1,3]){

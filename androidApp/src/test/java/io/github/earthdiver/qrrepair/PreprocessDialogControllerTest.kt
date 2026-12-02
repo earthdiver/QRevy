@@ -556,6 +556,41 @@ class PreprocessDialogControllerTest {
         }
     }
 
+    @Test fun partialFinderInteriorTapExplainsPatternEvidenceAndPreservesCancellation() {
+        val width = 170
+        val tap = PointD(84.5, 84.5)
+        val quad = ImageQuad(PointD(54.5, 54.5), PointD(254.5, 54.5), PointD(254.5, 254.5), PointD(54.5, 254.5))
+        for (accept in listOf(false, true)) {
+            val bitmap = Bitmap.createBitmap(width, width, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.WHITE)
+                for (y in 70..99) for (x in 70..99) setPixel(x, y, Color.BLACK)
+            }
+            withDialog(PreprocessSettings(version = 1, manualQuad = quad, logicalGridAssigned = true,
+                automaticThresholds = false, blackMax = 96, whiteMin = 160, lmCorrectionEnabled = false),
+                sourceBitmap = bitmap) { dialog, _, _, _ ->
+                val overlay = views(dialog.window!!.decorView).filterIsInstance<PreprocessOverlayView>().single()
+                val before = overlay.imageQuad()
+                val finders = overlay.finderPoints()
+                overlay.onFinderHintPlaced!!.invoke(FinderRole.TOP_LEFT, tap, before, null)
+                shadowOf(Looper.getMainLooper()).idle()
+                val confirmation = ShadowDialog.getLatestDialog() as AlertDialog
+                assertNotSame(dialog, confirmation)
+                val message = confirmation.findViewById<TextView>(android.R.id.message).text.toString()
+                assertTrue(message, message.contains("模様を部分的に検出"))
+                assertFalse(message, message.contains("外側"))
+                assertEquals(before, overlay.imageQuad())
+                assertEquals(finders, overlay.finderPoints())
+                confirmation.getButton(if (accept) AlertDialog.BUTTON_POSITIVE else AlertDialog.BUTTON_NEGATIVE).performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+                if (accept) assertTrue(overlay.finderPoints().getValue(FinderRole.TOP_LEFT).distanceTo(tap) < .1)
+                else {
+                    assertEquals(before, overlay.imageQuad())
+                    assertEquals(finders, overlay.finderPoints())
+                }
+            }
+        }
+    }
+
     @Test fun finderTapOutsideTheFinderIsConfirmedAndCancellingRestoresTheGrid() {
         val unit = 8
         fun center(mx: Double, my: Double) = PointD((mx + .5) * unit, (my + .5) * unit)

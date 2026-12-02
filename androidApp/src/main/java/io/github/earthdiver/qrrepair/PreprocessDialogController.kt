@@ -410,10 +410,12 @@ internal class PreprocessDialogController(
                         Toast.makeText(this, ui("Finder位置を自動補正しました（モジュール幅 ${"%.1f".format(refined.moduleSize)}px）", "Finder position refined (module width ${"%.1f".format(refined.moduleSize)} px)"), Toast.LENGTH_SHORT).show()
                     }
                 },
-                // A tap outside the Finder is not used as its center; cancelling leaves everything as before the tap.
-                confirm = { accept ->
+                // Keep incomplete pattern evidence separate from a tap outside the detected bounds.
+                confirm = { refinement, accept ->
                     AlertDialog.Builder(activity)
-                        .setMessage(ui("タップ位置はFinderの外側です。近くで検出したFinderの中心を使いますか？", "The tapped point is outside the Finder. Use the Finder center detected nearby?"))
+                        .setMessage(if (refinement.tapOnFinder)
+                            ui("Finderの模様を部分的に検出しました。検出した中心を使いますか？", "Only part of the Finder pattern was detected. Use the detected center?")
+                        else ui("タップ位置はFinderの外側です。近くで検出したFinderの中心を使いますか？", "The tapped point is outside the Finder. Use the Finder center detected nearby?"))
                         .setPositiveButton(ui("検出位置を使う", "Use detected position")) { _, _ -> accept() }
                         .setNegativeButton(R.string.cancel, null)
                         .show()

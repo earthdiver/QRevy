@@ -453,8 +453,8 @@ async function assignFinder(p,role){
   }catch(e){restore();throw e;}
   if(f.placementRejected){restore();toast(translate('指定済みFinderから推定される位置と離れすぎています。格子またはFinder役割を確認してください。'));return;}
   if(!f.confirmed){await assignRoleOnly(p,role,savedSettings,restore,f.outcome);return;}
-  // A tap outside the Finder is not used as its center; cancelling restores the state before the tap.
-  if(f.needsConfirmation&&!confirm(translate('タップ位置はFinderの外側です。近くで検出したFinderの中心を使いますか？'))){restore();return;}
+  // Incomplete pattern evidence does not imply that the tap was outside the Finder.
+  if(f.needsConfirmation&&!confirm(translate(f.tapOnFinder?'Finderの模様を部分的に検出しました。検出した中心を使いますか？':'タップ位置はFinderの外側です。近くで検出したFinderの中心を使いますか？'))){restore();return;}
   state.settings.gridReference=true;if(state.settings.visibleFinderRole===role)state.settings.visibleFinderRole=null;if(f.quad)state.settings.quad=f.quad;state.settings.confirmedPolarity=f.confirmedPolarity;const points=state.settings.finders||[];state.settings.finders=points.filter((_,i)=>points[Math.floor(i/3)*3]!==role).concat([role,f.x,f.y]);await revalidatePriority();syncSettings();try{await sample(false,{keepOnCurveAbort:true});}catch(e){restore();throw e;}toast('Finder位置を確認しました');}
 // Without a detected Finder the tap only names a corner of the grid; it never moves the grid or adds a Finder.
 async function assignRoleOnly(p,role,savedSettings,restore,outcome){

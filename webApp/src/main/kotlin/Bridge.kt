@@ -202,10 +202,10 @@ object Bridge {
                     return@finder mapOf("confirmed" to false, "quad" to null, "placementRejected" to true)
                 }
             } else null
-            // A detection from a tap outside the Finder is confirmed in the UI before it is used. Without
+            // Detections outside the tap or with incomplete pattern evidence need confirmation. Without
             // a detection the tap only names the role, so no grid is aligned to it.
             mapOf("x" to point.x,"y" to point.y,"confirmed" to (f!=null),"confirmedPolarity" to (f?.polarity?.name?:"UNKNOWN"),"quad" to aligned,
-                "outcome" to refinement.outcome.name,"needsConfirmation" to refinement.needsConfirmation)
+                "outcome" to refinement.outcome.name,"needsConfirmation" to refinement.needsConfirmation,"tapOnFinder" to refinement.tapOnFinder)
         }
         "sample", "refine" -> {
             val stopped={Interop.stopped(o.obj("stop"))};if(stopped())throw RecoveryCancelledException()
