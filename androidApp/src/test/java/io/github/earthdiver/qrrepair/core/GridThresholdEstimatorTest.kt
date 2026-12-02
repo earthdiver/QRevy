@@ -5,6 +5,9 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.ceil
+import kotlin.math.exp
+import kotlin.math.roundToInt
 
 class GridThresholdEstimatorTest {
     private val code = Encoder.encode("Global thresholds", ErrorCorrectionLevel.M,
@@ -104,7 +107,7 @@ class GridThresholdEstimatorTest {
         assertEquals(normal.centerY, inverted.centerY, .001)
     }
 
-    @Test fun invertedFallbackPreservesGrayErasuresAndDataBitsWithSourceThresholds() {
+    @Test fun invertedGridHistogramPreservesGrayErasuresAndDataBits() {
         val source = image { x, y, black ->
             if (QrFunctionMask.isFunction(2, x, y)) 60 else if (black) 20 else 100
         }
@@ -113,7 +116,8 @@ class GridThresholdEstimatorTest {
         val inverted = SamplingProfile(normal.settings.copy(provisionalBlackMax = 175, provisionalWhiteMin = 215), true)
         val a = MatrixSampler(source, normal).sample(geometry)
         val b = MatrixSampler(inverse, inverted).sample(geometry)
-        assertEquals(ThresholdPair(40, 80), a.second.thresholds)
+        assertTrue(a.second.thresholds!!.blackMax in 20 until 60)
+        assertTrue(a.second.thresholds!!.whiteMin in 61..100)
         assertEquals(a.second, b.second)
         for (y in 0 until n) for (x in 0 until n) {
             assertEquals(a.first[x, y], b.first[x, y])
@@ -171,15 +175,170 @@ class GridThresholdEstimatorTest {
         for (y in 0 until n) for (x in 0 until n) assertEquals(ModuleValue.ERASED, first.first[x, y].value)
     }
 
-    @Test fun sparseVisibleFunctionCellsUseTheProvisionalThreeToneThresholds() {
+    @Test fun sparseVisibleFunctionCellsUseTheGridThreeToneHistogram() {
         fun covered(x: Int, y: Int) = QrFunctionMask.isFunction(2, x, y) && Coord(x, y) !in setOf(Coord(0, 0), Coord(1, 1))
         val source = image { x, y, black -> if (covered(x, y)) 176 else if (black) 0 else 255 }
         val profile = automatic.copy(settings = automatic.settings.copy(provisionalBlackMax = 80, provisionalWhiteMin = 220))
         val (matrix, stats) = MatrixSampler(source, profile).sample(geometry)
-        assertEquals(ThresholdPair(80, 220), stats.thresholds)
+        assertTrue(stats.thresholds!!.blackMax in 0 until 176)
+        assertTrue(stats.thresholds.whiteMin in 177..255)
         for (y in 0 until n) for (x in 0 until n) {
             if (covered(x, y)) assertEquals(ModuleValue.ERASED, matrix[x, y].value)
             else assertEquals(code[x, y].toInt(), matrix[x, y].value.bitOrNull())
+        }
+    }
+
+    @Test fun isolatedFunctionDamageDoesNotSetTheThresholdForIntactCells() {
+        for (damaged in listOf(Coord(0, 0), Coord(1, 1), Coord(10, 6), Coord(6, 10),
+            Coord(18, 18), Coord(17, 18))) {
+            val source = image { x, y, black ->
+                if (Coord(x, y) == damaged) { if (black) 245 else 10 } else if (black) 20 else 230
+            }
+            val (matrix, stats) = MatrixSampler(source, automatic).sample(geometry)
+            assertTrue("$damaged: ${stats.thresholds}", stats.thresholds!!.blackMax in 21..228)
+            for (y in 0 until n) for (x in 0 until n) if (Coord(x, y) != damaged)
+                assertEquals("damage=$damaged cell=$x,$y", code[x, y].toInt(), matrix[x, y].value.bitOrNull())
+            // Excluding a calibrator neither erases it nor substitutes its template bit.
+            assertEquals(1 - code[damaged.x, damaged.y].toInt(), matrix[damaged.x, damaged.y].value.bitOrNull())
+        }
+    }
+
+    @Test fun blurOfIsolatedPatternCellsStillContributesToTheSharedBoundary() {
+        val source = image { x, y, black ->
+            when {
+                (x == 6 && y in 8..16) || (y == 6 && x in 8..16) -> if (black) 150 else 200
+                x == 18 && y == 18 -> 150
+                else -> if (black) 20 else 230
+            }
+        }
+        // Timing cells and the alignment center differ from connected black cells even without damage.
+        assertTruth(MatrixSampler(source, automatic).sample(geometry).first)
+    }
+
+    @Test fun moderateShadowsRetainTheirWhiteToneAsCalibrationEvidence() {
+        for (side in listOf(1, 3, 8)) for (white in listOf(65, 105)) {
+            val source = image { x, y, black ->
+                val tone = if (black) 20 else 230
+                if (x in 7 until 7 + side && y in 7 until 7 + side) (tone * white / 230.0).roundToInt() else tone
+            }
+            val matrix = MatrixSampler(source, automatic).sample(geometry).first
+            for (y in 0 until n) for (x in 0 until n) {
+                val bit = matrix[x, y].value.bitOrNull()
+                assertTrue("side=$side white=$white cell=$x,$y", bit == null || bit == code[x, y].toInt())
+                if (x !in 7 until 7 + side || y !in 7 until 7 + side)
+                    assertEquals(code[x, y].toInt(), bit)
+            }
+        }
+    }
+
+    @Test fun blurredMisalignedCellsAreNotForcedToTheOppositeBit() {
+        val qr = Encoder.encode("QR-0", ErrorCorrectionLevel.M,
+            mapOf(EncodeHintType.QR_VERSION to 1)).matrix!!
+        for (pitch in listOf(3, 6)) for (lowContrast in listOf(false, true)) {
+            val dimension = qr.width
+            val size = (dimension + 8) * pitch
+            val margin = 4 * pitch
+            val raw = DoubleArray(size * size) { i ->
+                val x = Math.floorDiv(i % size - margin, pitch)
+                val y = Math.floorDiv(i / size - margin, pitch)
+                val black = x in 0 until dimension && y in 0 until dimension && qr[x, y].toInt() == 1
+                if (lowContrast) { if (black) 111.0 else 123.0 } else if (black) 20.0 else 230.0
+            }
+            val sigma = .4 * pitch
+            val radius = ceil(3 * sigma).toInt()
+            val kernel = DoubleArray(2 * radius + 1) { val x = (it - radius).toDouble(); exp(-x * x / (2 * sigma * sigma)) }
+            val weight = kernel.sum()
+            val horizontal = DoubleArray(raw.size) { i ->
+                (-radius..radius).sumOf { k -> raw[(i / size) * size + (i % size + k).coerceIn(0, size - 1)] * kernel[k + radius] } / weight
+            }
+            val pixels = IntArray(raw.size) { i ->
+                ((-radius..radius).sumOf { k -> horizontal[(i / size + k).coerceIn(0, size - 1) * size + i % size] * kernel[k + radius] } / weight).roundToInt()
+            }
+            val source = LumaImage(size, size, pixels)
+            val grid = GridGeometry(1, FinderRole.TOP_LEFT, margin + 3.8 * pitch - .5,
+                margin + 3.2 * pitch - .5, pitch.toDouble(), 0.0)
+            val profile = automatic.copy(settings = automatic.settings.copy(version = 1))
+            val matrix = MatrixSampler(source, profile).sample(grid).first
+            var readable = 0
+            for (y in 0 until dimension) for (x in 0 until dimension) {
+                val bit = matrix[x, y].value.bitOrNull() ?: continue
+                readable++
+                assertEquals("pitch=$pitch lowContrast=$lowContrast cell=$x,$y", qr[x, y].toInt(), bit)
+            }
+            assertTrue(readable > 0)
+        }
+    }
+
+    @Test fun missingFinderAndTornTimingDoNotPullIntactWhiteIntoTheUnknownBand() {
+        val version = 3
+        val qr = Encoder.encode("Synthetic diagonal occlusion", ErrorCorrectionLevel.M,
+            mapOf(EncodeHintType.QR_VERSION to version)).matrix!!
+        val dimension = qr.width
+        val pitch = 8
+        val size = (dimension + 1) * pitch
+        val source = LumaImage(size, size, IntArray(size * size) { i ->
+            val mx = (i % size - 4.0) / pitch
+            val my = (i / size - 4.0) / pitch
+            val x = kotlin.math.floor(mx).toInt().coerceIn(0, dimension - 1)
+            val y = kotlin.math.floor(my).toInt().coerceIn(0, dimension - 1)
+            when {
+                mx + my < 17.0 -> 0
+                mx + my < 19.1 -> 245
+                qr[x, y].toInt() == 1 -> 20
+                else -> 230
+            }
+        })
+        val profile = automatic.copy(settings = automatic.settings.copy(version = version))
+        val grid = GridGeometry(version, FinderRole.TOP_LEFT, 32.0, 32.0, pitch.toDouble(), 0.0)
+        val matrix = MatrixSampler(source, profile).sample(grid).first
+        for (y in 0 until dimension) for (x in 0 until dimension) if (x + y >= 21)
+            assertEquals("$x,$y", qr[x, y].toInt(), matrix[x, y].value.bitOrNull())
+    }
+
+    @Test fun gridHistogramFollowsTheCurrentGeometryWithoutUsingTheBackgroundOrPreviousThresholds() {
+        val left = image { x, y, black -> if (QrFunctionMask.isFunction(2, x, y)) 60 else if (black) 20 else 100 }
+        val width = left.width * 2
+        val source = LumaImage(width, left.height, IntArray(width * left.height) { i ->
+            val x = i % width
+            left.pixels[(i / width) * left.width + x % left.width] + if (x < left.width) 0 else 120
+        })
+        val shifted = GridGeometry(2, FinderRole.TOP_LEFT, 32.0 + left.width, 32.0, 8.0, 0.0)
+        val profile = automatic.copy(settings = automatic.settings.copy(provisionalBlackMax = 1, provisionalWhiteMin = 254))
+        val a = MatrixSampler(source, profile).sample(geometry)
+        val b = MatrixSampler(source, profile).sample(shifted)
+        assertTrue(a.second.thresholds!!.whiteMin < 120)
+        assertTrue(b.second.thresholds!!.blackMax > 120)
+        for (y in 0 until n) for (x in 0 until n) {
+            assertEquals(a.first[x, y].value, b.first[x, y].value)
+            if (QrFunctionMask.isFunction(2, x, y)) assertEquals(ModuleValue.ERASED, b.first[x, y].value)
+            else assertEquals(code[x, y].toInt(), b.first[x, y].value.bitOrNull())
+        }
+    }
+
+    @Test fun manualThresholdRoundTripReproducesAutomaticCellsConfidenceAndMargins() {
+        val sources = listOf(
+            image { x, y, black -> if (x == 0 && y == 0) 245 else if (black) 20 else 230 },
+            image { x, y, black -> if (x < 8 && y < 8) 128 else if (black) 20 else 230 },
+            image { x, y, black -> if (QrFunctionMask.isFunction(2, x, y)) 60 else if (black) 20 else 100 },
+            image { x, _, black -> (if (black) 20 else 100) + 5 * x },
+        )
+        for (original in sources) for (inverted in listOf(false, true)) {
+            val source = if (inverted) LumaImage(original.width, original.height,
+                original.pixels.map { 255 - it }.toIntArray()) else original
+            val profile = automatic.copy(settings = automatic.settings.copy(photographicSource = true), inverted = inverted)
+            val sampler = MatrixSampler(source, profile)
+            val (expected, stats) = sampler.sample(geometry)
+            val pair = requireNotNull(stats.thresholds)
+            val manual = profile.copy(settings = profile.settings.copy(automaticThresholds = false,
+                blackMax = pair.blackMax, whiteMin = pair.whiteMin))
+            // An intervening manual setting must not leave hidden state in classification.
+            MatrixSampler(source, manual.copy(settings = manual.settings.copy(blackMax = 1, whiteMin = 254))).sample(geometry)
+            val (actual, actualStats) = MatrixSampler(source, manual).sample(geometry)
+            assertEquals(stats, actualStats)
+            for (y in 0 until n) for (x in 0 until n) {
+                assertEquals("$x,$y", expected[x, y], actual[x, y])
+                assertEquals(expected.imageMargin(x, y), actual.imageMargin(x, y))
+            }
         }
     }
 

@@ -19,6 +19,7 @@ data class ThresholdPair(val blackMax: Int, val whiteMin: Int) {
 
 /** No regional thresholds: regions only reject unsupported function-pattern evidence. */
 internal object GridThresholdEstimator {
+    private data class Pattern(val labels: IntArray, val sections: List<List<Int>>)
     private val patterns = Array(40) { knownPattern(it + 1) }
     private val offsets = doubleArrayOf(-.16, 0.0, .16)
     private val shifts = doubleArrayOf(-.1, 0.0, .1)
@@ -71,20 +72,29 @@ internal object GridThresholdEstimator {
     fun estimate(version: Int, observations: Array<ModuleObservation?>): ThresholdPair? {
         val n = 17 + 4 * version
         require(observations.size == n * n)
-        val labels = patterns[version - 1]
+        val pattern = patterns[version - 1]
+        val labels = pattern.labels
         fun region(i: Int) = ((i / n) * 3 / n) * 3 + (i % n) * 3 / n
         val black = mutableListOf<Int>(); val white = mutableListOf<Int>()
-        for (r in 0..8) {
-            val b = labels.indices.filter { labels[it] == 1 && observations[it] != null && region(it) == r }
-            val w = labels.indices.filter { labels[it] == 0 && observations[it] != null && region(it) == r }
+        for (section in pattern.sections) {
+            val b = section.filter { labels[it] == 1 && observations[it] != null }
+            val w = section.filter { labels[it] == 0 && observations[it] != null }
             if (b.size < 4 || w.size < 4) continue
-            val gap = median(w.map { observations[it]!!.mean }) - median(b.map { observations[it]!!.mean })
+            val blackMedian = median(b.map { observations[it]!!.mean })
+            val whiteMedian = median(w.map { observations[it]!!.mean })
+            val gap = whiteMedian - blackMedian
             val allowance = median((b + w).map { observations[it]!!.allowance })
             val ordered = b.sumOf { bi -> w.count { wi -> observations[bi]!!.mean < observations[wi]!!.mean } }
             if (gap <= 2 * allowance || ordered.toDouble() / (b.size * w.size) < .8) continue
-            black += b; white += w
+            // When sampling uncertainty is substantial, inward tails may be ordinary blur.
+            // Keep that evidence so the shared unknown interval can still represent it.
+            if (gap <= 8 * allowance) { black += b; white += w; continue }
+            val keptBlack = consistentCells(b, true, blackMedian, whiteMedian, labels, n, observations) ?: continue
+            val keptWhite = consistentCells(w, false, blackMedian, whiteMedian, labels, n, observations) ?: continue
+            if (keptBlack.size < 4 || keptWhite.size < 4) continue
+            black += keptBlack; white += keptWhite
         }
-        if (black.size < 8 || white.size < 8) return null
+        if (black.size < 8 || white.size < 8) return estimateGridHistogram(observations)
         val blackUpper = black.maxOf { observations[it]!!.let { o -> o.mean + o.allowance } }
         val whiteLower = white.minOf { observations[it]!!.let { o -> o.mean - o.allowance } }
         var low = if (blackUpper < whiteLower) (blackUpper + whiteLower) / 2 else whiteLower
@@ -104,6 +114,58 @@ internal object GridThresholdEstimator {
         }
         val blackMax = floor(low - .5).toInt().coerceIn(0, 254)
         return ThresholdPair(blackMax, ceil(high + .5).toInt().coerceIn(blackMax + 1, 255))
+    }
+
+    /** Reject damaged calibration sections, never alter the observations used to classify cells. */
+    private fun consistentCells(cells: List<Int>, black: Boolean, blackMedian: Double, whiteMedian: Double,
+        labels: IntArray, n: Int, observations: Array<ModuleObservation?>): List<Int>? {
+        fun isolated(i: Int): Boolean {
+            val x = i % n; val y = i / n
+            return (x == 0 || labels[i - 1] != labels[i]) &&
+                (x == n - 1 || labels[i + 1] != labels[i]) &&
+                (y == 0 || labels[i - n] != labels[i]) &&
+                (y == n - 1 || labels[i + n] != labels[i])
+        }
+        fun edge(i: Int) = observations[i]!!.let { if (black) it.mean + it.allowance else it.mean - it.allowance }
+        val kept = mutableListOf<Int>()
+        val (isolatedCells, connectedCells) = cells.partition(::isolated)
+        // Blur legitimately pulls isolated cells toward the opposite color; compare like with like.
+        for (group in listOf(isolatedCells, connectedCells)) {
+            if (group.isEmpty()) continue
+            if (group.size < 4) {
+                // No reliable peer spread, e.g. a single alignment center. Reject the section only
+                // when the entire observed range reaches the opposite color's median.
+                if (group.any { i -> observations[i]!!.let {
+                        if (black) it.low >= whiteMedian else it.high <= blackMedian
+                    } }) return null
+                kept += group
+                continue
+            }
+            val center = median(group.map(::edge))
+            val spread = max(1.4826 * median(group.map { abs(edge(it) - center) }), (whiteMedian - blackMedian) / 8)
+            val outliers = group.filter { i ->
+                val observation = observations[i]!!
+                val departure = if (black) edge(i) - center else center - edge(i)
+                // An intermediate tone can be illumination, even when few cells share it.
+                // Require the opposite tone within one peer spread plus sampling uncertainty.
+                val contradictsColor = if (black) observation.mean + 2 * observation.allowance >= whiteMedian - spread
+                    else observation.mean - 2 * observation.allowance <= blackMedian + spread
+                departure > 4 * spread && contradictsColor
+            }.toSet()
+            // Widespread departures cannot calibrate the global range safely. Discard this
+            // section instead of allowing a damaged timing segment to dominate all other cells.
+            if (outliers.size * 4 > group.size) return null
+            kept += group.filterNot { it in outliers }
+        }
+        return kept
+    }
+
+    private fun estimateGridHistogram(observations: Array<ModuleObservation?>): ThresholdPair? {
+        val histogram = IntArray(256)
+        observations.forEach { it?.let { o -> histogram[o.mean.roundToInt().coerceIn(0, 255)]++ } }
+        return InitialThresholdEstimator.estimateLuminanceHistogram(histogram)?.let {
+            ThresholdPair(it.blackMax, it.whiteMin)
+        }
     }
 
     private fun median(values: List<Double>): Double {
@@ -170,27 +232,45 @@ internal object GridThresholdEstimator {
     }
 
     /** Only fixed function cells; no format/version information, payload or user edits. */
-    private fun knownPattern(version: Int): IntArray {
+    private fun knownPattern(version: Int): Pattern {
         val n = 17 + 4 * version
         val labels = IntArray(n * n) { -1 }
+        val owners = IntArray(n * n) { -1 }
+        var owner = 0
         for ((ox, oy) in listOf(0 to 0, n - 7 to 0, 0 to n - 7)) {
             for (dy in -1..7) for (dx in -1..7) {
                 val x = ox + dx; val y = oy + dy
                 if (x !in 0 until n || y !in 0 until n) continue
+                owners[y * n + x] = owner
                 labels[y * n + x] = if ((dx in 0..6 && (dy == 0 || dy == 6)) ||
                     (dy in 0..6 && (dx == 0 || dx == 6)) || (dx in 2..4 && dy in 2..4)) 1 else 0
             }
+            owner++
         }
         val centers = Version.getVersionForNumber(version).alignmentPatternCenters
         for (cy in centers) for (cx in centers) {
             if (labels[cy * n + cx] != -1) continue
-            for (dy in -2..2) for (dx in -2..2) labels[(cy + dy) * n + cx + dx] =
-                if (abs(dx) == 2 || abs(dy) == 2 || (dx == 0 && dy == 0)) 1 else 0
+            for (dy in -2..2) for (dx in -2..2) {
+                val i = (cy + dy) * n + cx + dx
+                owners[i] = owner
+                labels[i] = if (abs(dx) == 2 || abs(dy) == 2 || (dx == 0 && dy == 0)) 1 else 0
+            }
+            owner++
         }
         for (i in 8 until n - 8) {
-            if (labels[6 * n + i] == -1) labels[6 * n + i] = if (i % 2 == 0) 1 else 0
-            if (labels[i * n + 6] == -1) labels[i * n + 6] = if (i % 2 == 0) 1 else 0
+            if (labels[6 * n + i] == -1) {
+                owners[6 * n + i] = owner
+                labels[6 * n + i] = if (i % 2 == 0) 1 else 0
+            }
+            if (labels[i * n + 6] == -1) {
+                owners[i * n + 6] = owner + 1
+                labels[i * n + 6] = if (i % 2 == 0) 1 else 0
+            }
         }
-        return labels
+        // Keep structures separate and retain the spatial split for illumination gradients.
+        val sections = labels.indices.filter { labels[it] >= 0 }.groupBy {
+            owners[it] * 9 + ((it / n) * 3 / n) * 3 + (it % n) * 3 / n
+        }.values.toList()
+        return Pattern(labels, sections)
     }
 }

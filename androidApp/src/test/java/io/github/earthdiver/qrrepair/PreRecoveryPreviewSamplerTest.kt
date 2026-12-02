@@ -65,6 +65,20 @@ class PreRecoveryPreviewSamplerTest {
         assertMatrixEquals(actual.first, sampler.sample(image, geometry, changedSliders, false).first)
     }
 
+    @Test fun automaticThresholdsCanBeRestoredManuallyAfterChangingTheSliders() {
+        val sampler = PreRecoveryPreviewSampler()
+        val automatic = profile.copy(settings = profile.settings.copy(automaticThresholds = true))
+        val expected = sampler.sample(image, geometry, automatic, true)
+        val pair = requireNotNull(expected.second.thresholds)
+        val manual = automatic.copy(settings = automatic.settings.copy(automaticThresholds = false,
+            blackMax = pair.blackMax, whiteMin = pair.whiteMin))
+        sampler.sample(image, geometry, manual.copy(settings = manual.settings.copy(blackMax = 1, whiteMin = 254)), true)
+        val restored = sampler.sample(image, geometry, manual, true)
+        assertEquals(expected.second, restored.second)
+        assertMatrixEquals(expected.first, restored.first)
+        assertMatrixEquals(expected.first, sampler.sample(image, geometry, automatic, true).first)
+    }
+
     private fun assertMatrixEquals(expected: QrMatrix, actual: QrMatrix) {
         assertEquals(expected.dimension, actual.dimension)
         for (y in 0 until expected.dimension) for (x in 0 until expected.dimension) {

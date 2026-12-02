@@ -40,6 +40,12 @@ object InitialThresholdEstimator {
         if (!validOuterClasses(initialTwo, initialHistogram.sum())) return null
         val colorClusters = detectColorClusters(samples, initialTwo.means[0], initialTwo.means[1])
         val luminanceHistogram = histogram(samples.filterNot { rgb -> colorClusters.any { it.contains(rgb) } })
+        return estimateLuminanceHistogram(luminanceHistogram)?.copy(unknownColorClusters = colorClusters)
+    }
+
+    /** Shared histogram fit; callers supply equal-weight image or logical-cell observations. */
+    internal fun estimateLuminanceHistogram(luminanceHistogram: IntArray): InitialThresholdEstimate? {
+        require(luminanceHistogram.size == 256 && luminanceHistogram.all { it >= 0 })
         val total = luminanceHistogram.sum()
         if (total < 64) return null
         val two = bestTwoClass(luminanceHistogram) ?: return null
@@ -57,7 +63,7 @@ object InitialThresholdEstimator {
             return InitialThresholdEstimate(
                 darkBoundary.coerceIn(0, 253),
                 (lightBoundary + 1).coerceIn(1, 255),
-                colorClusters,
+                emptyList(),
                 true,
             )
         }
@@ -70,14 +76,14 @@ object InitialThresholdEstimator {
         val lightPeak = (valley..255).maxOfOrNull { smooth[it] } ?: 0
         if (smooth[valley] <= minOf(darkPeak, lightPeak) * 0.02) {
             val boundary = valley.coerceIn(0, 254)
-            return InitialThresholdEstimate(boundary, boundary + 1, colorClusters, false)
+            return InitialThresholdEstimate(boundary, boundary + 1, emptyList(), false)
         }
         val shoulder = max(smooth[valley] * 3, (minOf(darkPeak, lightPeak) * 0.08).roundToInt())
         var black = valley
         while (black > darkCenter && smooth[black - 1] <= shoulder) black--
         var white = valley + 1
         while (white < lightCenter && smooth[white] <= shoulder) white++
-        return InitialThresholdEstimate(black.coerceIn(0, 254), white.coerceIn(black + 1, 255), colorClusters, false)
+        return InitialThresholdEstimate(black.coerceIn(0, 254), white.coerceIn(black + 1, 255), emptyList(), false)
     }
 
     private data class ColorBin(var count: Int, var lSum: Double, var aSum: Double, var bSum: Double) {
