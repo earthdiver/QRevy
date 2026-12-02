@@ -1,5 +1,5 @@
+import {changeRecoverySetting,importRecoveryMatrix,openResultData,runRecovery} from './input-helpers.js';
 import {test, expect} from '@playwright/test';
-import {changeRecoverySetting, openResultData, runRecovery} from './input-helpers.js';
 
 test.use({serviceWorkers: 'block'});
 
@@ -79,12 +79,12 @@ for(const [isolated,retainFirst] of [[true,false],[false,false],[false,true]])te
   self.postMessage({id:data.id,result});
  };self.postMessage({ready:true});
  `}));
- await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  if(retainFirst){
   await page.locator('#textFile').setInputFiles('tests/fixtures/two-candidates.txt');await expect(page.locator('#recover')).toBeEnabled();
   await page.locator('#repairDetails > summary').click();
   await changeRecoverySetting(page,'#ecc','selectOption','L');await changeRecoverySetting(page,'#mask','selectOption','0');await changeRecoverySetting(page,'#list','selectOption','0');
- }else await page.locator('#demo').click();
+ }else await importRecoveryMatrix(page);
  await expect(page.locator('#recover')).toBeEnabled();
  await runRecovery(page);await expect(page.locator('#progressText')).toContainText('Checkpoint ready');
  await page.locator('#cancel').click();

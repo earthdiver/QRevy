@@ -1,6 +1,6 @@
+import {clickWorkspaceAction,openAppMenu,openImageAdjustments,selectFinderRole} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
-import {openAppMenu,clickWorkspaceAction,openImageAdjustments} from './input-helpers.js';
 
 async function idle(page){await expect(page.locator('#progress')).toBeHidden();}
 async function snapshot(page){
@@ -22,7 +22,7 @@ async function tap(page,point){
 }
 async function assign(page,role,point,accepted){
  await page.locator('#toast').evaluate(element=>element.textContent='');
- await page.locator('#finderRole').selectOption(String(role));await tap(page,point);
+ await selectFinderRole(page,String(role));await tap(page,point);
  await expect(page.locator('#toast')).toContainText(accepted?'役割だけを指定しました':'四隅を調整してから役割を指定してください');
  await idle(page);
 }

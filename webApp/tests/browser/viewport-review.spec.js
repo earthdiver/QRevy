@@ -1,7 +1,6 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
+import {changeEvidenceControl,clickInputAction,continueAfterOrdinaryReading,importRecoveryMatrix,openAppMenu,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
-import {runRecovery,clickInputAction,changeEvidenceControl,openAppMenu} from './input-helpers.js';
 test.beforeEach(async({page})=>{await page.addInitScript(()=>{localStorage.setItem('qrevy-automatic-repair','false');localStorage.setItem('qrevy-language','ja');});});
 async function photo(page,shape='square'){
  await page.goto('/');await installFont(page);await expect(page.locator('#imageImport')).toBeEnabled();
@@ -53,7 +52,7 @@ test('zooming out fits the viewport height to the image and fit restores the fit
 
 async function installFont(page){if(!process.env.QREVY_QA_FONT)return;const bytes=await readFile(process.env.QREVY_QA_FONT);await page.evaluate(async b=>{const f=new FontFace('QRevyQA',`url(data:font/ttf;base64,${b})`);await f.load();document.fonts.add(f);},bytes.toString('base64'));await page.addStyleTag({content:'body,button,input,select,textarea{font-family:QRevyQA,sans-serif}pre{font-family:monospace,QRevyQA,sans-serif}'});}
 for(const width of [320,390])test(`data uses a large dedicated reader and returns to the editor at width ${width}`,async({page},info)=>{
- await page.setViewportSize({width,height:844});await page.goto('/');await installFont(page);await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await expect(page.locator('#repairSummary')).toHaveCount(0);await page.locator('[data-tab="edit"]').click();await page.locator('#openInputData').click();const panel=page.locator('#inputDataPanel'),report=page.locator('#inputDataReport');await expect(panel).toBeVisible();await expect(report).toContainText('Binary');
+ await page.setViewportSize({width,height:844});await page.goto('/');await installFont(page);await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await expect(page.locator('#repairSummary')).toHaveCount(0);await page.locator('[data-tab="edit"]').click();await page.locator('#openInputData').click();const panel=page.locator('#inputDataPanel'),report=page.locator('#inputDataReport');await expect(panel).toBeVisible();await expect(report).toContainText('Binary');
  const r=await report.boundingBox(),v=page.viewportSize();expect(r.height).toBeGreaterThan(v.height*.5);expect(r.width).toBeGreaterThan(v.width*.8);await expect(page.locator('#closeInputData')).toBeInViewport();await expect(page.locator('#inputUnmask')).toBeInViewport();
  await report.evaluate(el=>el.scrollTop=el.scrollHeight);await expect.poll(()=>report.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);await expect(page.locator('#closeInputData')).toBeInViewport();await report.evaluate(el=>el.scrollTop=0);await page.screenshot({path:info.outputPath('data-reader.png')});
  await page.locator('#inputPartial').check();await expect(report).toContainText('部分情報');await page.locator('#closeInputData').click();await expect(panel).toBeHidden();await expect(page.locator('#openInputData')).toBeFocused();await expect(page.locator('#undo')).toBeVisible();
@@ -121,7 +120,7 @@ for(const shape of ['square','landscape','portrait'])test(`${shape} preview foll
 
 test('deleting the current workspace restores the empty preview height',async({page})=>{
  await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();const initial=await size(page);
- await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await page.locator('#fitView').click();
+ await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await page.locator('#fitView').click();
  await openAppMenu(page);await page.locator('#sessionsButton').click();page.once('dialog',dialog=>dialog.accept());
  await page.locator('#deleteAllSessions').click();await expect(page.locator('#sessionList .session-item')).toHaveCount(0);await page.locator('[data-close="sessionsDialog"]').click();
  await expect(page.locator('#emptyState')).toBeVisible();await expect(page.locator('#recover')).toBeDisabled();
@@ -130,7 +129,7 @@ test('deleting the current workspace restores the empty preview height',async({p
 
 
 test('comparison viewport follows both previews and their captions across zoom levels',async({page})=>{
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);
  await expect(page.locator('#payload')).not.toHaveValue('');await page.locator('#resultEvidenceTab').click();await changeEvidenceControl(page,'#resultStage','selectOption','compare');
  for(const action of ['fitView','zoomIn','zoomIn','zoomOut','zoomOut','zoomOut','fitView']){
   await page.locator('#'+action).click();await expectContentHeight(page);

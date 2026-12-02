@@ -1,4 +1,4 @@
-import {changeEvidenceControl,clickInputAction,openAppMenu,openImageAdjustments,runRecovery,setAutomaticRepair} from './input-helpers.js';
+import {changeEvidenceControl,clickInputAction,importRecoveryMatrix,openAppMenu,openImageAdjustments,runRecovery,setAutomaticRepair} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
@@ -9,7 +9,7 @@ async function ready(page){await expect(page.locator('#recover')).toBeEnabled();
 async function workMenu(page){await openAppMenu(page);await page.locator('#workMenuButton').click();}
 
 test('relocated output and evidence controls work after startup and recovery',async({page})=>{
- await page.goto('/');await clickInputAction(page,'#demo');await ready(page);await runRecovery(page);
+ await page.goto('/');await importRecoveryMatrix(page);await ready(page);await runRecovery(page);
  await expect(page.locator('#copyPayload')).toBeEnabled();await page.locator('#resultEvidenceTab').click();
  await changeEvidenceControl(page,'#resultStage','selectOption','before');await changeEvidenceControl(page,'#unmask','check');
  await changeEvidenceControl(page,'#resultStage','selectOption','compare');await expect(page.locator('#beforeCanvas')).toBeVisible();
@@ -22,7 +22,7 @@ test('relocated output and evidence controls work after startup and recovery',as
 });
 
 test('language changes retain the selected QR mask and saved selection',async({page})=>{
- await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();await page.locator('#textFile').setInputFiles('tests/fixtures/multiple-masks.txt');await ready(page);
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();await page.locator('#textFile').setInputFiles('tests/fixtures/multiple-masks.txt');await ready(page);
  for(const [id,value] of [['ecc','H'],['list','0']]){
   await page.locator('#'+id).evaluate(async(el,value)=>{el.value=value;await el.onchange();},value);await ready(page);
  }
@@ -38,7 +38,7 @@ test('language changes retain the selected QR mask and saved selection',async({p
 });
 
 for(const angle of [90,180,270])test(`crop ${angle} degrees preserves dimensions and binary pixels`,async({page})=>{
- await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  for(const [width,height] of [[400,200],[29,29]]){
   await page.evaluate(async({width,height})=>{
    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const cx=canvas.getContext('2d');
@@ -59,7 +59,7 @@ for(const angle of [90,180,270])test(`crop ${angle} degrees preserves dimensions
 });
 
 test('rotated pixel-center grids sample a small QR without losing cells',async({page})=>{
- await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  const results=await page.evaluate(async()=>{
   const {execute}=await import('/engine/js/engine.js'),{prepareImage,rotatedLayout}=await import('/image-tools.js');
   const run=r=>JSON.parse(execute(r)),matrix=run({action:'demo',text:'A',damage:false}),rows=matrix.text.split('\n'),n=rows.length,pitch=2;
@@ -81,7 +81,7 @@ test('rotated pixel-center grids sample a small QR without losing cells',async({
  for(const result of results){expect(result.text).toBe(result.expected);expect(result.error).toBeLessThan(1e-9);}
 });
 
-test('orientation changes on an inverted image synchronize thresholds before recovery',async({page})=>{
+test('mirroring an inverted image preserves polarity and synchronized thresholds',async({page})=>{
  await page.goto('/');await setAutomaticRepair(page,true);
  const raw=await readFile('tests/fixtures/clean.png');
  const png=await page.evaluate(async source=>{
@@ -94,13 +94,14 @@ test('orientation changes on an inverted image synchronize thresholds before rec
  await ready(page);await openImageAdjustments(page);await page.locator('#polarity').selectOption('AUTO');await ready(page);
  await expect.poll(async()=>(await latest(page))?.settings.confirmedPolarity).toBe('INVERTED');
  expect(Number(await page.locator('#black').inputValue())).toBeGreaterThan(Number(await page.locator('#white').inputValue()));
- await page.locator('#orientation').selectOption('1');await ready(page);
- expect(Number(await page.locator('#black').inputValue())).toBeLessThan(Number(await page.locator('#white').inputValue()));
+ await page.locator('#mirror').check();await ready(page);
+ await expect.poll(async()=>(await latest(page))?.settings.confirmedPolarity).toBe('INVERTED');
+ expect(Number(await page.locator('#black').inputValue())).toBeGreaterThan(Number(await page.locator('#white').inputValue()));
  await runRecovery(page);await expect(page.locator('.steps [data-tab="results"]')).toHaveClass(/active/);
 });
 
 test('image rotation keeps the actual workspace grid aligned through a full turn',async({page})=>{
- await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  const fixture=await page.evaluate(async()=>{
   const {execute}=await import('/engine/js/engine.js'),matrix=JSON.parse(execute({action:'demo',text:'A',damage:false})),rows=matrix.text.split('\n');
   const c=document.createElement('canvas');c.width=c.height=(rows.length+8)*2;const cx=c.getContext('2d');cx.fillStyle='white';cx.fillRect(0,0,c.width,c.height);cx.fillStyle='black';
@@ -130,7 +131,7 @@ test('image rotation keeps the actual workspace grid aligned through a full turn
 });
 
 test('one-cell edits in an applied-recovery QRR preserve other recovered cells',async({page})=>{
- await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  const file=await page.evaluate(async()=>{
   const {execute}=await import('/engine/js/engine.js'),{packQrr}=await import('/qrr.js'),run=r=>JSON.parse(execute(r));
   const clean=run({action:'demo',text:'A',damage:false}),source=run({action:'demo',text:'A',damage:true}),matrix={...clean,sources:'2'.repeat(clean.sources.length)};

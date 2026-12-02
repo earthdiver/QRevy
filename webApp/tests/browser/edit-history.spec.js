@@ -1,8 +1,7 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {clickInputAction,openAppMenu} from './input-helpers.js';
+import {clickInputAction,continueAfterOrdinaryReading,importRecoveryMatrix,openAppMenu} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 test.use({serviceWorkers:'block'});
-test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();});
+test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();});
 const latest=page=>page.evaluate(async()=>{const s=(await (await import('/storage.js')).listSessions())[0];return s?.history[s.cursor];});
 const execute=(page,request)=>page.evaluate(async r=>JSON.parse((await import('/engine/js/engine.js')).execute(r)),request);
 async function importText(page,text,automatic=false){await page.evaluate(value=>document.getElementById('automaticRepair').checked=value,automatic);await page.locator('#textPaste').evaluate(el=>el.open=true);await page.locator('#matrixInput').fill(text);await page.locator('#pasteImport').click();if(automatic){await expect(page.locator('#automaticDialog')).toBeVisible();await page.locator('#automaticDetailed').click();}await expect(page.locator('#recover')).toBeEnabled();}
@@ -25,7 +24,7 @@ test('automatic TXT repair retains an unmarked source for restoring priority cel
  await expect.poll(async()=>(await latest(page)).matrix.text.at(-1)).toBe('?');expect((await latest(page)).source.text).not.toContain('*');
 });
 test('a fast brush stroke edits every crossed cell and undo restores it',async({page})=>{
- await clickInputAction(page,'#demo');await expect(page.locator('#dimensions')).toContainText('V4');await page.locator('.steps [data-tab="edit"]').click();
+ await importRecoveryMatrix(page);await expect(page.locator('#dimensions')).toContainText('V4');await page.locator('.steps [data-tab="edit"]').click();
  const before=await latest(page),n=before.matrix.text.split('\n').length;await page.locator('#cellTool').selectOption('brush?');
  const start=await cellPosition(page,10,20,n),end=await cellPosition(page,20,20,n);
  await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(end.x,end.y);await page.mouse.up();

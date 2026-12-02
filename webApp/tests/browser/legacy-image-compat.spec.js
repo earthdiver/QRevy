@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 test.use({serviceWorkers:'block'});
-test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();});
+test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();});
 const latest=page=>page.evaluate(async()=>{const s=(await(await import('/storage.js')).listSessions())[0];return s.history[s.cursor];});
 async function historyStep(page,direction){
  await page.locator('.steps [data-tab="edit"]').click();

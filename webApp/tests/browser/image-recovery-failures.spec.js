@@ -1,4 +1,4 @@
-import {clickInputAction,openAppMenu,setAutomaticRepair} from './input-helpers.js';
+import {clickInputAction,importRecoveryMatrix,openAppMenu,selectFinderRole,setAutomaticRepair} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 test.use({serviceWorkers:'block'});
@@ -8,7 +8,7 @@ const current=s=>s.history[s.cursor];
 
 async function imageWorkspace(page){
  await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();
  await page.locator('.steps [data-tab="input"]').click();await page.locator('#inputChoices > summary').click();await clickInputAction(page,'#matrixToImage');
  await expect.poll(async()=>!!await imageSession(page)).toBe(true);
  await expect(page.locator('#recover')).toBeEnabled();
@@ -24,7 +24,7 @@ test('failed automatic grid detection still permits manual corners and Finder as
  await expect(page.locator('#automaticMessage')).toContainText('四隅・バージョンを推定できませんでした');
  await page.locator('#automaticDetailed').click();
  // Without a Finder or an estimated or adjusted grid, a role tap assigns nothing.
- await expect(page.locator('#finderRole')).toBeEnabled();await page.locator('#finderRole').selectOption('0');
+ await expect(page.locator('[data-finder-role="0"]')).toBeEnabled();await selectFinderRole(page,'0');
  const unadjusted=page.locator('#canvas'),area=await unadjusted.boundingBox();
  await unadjusted.click({position:{x:area.width*.2,y:area.height*.2}});
  await expect(page.locator('#toast')).toContainText('四隅を調整してから');
@@ -34,7 +34,7 @@ test('failed automatic grid detection still permits manual corners and Finder as
  const before=current(await imageSession(page)).settings.quad;
  await page.locator('#cornerRight').click();await page.locator('#cornerApply').click();
  await expect.poll(async()=>current(await imageSession(page)).settings.quad).not.toEqual(before);
- await expect(page.locator('#finderRole')).toBeEnabled();await page.locator('#finderRole').selectOption('0');
+ await expect(page.locator('[data-finder-role="0"]')).toBeEnabled();await selectFinderRole(page,'0');
  const canvas=page.locator('#canvas'),box=await canvas.boundingBox();
  await canvas.click({position:{x:box.width*.2,y:box.height*.2}});
  // No Finder is detected in the blank image, so the tap orients the adjusted grid without moving it.

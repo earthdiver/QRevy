@@ -1,10 +1,9 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
+import {continueAfterOrdinaryReading,openAppMenu} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
-import {openAppMenu} from './input-helpers.js';
 test.use({serviceWorkers:'block'});
 const latest=page=>page.evaluate(async()=>{const s=(await(await import('/storage.js')).listSessions())[0];return s.history[s.cursor];});
 const click=async(page,id)=>{await expect(page.locator('#'+id)).toBeEnabled();await page.locator('#'+id).evaluate(el=>el.onclick());};
-async function photo(page){await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await click(page,'cropApply');await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();}
+async function photo(page){await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await click(page,'cropApply');await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();}
 async function angle(page,value){await page.locator('#imageAngle').evaluate((el,v)=>el.value=v,value);await click(page,'rotateImage');await expect(page.locator('#recover')).toBeEnabled();}
 test('source transformations preserve logical edits, Finder observations and correction preferences',async({page})=>{
  await photo(page);
@@ -42,7 +41,7 @@ test('legacy rasters remain identical and source transforms round-trip source co
  });expect(result.same).toBe(true);expect(result.error).toBeLessThan(1e-8);
 });
 test('Finder alignment retains other assigned centers and rejects unsupported placements',async({page})=>{
- await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  const result=await page.evaluate(async()=>{
   const {execute}=await import('/engine/js/engine.js'),{quadMap}=await import('/image-tools.js');
   const settings={version:1,lmEnabled:false,quad:[10,10,210,10,210,210,10,210],finders:[1,180,40,3,40,180]};
@@ -59,7 +58,7 @@ test('Finder alignment retains other assigned centers and rejects unsupported pl
 });
 test('mirrored logical orientation survives repeated perspective application and QRR restoration',async({page})=>{
  await photo(page);
- await click(page,'mirror');await click(page,'rectifyImage');await angle(page,90);await click(page,'rectifyImage');await click(page,'resetImageRotation');
+ await page.locator('#mirror').check();await expect(page.locator('#recover')).toBeEnabled();await click(page,'rectifyImage');await angle(page,90);await click(page,'rectifyImage');await click(page,'resetImageRotation');
  const h=await latest(page),q=h.settings.quad;
  expect((q[2]-q[0])*(q[5]-q[3])-(q[3]-q[1])*(q[4]-q[2])).toBeLessThan(0);
  const restored=await page.evaluate(async h=>{

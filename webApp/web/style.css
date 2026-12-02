@@ -133,7 +133,19 @@ body>header .brand{font-size:18px;white-space:nowrap;min-width:0}body>header .br
 /* Keep related adjustments and the primary editing actions together. */
 #finderSettings,#gridCorrection{border-bottom:1px solid var(--line);padding-bottom:12px}
 #gridCorrection .two-col{display:block}
-#clearFinders{margin-top:8px}
+#mirrorControl{display:flex;align-items:flex-start;gap:8px;margin:8px 0}
+#mirrorControl>label.check{flex:1;min-width:0;min-height:44px;align-items:center;font-size:13px}
+#mirrorHelp{margin:0;border:0;padding:0;position:relative}
+#mirrorHelp>summary{padding:12px 4px;font-size:12px}
+#mirrorHelp>p{position:absolute;right:0;top:100%;width:min(300px,75vw);z-index:5;margin:0;padding:12px;border:1px solid var(--line);background:white;box-shadow:0 4px 12px #0002}
+#basicGeometry>#detect{margin:8px 0 12px}
+#imageQuickActions{display:block}
+#finderRoles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#finderRoles button{padding:10px 6px;overflow-wrap:anywhere}
+#finderRoles button[aria-pressed="true"]{background:var(--green);color:white;border-color:var(--green)}
+#perspectiveControls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0}
+#perspectiveControls button{font-size:12px;padding:10px 6px}
+@media(max-width:700px){.threshold-controls{grid-template-columns:1fr;gap:14px;margin-top:10px}}
 #resultNavigation{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 #resultNavigation button{flex:1 1 130px}
 #editorActions .selection-line{margin-top:12px}

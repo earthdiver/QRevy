@@ -1,6 +1,4 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {openResultData} from './input-helpers.js';
-import {changeRecoverySetting,clickWorkspaceAction,openAppMenu,runRecovery} from './input-helpers.js';
+import {changeRecoverySetting,clickWorkspaceAction,continueAfterOrdinaryReading,openAppMenu,openResultData,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 test.beforeEach(async({page})=>{await page.addInitScript(()=>{localStorage.setItem('qrevy-automatic-repair','false');localStorage.setItem('qrevy-language','ja');});});
 async function revealAction(page,selector){
@@ -30,7 +28,7 @@ test('controls follow the task and primary cell actions remain reachable by scro
  await expect(page.locator('#automaticDiagnostics')).toBeVisible();await expect(page.locator('#automaticOptions')).toHaveCount(0);
  await expect(page.locator('#quietZone')).toHaveCount(0);await expect(page.locator('#cropImage')).toHaveCount(0);
  await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
- await expect(page.locator('#finderSettings #clearFinders')).toBeVisible();await expect(page.locator('#gridCorrection #refine')).toBeVisible();await expect(page.locator('#gridCorrection #curved')).toBeVisible();await expect(page.locator('#imageSettings .image-adjustment-body > #exportSource')).toHaveCount(1);
+ await expect(page.locator('#finderSettings #finderRoles')).toBeVisible();await expect(page.locator('#gridCorrection #refine')).toBeVisible();await expect(page.locator('#gridCorrection #curved')).toBeVisible();await expect(page.locator('#imageSettings .image-adjustment-body > #exportSource')).toHaveCount(1);
  await page.locator('[data-tab="edit"]').click();await page.evaluate(()=>scrollTo(0,0));
  for(const selector of ['[data-value="0"]','[data-value="*"]','#undo','#redo'])await revealAction(page,selector);
  const last=await page.locator('#redo').boundingBox(),extra=await page.locator('#prioritySettings').boundingBox();expect(extra.y).toBeGreaterThan(last.y);
@@ -45,4 +43,21 @@ for(const language of ['ja','en'])for(const appearance of ['classic','modern'])t
  for(const id of ['undo','redo','restoreCell']){await revealAction(page,'#'+id);const b=await page.locator('#'+id).boundingBox();expect(b.x).toBeGreaterThanOrEqual(0);expect(b.x+b.width).toBeLessThanOrEqual(320);}
  await page.locator('#fitView').click();const qr=await page.locator('#canvas').boundingBox(),viewport=await page.locator('#canvasScroll').boundingBox();expect(qr.height).toBeLessThanOrEqual(viewport.height);expect(qr.width).toBeLessThanOrEqual(viewport.width);await page.screenshot({path:info.outputPath('editor.png')});
  await page.setViewportSize({width:640,height:360});await page.locator('#prioritySettings').click();await expect(page.locator('#priorityLimit')).toBeVisible();await page.locator('#closePriority').click();
+});
+
+for(const language of ['ja','en'])for(const appearance of ['classic','modern'])test(`basic settings order and mobile controls in ${language} ${appearance}`,async({page},info)=>{
+ await page.setViewportSize({width:320,height:700});
+ await page.addInitScript(({language,appearance})=>{localStorage.setItem('qrevy-language',language);localStorage.setItem('qrevy-appearance',appearance);},{language,appearance});
+ await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();
+ await expect(page.locator('#demo,#orientation,#rotate,#clearFinders')).toHaveCount(0);
+ await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
+ const order=await page.locator('#basicGeometry').evaluate(el=>[...el.children].map(child=>child.id).filter(Boolean));
+ expect(order).toEqual(['versionControl','mirrorControl','detect','fineCorners','perspectiveControls']);
+ await expect(page.locator('#mirror')).toHaveAttribute('type','checkbox');await expect(page.locator('#mirror')).not.toBeChecked();
+ await expect(page.locator('#finderRoles button')).toHaveCount(4);
+ const black=await page.locator('#black').boundingBox(),white=await page.locator('#whiteRange').boundingBox();expect(white.y).toBeGreaterThan(black.y+black.height);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await page.locator('#mirrorHelp summary').click();await expect(page.locator('#mirrorHelp p')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await page.locator('#mirrorHelp summary').click();await page.locator('#imageQuickTools').screenshot({path:info.outputPath('basic-settings.png')});
 });

@@ -1,5 +1,4 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {changeRecoverySetting,clickWorkspaceAction,runRecovery,setAutomaticRepair} from './input-helpers.js';
+import {changeRecoverySetting,clickWorkspaceAction,continueAfterOrdinaryReading,runRecovery,selectFinderRole,setAutomaticRepair} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
@@ -165,7 +164,7 @@ test('automatic QRR history retains the selected execution assumptions',async({p
 test('assigning a Finder again preserves the enabled LM preference',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));
   await ready(page);await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
-  await expect(page.locator('#refine')).toBeChecked();await page.locator('#finderRole').selectOption('0');
+  await expect(page.locator('#refine')).toBeChecked();await selectFinderRole(page,'0');
   const canvas=page.locator('#canvas'),box=await canvas.boundingBox();await canvas.click({position:{x:60/232*box.width,y:60/232*box.height}});
   await expect(page.locator('#recover')).toBeEnabled();await expect(page.locator('#refine')).toBeChecked();
   const saved=await savedWork(page);expect(saved.session.history[saved.session.cursor].settings.lmEnabled).toBe(true);

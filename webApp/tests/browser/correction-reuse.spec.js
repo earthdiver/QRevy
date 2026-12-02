@@ -1,5 +1,5 @@
+import {clickInputAction,importRecoveryMatrix,openAppMenu,selectFinderRole} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
-import {clickInputAction,openAppMenu} from './input-helpers.js';
 
 test.use({serviceWorkers:'block'});
 const workspace=page=>page.evaluate(async()=>(await (await import('/storage.js')).listSessions()).find(s=>s.image));
@@ -59,7 +59,7 @@ async function fixture(page,{curved=false,confirmed=true,failedLm=false,curveFai
   self.postMessage({id:data.id,result});
  }catch(e){self.postMessage({id:data.id,error:e.message});}};self.postMessage({ready:true});
  `}));
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();
  await page.locator('.steps [data-tab="input"]').click();await page.locator('#inputChoices > summary').click();await clickInputAction(page,'#matrixToImage');
  await expect.poll(async()=>!!await workspace(page)).toBe(true);await expect(page.locator('#recover')).toBeEnabled();
  await page.evaluate(async confirmed=>{
@@ -214,8 +214,9 @@ for(const force of [false,true])for(const edit of edits)test(`${force?'forced':'
   const point=await canvasPoint(page,previous.settings.quad.slice(4,6));
   await page.mouse.move(point.x,point.y);await page.mouse.down();await page.mouse.move(point.x+12,point.y,{steps:3});await page.mouse.up();
  }else if(edit==='Finder assignment'){
+  await selectFinderRole(page,'0');
   const point=await canvasPoint(page,previous.settings.finders.slice(1,3));
-  await page.locator('#finderRole').selectOption('0');await page.mouse.click(point.x,point.y);
+  await page.mouse.click(point.x,point.y);
  }else if(edit==='version'){
   page.on('dialog',dialog=>dialog.accept());
   await page.locator('#version').evaluate(el=>{el.value='2';window.pendingEdit=el.onchange();});

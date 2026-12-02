@@ -1,5 +1,4 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {clickWorkspaceAction,openAppMenu,runRecovery} from './input-helpers.js';
+import {clickWorkspaceAction,continueAfterOrdinaryReading,openAppMenu,releaseFinderConstraints,runRecovery,selectFinderRole} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 // These scenarios exercise manual analysis; automatic imports have their own suite.
@@ -29,11 +28,11 @@ test('changing a rectified version preserves observed Finder positions and undo 
   await expect(page.locator('#orientationNotice')).toBeHidden();
   const rectified=(await savedState(page)).settings;
   expect(rectified.finders.length).toBeGreaterThan(0);
-  await page.locator('#clearFinders').click();await expect(page.locator('#recover')).toBeDisabled();
+  await releaseFinderConstraints(page);await expect(page.locator('#recover')).toBeDisabled();
 
   const [x,y]=rectified.grid[3*21+3],canvas=page.locator('#canvas');
   const intrinsic=await canvas.evaluate(el=>({width:Number(el.dataset.imageWidth),height:Number(el.dataset.imageHeight)}));
-  await page.locator('#finderRole').selectOption('0');
+  await selectFinderRole(page,'0');
   await canvas.scrollIntoViewIfNeeded();
   const box=await canvas.boundingBox();
   await canvas.click({position:{x:x/intrinsic.width*box.width,y:y/intrinsic.height*box.height}});

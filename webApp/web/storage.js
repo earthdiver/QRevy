@@ -113,6 +113,7 @@ export function validateSession(s) {
   }
 }
 function validateSettings(p,n=null){
+    if(p?.mirroredInput!=null&&typeof p.mirroredInput!=='boolean')throw new Error('Invalid mirror setting');
     if(p?.previewGeometryVersion!=null&&p.previewGeometryVersion!==1)throw new Error('Invalid preview geometry version');
     if(p?.previewQuad!=null&&(!Array.isArray(p.previewQuad)||p.previewQuad.length!==8||p.previewQuad.some(x=>!Number.isFinite(x)||Math.abs(x)>1e7)))throw new Error('Invalid preview coordinates');
     if(p?.gridReference!=null&&typeof p.gridReference!=='boolean')throw new Error('設定が不正です');

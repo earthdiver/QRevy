@@ -1,5 +1,4 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {changeEvidenceControl,runRecovery,setAutomaticRepair} from './input-helpers.js';
+import {changeEvidenceControl,continueAfterOrdinaryReading,importRecoveryMatrix,removeFinderRole,runRecovery,selectFinderRole,setAutomaticRepair} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 test.use({serviceWorkers:'block'});
@@ -10,7 +9,7 @@ async function reveal(page,id){await page.locator('#'+id).evaluate(e=>{for(let p
 async function click(page,id){await reveal(page,id);await page.locator('#'+id).click();await idle(page);}
 async function textInput(page,name){await page.locator('#textFile').setInputFiles(fixture(name));await page.waitForFunction(()=>review.state.matrix&&!review.busy);}
 async function photo(page){await page.locator('#imageFile').setInputFiles(fixture('clean.png'));await click(page,'cropApply');await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();await page.waitForFunction(()=>review.state.image&&review.state.matrix&&!review.busy);}
-async function demo(page){await click(page,'demo');await page.waitForFunction(()=>review.state.matrix&&!review.busy);}
+async function demo(page){await importRecoveryMatrix(page);await page.waitForFunction(()=>review.state.matrix&&!review.busy);}
 async function repaired(page){await demo(page);await click(page,'recover');await expect(page.locator('#payload')).not.toHaveValue('');}
 async function compare(page){await repaired(page);await click(page,'resultEvidenceTab');await changeEvidenceControl(page,'#resultStage','selectOption','compare');}
 async function imageFromDemo(page){await demo(page);await click(page,'matrixToImage');await click(page,'detect');}
@@ -36,9 +35,9 @@ test('selecting a different automatic candidate updates the displayed assumption
  await expect(page.locator('#payload')).toHaveValue('á');await expect(page.locator('#automaticStatus')).not.toContainText('assumes UTF-8');
 });
 
-for(const action of ['clearFinders','removeFinder'])test(`${action} is exactly one undoable history entry`,async({page})=>{
- await imageFromDemo(page);const before=await state(page);if(action==='removeFinder'){await reveal(page,'finderRole');await page.locator('#finderRole').selectOption('0');}
- await click(page,action);const after=await state(page);expect(after.history.length).toBe(before.history.length+1);expect(after.settings.finders).not.toEqual(before.settings.finders);
+test('removing a tapped Finder is exactly one undoable history entry',async({page})=>{
+ await imageFromDemo(page);const before=await state(page);
+ await removeFinderRole(page,'0',before.settings);const after=await state(page);expect(after.history.length).toBe(before.history.length+1);expect(after.settings.finders).not.toEqual(before.settings.finders);
  await click(page,'openCellEditor');await click(page,'undo');expect((await state(page)).settings.finders).toEqual(before.settings.finders);
 });
 

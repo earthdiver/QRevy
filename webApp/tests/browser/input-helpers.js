@@ -1,3 +1,5 @@
+import {expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 // Detailed-editor tests explicitly leave the ordinary reading result when a clean image is imported.
 export async function continueAfterOrdinaryReading(page){
  await page.addLocatorHandler(page.locator('#ordinaryDialog'),async()=>{
@@ -7,9 +9,43 @@ export async function continueAfterOrdinaryReading(page){
 
 // Confirmed Finder roles lock their corners. Release them through the UI before
 // scenarios that deliberately reposition every corner, then confirm orientation.
+export async function currentSettings(page){
+ await page.evaluate(()=>navigator.canShare=()=>false);
+ const download=page.waitForEvent('download');await clickWorkspaceAction(page,'#exportSession');
+ const envelope=JSON.parse(await readFile(await(await download).path(),'utf8')),workspace=JSON.parse(envelope.payload);
+ return workspace.history[workspace.cursor].settings;
+}
+
+export async function selectFinderRole(page,role){
+ if(role===''){
+  const selected=page.locator('[data-finder-role][aria-pressed="true"]');if(await selected.count())await selected.click();
+ }else await page.locator(`[data-finder-role="${role}"]`).click();
+}
+
+export async function removeFinderRole(page,role,settings=null){
+ await page.locator('[data-tab="input"]').click();
+ const s=settings||await currentSettings(page),i=s.finders.findIndex((value,index)=>index%3===0&&value===Number(role));
+ expect(i).toBeGreaterThanOrEqual(0);
+ await page.locator('#removeFinder').click();
+ const canvas=page.locator('#canvas');await canvas.scrollIntoViewIfNeeded();
+ const point=await canvas.evaluate((c,p)=>{const r=c.getBoundingClientRect();return {x:p[0]*r.width/Number(c.dataset.imageWidth),y:p[1]*r.height/Number(c.dataset.imageHeight)};},s.finders.slice(i+1,i+3));
+ await canvas.click({position:point});await expect(page.locator('#removeFinder')).toHaveAttribute('aria-pressed','false');await expect(page.locator('#progress')).toBeHidden();
+}
+
 export async function releaseFinderConstraints(page){
  await page.locator('[data-tab="input"]').click();
- await page.locator('#clearFinders').click();
+ const settings=await currentSettings(page);
+ for(let i=0;i<settings.finders.length;i+=3)await removeFinderRole(page,settings.finders[i],settings);
+ if(await page.locator('#clearVisibleFinder').isVisible())await page.locator('#clearVisibleFinder').click();
+ await expect(page.locator('#progress')).toBeHidden();
+}
+
+export async function importRecoveryMatrix(page){
+ await expect(page.locator('#textImport')).toBeEnabled();
+ await setAutomaticRepair(page,false);
+ const text=await page.evaluate(async()=>{const {execute}=await import('/engine/js/engine.js');return JSON.parse(execute({action:'demo'})).text;});
+ await page.locator('#textFile').setInputFiles({name:'recovery-fixture.txt',mimeType:'text/plain',buffer:Buffer.from(text)});
+ await expect(page.locator('#recover')).toBeEnabled();
 }
 
 // Assign a real role through the same image interaction available to users.
@@ -18,7 +54,7 @@ export async function assignFinderOrientation(page){
  if(!await page.locator('#orientationNotice').isVisible())return;
  if(await page.locator('#matrixToImage').isVisible())await page.locator('#matrixToImage').click();
  await page.locator('#imageView').click();await page.locator('#fitView').click();
- await page.locator('#finderRole').selectOption('0');
+ await selectFinderRole(page,'0');
  const c=page.locator('#canvas'),b=await c.boundingBox();
  await c.click({position:{x:b.width*.26,y:b.height*.26}});
  await page.locator('#orientationNotice').waitFor({state:'hidden'});

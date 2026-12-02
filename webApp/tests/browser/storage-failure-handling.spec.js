@@ -1,4 +1,4 @@
-import {changeRecoverySetting,clickInputAction,clickWorkspaceAction,openAppMenu,runRecovery,setAutomaticRepair,showDiagnostics} from './input-helpers.js';
+import {changeRecoverySetting,clickInputAction,clickWorkspaceAction,importRecoveryMatrix,openAppMenu,runRecovery,setAutomaticRepair,showDiagnostics} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
@@ -7,7 +7,7 @@ test.beforeEach(async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));
 });
 const sessions=page=>page.evaluate(async()=> (await import('/storage.js')).listSessions());
-async function demo(page){await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#dimensions')).toContainText('V4');await expect(page.locator('#recover')).toBeEnabled();await expect.poll(async()=>(await sessions(page)).length).toBe(1);}
+async function demo(page){await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#dimensions')).toContainText('V4');await expect(page.locator('#recover')).toBeEnabled();await expect.poll(async()=>(await sessions(page)).length).toBe(1);}
 async function edit(page){
  await page.locator('.steps [data-tab="edit"]').click();
  const canvas=page.locator('#canvas'),box=await canvas.boundingBox();
@@ -25,8 +25,8 @@ async function showSessions(page){await openAppMenu(page);await page.locator('#s
 test('denied localStorage does not prevent startup or appearance dialog use',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{Storage.prototype.getItem=()=>{throw new DOMException('Denied','SecurityError');};Storage.prototype.setItem=()=>{throw new DOMException('Denied','SecurityError');};});
- await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
- await clickInputAction(page,'#demo');await expect(page.locator('#dimensions')).toContainText('V4');
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
+ await importRecoveryMatrix(page);await expect(page.locator('#dimensions')).toContainText('V4');
  await expect(page.locator('#recover')).toBeEnabled();
  await page.evaluate(()=>document.getElementById('appearanceButton').click());
  await expect(page.locator('#appearanceDialog')).toBeVisible();await page.locator('#saveAppearance').click();
@@ -74,12 +74,12 @@ for(const all of [true,false])test(`deleting ${all?'all workspaces':'the active 
  const guidance=page.locator('#exitBack').waitFor({state:'visible'}).then(()=> 'guidance').catch(error=>{if(page.isClosed())return 'closed';throw error;});
  await page.locator('#exitButton').click().catch(error=>{if(!page.isClosed())throw error;});
  if(await Promise.race([closed,guidance])==='closed'){
-  page=await context.newPage();await page.goto('/');await expect(page.locator('#demo')).toBeEnabled();
+  page=await context.newPage();await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  }else{
   await expect(page.locator('#exitBack')).toBeEnabled();await page.locator('#exitBack').click();
  }
  expect(await sessions(page)).toEqual([]);
- await clickInputAction(page,'#demo');
+ await importRecoveryMatrix(page);
  await expect.poll(async()=>(await sessions(page)).length).toBe(1);
 });
 

@@ -1,5 +1,4 @@
-import {openResultData} from './input-helpers.js';
-import {openWorkspaceMenu,changeEvidenceControl,changeRecoverySetting,clickInputAction,clickWorkspaceAction,openRecoverySettings,runRecovery} from './input-helpers.js';
+import {changeEvidenceControl,changeRecoverySetting,clickInputAction,clickWorkspaceAction,importRecoveryMatrix,openRecoverySettings,openResultData,openWorkspaceMenu,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 // These scenarios exercise manual analysis; automatic imports have their own suite.
@@ -90,7 +89,7 @@ await openRecoverySettings(page);  for(const id of ['formatLimit','dataLimit']){
 
 test('history identifies settings and source-only changes before choosing a restore point',async({page})=>{
   await page.goto('/');
-  await clickInputAction(page,'#demo');
+  await importRecoveryMatrix(page);
   await expect(page.locator('#recover')).toBeEnabled();
   await changeRecoverySetting(page,'#utf8','check');
   await changeRecoverySetting(page,'#utf8','uncheck');
@@ -141,7 +140,7 @@ test('history identifies settings and source-only changes before choosing a rest
 
 test('same-codeword inspection explains the selected bit and RS block in both languages',async({page})=>{
   await page.goto('/');
-  await clickInputAction(page,'#demo');
+  await importRecoveryMatrix(page);
   await expect(page.locator('#recover')).toBeEnabled();
   await runRecovery(page);
   await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
@@ -163,7 +162,7 @@ test('same-codeword inspection explains the selected bit and RS block in both la
 
 test('discarding a branched draft returns to the explicit saved state',async({page})=>{
   await page.goto('/');
-  await clickInputAction(page,'#demo');
+  await importRecoveryMatrix(page);
   await expect(page.locator('#recover')).toBeEnabled();
   await changeRecoverySetting(page,'#utf8','check');
   await clickWorkspaceAction(page,'#save');

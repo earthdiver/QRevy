@@ -1,6 +1,4 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {assignFinderOrientation} from './input-helpers.js';
-import {changeEvidenceControl,changeRecoverySetting,clickInputAction,clickWorkspaceAction,openAppMenu,releaseFinderConstraints,runRecovery} from './input-helpers.js';
+import {assignFinderOrientation,changeEvidenceControl,changeRecoverySetting,clickInputAction,clickWorkspaceAction,continueAfterOrdinaryReading,importRecoveryMatrix,openAppMenu,releaseFinderConstraints,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 // These scenarios exercise manual analysis; automatic imports have their own suite.
@@ -10,7 +8,7 @@ test('repair, edit history, session restore, offline restart, export',async({pag
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/');
  await expect(page.getByRole('heading',{name:/QRコードの救世主/})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
- await clickInputAction(page,'#demo');await expect(page.locator('#dimensions')).toContainText('V4');
+ await importRecoveryMatrix(page);await expect(page.locator('#dimensions')).toContainText('V4');
  await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  await page.screenshot({path:`test-results/${testInfo.project.name}-result.png`,fullPage:true});
  await page.locator('[data-tab="edit"]').click();
@@ -20,7 +18,7 @@ test('repair, edit history, session restore, offline restart, export',async({pag
  const downloadEvent=page.waitForEvent('download');await clickWorkspaceAction(page,'#exportText');const download=await downloadEvent;expect(download.suggestedFilename()).toBe('qrevy-matrix.txt');
  await clickWorkspaceAction(page,'#save');await expect(page.locator('#saveStatus')).toContainText('保存済み');
  await page.evaluate(()=>navigator.serviceWorker.ready);await context.setOffline(true);await page.reload();
- await openAppMenu(page);await page.locator('#sessionsButton').click();await page.locator('#sessionList button').filter({hasText:'損傷サンプル'}).click();
+ await openAppMenu(page);await page.locator('#sessionsButton').click();await page.locator('#sessionList button').filter({hasText:'TXT行列'}).click();
  await expect(page.locator('#dimensions')).toContainText('V4');await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  expect(errors).toEqual([]);
 });
@@ -44,13 +42,13 @@ test('photo import, tone adjustment, full workspace backup and restore',async({p
  await expect(page.locator('#brightness')).toHaveValue('10');await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy repaired.');expect(errors).toEqual([]);
 });
 test('language changes leave recovered text unchanged and selection restores',async({page})=>{
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  await page.locator('#languageButton').click();await expect(page.locator('#recover')).toHaveText(/Repair/);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  await page.reload();await expect(page.locator('#recover')).toHaveText(/Repair/);await openAppMenu(page);await page.locator('#sessionsButton').click();await page.locator('#sessionList button').first().click();await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
 });
 
 test('crop draft, enlarged corner nudges, perspective and image rotation retain work history',async({page})=>{
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#dimensions')).toContainText('V4');
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#dimensions')).toContainText('V4');
  await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await expect(page.locator('#cropCanvas')).toBeVisible();await page.locator('#cropCancel').click();await expect(page.locator('#dimensions')).toContainText('V4');
  await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropX').fill('10');await page.locator('#cropX').dispatchEvent('change');await page.locator('#cropApply').click();await expect(page.locator('#dimensions')).toContainText('V1');await expect(page.locator('#recover')).toBeEnabled();
  await releaseFinderConstraints(page);
@@ -59,7 +57,7 @@ test('crop draft, enlarged corner nudges, perspective and image rotation retain 
  await assignFinderOrientation(page);await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy repaired.');
 });
 test('priority limit can be raised and lowering it blocks repair without deleting marks',async({page})=>{
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await page.locator('[data-tab="edit"]').click();
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await page.locator('[data-tab="edit"]').click();
  const n=33,canvas=page.locator('#canvas');
  async function mark(x,y){const b=await canvas.boundingBox();await canvas.click({position:{x:(x+2.5)/(n+4)*b.width,y:(y+2.5)/(n+4)*b.height}});await page.locator('[data-value="*"]').click();await expect(page.locator('#recover')).toBeEnabled();}
  for(let y=32;y>=29;y--)await mark(32,y);await expect(page.locator('#priorityCount')).toContainText('4 / 4');await mark(32,28);await expect(page.locator('#toast')).toContainText('4');await expect(page.locator('#priorityCount')).toContainText('4 / 4');
@@ -68,7 +66,7 @@ test('priority limit can be raised and lowering it blocks repair without deletin
 });
 
 test('rectangle and stamp edits are single undoable transactions, source changes preserve known values',async({page})=>{
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await page.locator('[data-tab="edit"]').click();await page.locator('#cellTool').selectOption('rect');
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await page.locator('[data-tab="edit"]').click();await page.locator('#cellTool').selectOption('rect');
  const c=page.locator('#canvas');await c.scrollIntoViewIfNeeded();const b=await c.boundingBox(),at=(x,y)=>[b.x+(x+2.5)/37*b.width,b.y+(y+2.5)/37*b.height];
  await page.mouse.move(...at(15,15));await page.mouse.down();await page.mouse.move(...at(17,17),{steps:4});await page.mouse.up();await page.locator('[data-value="?"]').click();await expect(page.locator('#selectedCell')).toContainText(/値[=:]\s*\?/);await page.locator('#undo').click();await page.locator('#redo').click();await expect(page.locator('#selectedCell')).toContainText(/値[=:]\s*\?/);
  await expect(page.locator('#editKind option[value="1"]')).toBeDisabled();await page.locator('[data-value="1"]').click();await expect(page.locator('#selectedCell')).toContainText(/値[=:]\s*1/);await page.locator('#editKind').selectOption('5');await expect(page.locator('#selectedCell')).toContainText(/値[=:]\s*1/);await page.locator('#restoreCell').click();await expect(page.locator('#recover')).toBeEnabled();
@@ -77,7 +75,7 @@ test('rectangle and stamp edits are single undoable transactions, source changes
 
 
 test('view controls stay next to the image and edits remain within reach',async({page},testInfo)=>{
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  const before=await page.locator('#canvas').evaluate(c=>c.toDataURL());await changeEvidenceControl(page,'#unmask','check');expect(await page.locator('#canvas').evaluate(c=>c.toDataURL())).not.toBe(before);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  await expect(page.locator('#previewDock #unmask')).toBeVisible();await expect(page.locator('#previewDock #sameCodeword')).toBeVisible();
  const canvas=await page.locator('#canvas').boundingBox(),mask=await page.locator('#unmask').boundingBox();expect(canvas.y-mask.y).toBeLessThan(120);

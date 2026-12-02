@@ -1,4 +1,4 @@
-import {assignFinderOrientation,changeEvidenceControl,clickWorkspaceAction,openAppMenu,runRecovery} from './input-helpers.js';
+import {assignFinderOrientation,changeEvidenceControl,clickWorkspaceAction,openAppMenu,releaseFinderConstraints,runRecovery,selectFinderRole} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
@@ -97,7 +97,7 @@ test('saving after Undo preserves Redo in memory, backup, and reopened work',asy
 
 test('grid re-detection keeps a fixed edit on its physical module and remains undoable',async({page})=>{
  await photo(page);await selectCell(page,19,19);await page.locator('#editKind').selectOption('1');await expect.poll(async()=>current(await latest(page)).matrix.sources[418]).toBe('1');
- await page.locator('.steps [data-tab="input"]').click();await page.locator('#rotate').click();await expect.poll(async()=>current(await latest(page)).matrix.sources[400]).toBe('1');const rotated=current(await latest(page));
+ await page.locator('.steps [data-tab="input"]').click();await releaseFinderConstraints(page);await selectFinderRole(page,'0');const canvas=page.locator('#canvas'),bounds=await canvas.boundingBox();await canvas.click({position:{x:60/232*bounds.width,y:172/232*bounds.height}});await expect.poll(async()=>current(await latest(page)).matrix.sources[400]).toBe('1');const rotated=current(await latest(page));
  await page.locator('#detect').click();await ready(page);await expect.poll(async()=>current(await latest(page)).matrix.sources[418]).toBe('1');
  const detected=current(await latest(page));expect(detected.matrix.sources[400]).not.toBe('1');expect(detected.matrix.text.replaceAll('\n','')[400]).toBe('0');
  await page.locator('.steps [data-tab="edit"]').click();await page.locator('#undo').click();await expect.poll(async()=>current(await latest(page)).matrix).toEqual(rotated.matrix);

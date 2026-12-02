@@ -1,4 +1,4 @@
-import {openAppMenu,clickWorkspaceAction,changeRecoverySetting} from './input-helpers.js';
+import {changeRecoverySetting,clickWorkspaceAction,openAppMenu,selectFinderRole} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
@@ -80,7 +80,7 @@ test('ordinary results persist without a synthetic matrix and survive backup and
 test('Finder assignment after closing an ordinary result initializes analysis',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await ordinaryPhoto(page);await page.locator('#ordinaryClose').click();
- await page.locator('#finderRole').selectOption('0');
+ await selectFinderRole(page,'0');
  const box=await page.locator('#canvas').boundingBox();
  await page.locator('#canvas').click({position:{x:box.width*60/232,y:box.height*60/232}});
  await expect(page.locator('#recover')).toBeEnabled();

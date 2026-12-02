@@ -1,5 +1,4 @@
-import {clickWorkspaceAction} from './input-helpers.js';
-import {openAppMenu} from './input-helpers.js';
+import {clickWorkspaceAction,openAppMenu,releaseFinderConstraints,removeFinderRole,selectFinderRole} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {nativeStrings} from '../../web/native-strings.js';
@@ -30,7 +29,7 @@ test.describe('Finder placement rejection',()=>{
   const before=await settings(page);
   for(const language of ['ja','en']){
    if(language==='en')await page.locator('#languageButton').click();
-   await page.locator('#finderRole').selectOption('0');
+   await selectFinderRole(page,'0');
    const canvas=page.locator('#canvas'),bounds=await canvas.boundingBox();
    await canvas.click({position:{x:bounds.width*5.5/25,y:bounds.height*5.5/25}});
    const expected=outcome==='FOLDED'?(language==='ja'?'格子またはFinder役割を確認':'Check the grid or Finder roles'):outcome==='REJECTED'?(language==='ja'?'Finder候補は見つかりましたが':'Finder candidates were found'):(language==='ja'?'Finderを検出できませんでした':'No Finder was detected');
@@ -42,27 +41,30 @@ test.describe('Finder placement rejection',()=>{
  });
 });
 
-test('a single Finder role selector controls assignment and selective removal',async({page})=>{
+test('Finder buttons select a role, cancel selection, and remove only the tapped Finder',async({page})=>{
  await ready(page);await image(page,'tests/fixtures/clean.png');await expect(page.locator('#recover')).toBeEnabled();
- await expect(page.locator('#finderRole')).toHaveCount(1);await expect(page.locator('#removeFinderRole')).toHaveCount(0);
- await expect(page.locator('#removeFinder')).toBeDisabled();
+ await expect(page.locator('#finderRole,#clearFinders')).toHaveCount(0);
+ await expect(page.locator('#removeFinder')).toBeEnabled();
  for(const language of ['ja','en','ja']){
   if(await page.locator('html').getAttribute('lang')!==language)await page.locator('#languageButton').click();
-  await expect(page.locator('label').filter({has:page.locator('#finderRole')})).toContainText(nativeStrings.finder_manual[language]);
-  await expect(page.locator('#finderRole option[value=""]')).toHaveText(language==='ja'?'役割を選択':'Select a role');
-  for(const [value,key] of [['0','top_left'],['1','top_right'],['3','bottom_left']])await expect(page.locator(`#finderRole option[value="${value}"]`)).toHaveText(nativeStrings[key][language]);
-  await page.locator('#finderRole').selectOption('1');
+  for(const [value,key] of [['0','top_left'],['1','top_right'],['3','bottom_left']])await expect(page.locator(`[data-finder-role="${value}"]`)).toHaveText(nativeStrings[key][language]);
+  await selectFinderRole(page,'1');
+  await expect(page.locator('[data-finder-role="1"]')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#finderHint')).toHaveText(nativeStrings.finder_placement_help[language].replace('%1$s',nativeStrings.top_right[language]));
-  await page.locator('#finderRole').selectOption('');
+  await selectFinderRole(page,'1');
+  await expect(page.locator('[data-finder-role="1"]')).toHaveAttribute('aria-pressed','false');
   await expect(page.locator('#finderHint')).toContainText(language==='ja'?'四隅をドラッグ':'drag the corners');
  }
- expect((await settings(page)).finders.filter((_,i)=>i%3===0)).toEqual([0,1,3]);
- await page.locator('#finderRole').selectOption('1');await page.locator('#removeFinder').click();await expect(page.locator('#recover')).toBeEnabled();
+ const before=await settings(page);expect(before.finders.filter((_,i)=>i%3===0)).toEqual([0,1,3]);
+ await page.locator('#removeFinder').click();await expect(page.locator('#removeFinder')).toHaveAttribute('aria-pressed','true');
+ const canvas=page.locator('#canvas'),bounds=await canvas.boundingBox();await canvas.click({position:{x:bounds.width/2,y:bounds.height/2}});
+ expect((await settings(page)).finders).toEqual(before.finders);
+ await page.locator('#removeFinder').click();
+ await removeFinderRole(page,'1');await expect(page.locator('#recover')).toBeEnabled();
  expect((await settings(page)).finders.filter((_,i)=>i%3===0)).toEqual([0,3]);
- await page.locator('#finderRole').selectOption('');await expect(page.locator('#removeFinder')).toBeDisabled();
- await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();await page.locator('#clearFinders').click();await expect(page.locator('#orientationNotice')).toBeVisible();
- expect((await settings(page)).finders).toEqual([]);
- await page.locator('#languageButton').click();await expect(page.locator('#removeFinder')).toHaveText('Clear selected Finder');await expect(page.locator('#clearFinders')).toHaveText('Clear all Finder assignments');
+ await releaseFinderConstraints(page);await expect(page.locator('#orientationNotice')).toBeVisible();
+ expect((await settings(page)).finders).toEqual([]);await expect(page.locator('#removeFinder')).toBeDisabled();
+ await page.locator('#languageButton').click();await expect(page.locator('#removeFinder')).toHaveText(nativeStrings.clear.en);
 });
 
 test('removing the last measured Finder retains the separately assigned role',async({page})=>{
@@ -78,13 +80,13 @@ test('removing the last measured Finder retains the separately assigned role',as
  await page.locator('#cropApply').click();await expect(page.locator('#canvas')).toHaveAttribute('data-image-width','232');await expect(page.locator('#progress')).not.toBeVisible();
  await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();
  if(await page.locator('#refine').isEnabled()&&await page.locator('#refine').isChecked())await page.locator('#refine').uncheck();
- await page.locator('#clearFinders').click();await expect(page.locator('#orientationNotice')).toBeVisible();
+ await releaseFinderConstraints(page);await expect(page.locator('#orientationNotice')).toBeVisible();
  await page.locator('#imageView').click();await page.locator('#fitView').click();
- const tap=async(role,x,y)=>{await page.locator('#finderRole').selectOption(String(role));const canvas=page.locator('#canvas'),bounds=await canvas.boundingBox();await canvas.click({position:{x:bounds.width*x/232,y:bounds.height*y/232}});await expect(page.locator('#recover')).toBeEnabled();};
+ const tap=async(role,x,y)=>{await selectFinderRole(page,String(role));const canvas=page.locator('#canvas'),bounds=await canvas.boundingBox();await canvas.click({position:{x:bounds.width*x/232,y:bounds.height*y/232}});await expect(page.locator('#recover')).toBeEnabled();};
  await tap(0,60,60);expect((await settings(page)).visibleFinderRole).toBe(0);
  if(await page.locator('#refine').isChecked())await page.locator('#refine').uncheck();
  await tap(1,172,60);const measured=await settings(page);expect(measured.visibleFinderRole).toBe(0);expect(measured.finders).toHaveLength(3);
- await page.locator('#finderRole').selectOption('1');await page.locator('#removeFinder').click();
+ await removeFinderRole(page,'1');
  const removed=await settings(page);expect(removed.finders).toEqual([]);expect(removed.visibleFinderRole).toBe(0);expect(removed.assigned).toBe(true);
  await page.locator('#clearVisibleFinder').click();const cleared=await settings(page);expect(cleared.visibleFinderRole).toBeNull();expect(cleared.assigned).toBe(false);
 });
@@ -106,7 +108,7 @@ test('a tap outside a Finder asks before using the nearby center and cancelling 
  const before=await settings(page);
  // The 21-module fixture has a two-module quiet zone; tap the data beside the top-left Finder.
  const tapOutside=async()=>{
-  await page.locator('#finderRole').selectOption('0');
+  await selectFinderRole(page,'0');
   const c=page.locator('#canvas'),b=await c.boundingBox();
   await c.click({position:{x:b.width*(7.6+2.5)/25,y:b.height*(3+2.5)/25}});
  };
@@ -151,21 +153,21 @@ test('after clearing Finders on automatically estimated corners, an undetected F
  // Automatic trials leave unverified roles unassigned. Assign one before testing its removal.
  if(await page.locator('#refine').isDisabled()){
   await page.locator('#imageView').click();await page.locator('#fitView').click();
-  await page.locator('#finderRole').selectOption('0');
+  await selectFinderRole(page,'0');
   const canvas=page.locator('#canvas'),bounds=await canvas.boundingBox();
   await canvas.click({position:{x:bounds.width*(quiet+3.5)/total,y:bounds.height*(quiet+3.5)/total}});
   await expect(page.locator('#refine')).toBeEnabled();
  }
  // Without LM correction the corners move only if a tap moves them.
  if(await page.locator('#refine').isChecked())await page.locator('#refine').uncheck();
- await page.locator('#clearFinders').click();await expect(page.locator('#orientationNotice')).toBeVisible();
+ await releaseFinderConstraints(page);await expect(page.locator('#orientationNotice')).toBeVisible();
  const before=await settings(page);expect(before.assigned).toBe(false);expect(before.lmEnabled).toBe(false);expect(before.version).toBe(3);
  await page.locator('#imageView').click();await page.locator('#fitView').click();
  const c=page.locator('#canvas');
  // Taps in modules from the top-left Finder center.
  const tap=async(dx,dy)=>{
   await page.locator('#toast').evaluate(el=>{el.textContent='';el.hidden=true;});
-  await page.locator('#finderRole').selectOption('0');
+  await selectFinderRole(page,'0');
   const b=await c.boundingBox();await c.click({position:{x:b.width*(quiet+3.5+dx)/total,y:b.height*(quiet+3.5+dy)/total}});
   await expect(page.locator('#toast')).toContainText('役割だけを指定しました');
  };

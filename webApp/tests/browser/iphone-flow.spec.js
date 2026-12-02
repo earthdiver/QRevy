@@ -1,7 +1,6 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
+import {changeRecoverySetting,continueAfterOrdinaryReading,releaseFinderConstraints,runRecovery,selectFinderRole} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
-import {runRecovery,changeRecoverySetting} from './input-helpers.js';
 test.beforeEach(async({page})=>{await page.addInitScript(()=>{localStorage.setItem('qrevy-automatic-repair','false');localStorage.setItem('qrevy-language','ja');});});
 async function photo(page){await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();}
 async function screenshot(page,info,name){
@@ -9,8 +8,8 @@ async function screenshot(page,info,name){
  await page.locator('#toast').waitFor({state:'hidden'});await page.screenshot({path:info.outputPath(name+'.png')});
 }
 test('clearing Finder assignments requires an actual role and shows a status message',async({page},info)=>{
- await photo(page);await expect(page.locator('#assigned')).toHaveCount(0);await page.locator('#clearFinders').click();await expect(page.locator('#recover')).toBeDisabled();await expect(page.locator('#refine')).toBeDisabled();await expect(page.locator('p#orientationNotice')).toBeVisible();await expect(page.locator('button#orientationNotice')).toHaveCount(0);await screenshot(page,info,'finder-unassigned');
- await page.locator('#finderRole').selectOption('0');await page.locator('#imageView').click();await page.locator('#fitView').click();const canvas=page.locator('#canvas'),b=await canvas.boundingBox();await canvas.click({position:{x:b.width*60/232,y:b.height*60/232}});await expect(page.locator('#recover')).toBeEnabled();await expect(page.locator('#orientationNotice')).toBeHidden();
+ await photo(page);await expect(page.locator('#assigned')).toHaveCount(0);await releaseFinderConstraints(page);await expect(page.locator('#recover')).toBeDisabled();await expect(page.locator('#refine')).toBeDisabled();await expect(page.locator('p#orientationNotice')).toBeVisible();await expect(page.locator('button#orientationNotice')).toHaveCount(0);await screenshot(page,info,'finder-unassigned');
+ await selectFinderRole(page,'0');await page.locator('#imageView').click();await page.locator('#fitView').click();const canvas=page.locator('#canvas'),b=await canvas.boundingBox();await canvas.click({position:{x:b.width*60/232,y:b.height*60/232}});await expect(page.locator('#recover')).toBeEnabled();await expect(page.locator('#orientationNotice')).toBeHidden();
 });
 test('codeword selection shows block, data or ECC index and bit with a shared legend',async({page},info)=>{
  await photo(page);await page.locator('[data-tab="edit"]').click();await page.locator('#codewordOverlay').check();await expect(page.locator('#recover')).toBeEnabled();await expect(page.locator('#codewordLegend')).toContainText('青: Data');const c=page.locator('#canvas'),b=await c.boundingBox();await c.click({position:{x:b.width*22.5/25,y:b.height*22.5/25}});await expect(page.locator('#selectedCell')).toContainText(/コード語 #\d+ \/ Block \d+ \/ (Data|ECC) #\d+ \/ bit \d/);await screenshot(page,info,'codeword');

@@ -1,6 +1,5 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
+import {changeRecoverySetting,clickInputAction,continueAfterOrdinaryReading,importRecoveryMatrix,openAppMenu,openWorkspaceMenu,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
-import {clickInputAction,openAppMenu,openWorkspaceMenu,changeRecoverySetting,runRecovery} from './input-helpers.js';
 
 async function ready(page,language,appearance='classic',automatic=false){
  await page.addInitScript(({language,appearance,automatic})=>{localStorage.setItem('qrevy-language',language);localStorage.setItem('qrevy-appearance',appearance);localStorage.setItem('qrevy-automatic-repair',String(automatic));},{language,appearance,automatic});
@@ -56,7 +55,7 @@ for(const language of ['ja','en']){
  });
 }
 test('long workspace names wrap while their open and delete actions remain reachable',async({page})=>{
- await page.setViewportSize({width:320,height:568});await ready(page,'ja');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();
+ await page.setViewportSize({width:320,height:568});await ready(page,'ja');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();
  await expect.poll(()=>page.evaluate(async()=>{const {listSessions}=await import('/storage.js');return (await listSessions()).length;})).toBeGreaterThan(0);
  const name='workspace_'.repeat(19);
  const file=await page.evaluate(async name=>{const {listSessions,exportWorkspace}=await import('/storage.js');const session=(await listSessions())[0];session.name=name;delete session.nameKey;return (await exportWorkspace(session)).text();},name);

@@ -1,6 +1,4 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {openResultData} from './input-helpers.js';
-import {changeRecoverySetting,clickInputAction,openAppMenu,runRecovery} from './input-helpers.js';
+import {changeRecoverySetting,clickInputAction,continueAfterOrdinaryReading,importRecoveryMatrix,openAppMenu,openResultData,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 // These scenarios exercise manual analysis; automatic imports have their own suite.
@@ -16,7 +14,7 @@ for(const language of ['ja','en'])test(`saved ${language} language initializes t
  await expect(page.locator('#resultNavigation')).toHaveCount(0);
  const legend=page.locator('#reasonLegend p'),key=await legend.getAttribute('data-native-key');
  await expect(legend).toHaveText(nativeStrings[key][language]);
- await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();
+ await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();
  await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  expect(errors).toEqual([]);
 });
@@ -32,7 +30,7 @@ test('native control labels match both upstream languages without translating pa
   await expect(page.locator('label').filter({has:page.locator('#utf8')})).toContainText(nativeStrings.assume_utf8_byte_segments[lang]);
   await expect(page.locator('#candidatePicker')).toHaveAttribute('aria-label',nativeStrings.select_result[lang]);
  }
- await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
+ await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  await page.locator('#languageButton').click();await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  await expect(page.locator('#copyPayload')).toHaveText(nativeStrings['inline:内容をコピー'].en);
  await expect(page.locator('#candidatePicker')).not.toBeVisible();await expect(page.locator('#browseCandidates')).not.toBeVisible();

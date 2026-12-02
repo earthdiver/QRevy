@@ -1,4 +1,4 @@
-import {changeEvidenceControl,changeRecoverySetting,clickInputAction,runRecovery} from './input-helpers.js';
+import {changeEvidenceControl,changeRecoverySetting,clickInputAction,importRecoveryMatrix,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 // These scenarios exercise manual analysis; automatic imports have their own suite.
@@ -31,7 +31,7 @@ function invalidModeWithUnknownTail(){
 }
 
 test('repaired-cell calculations retain the original non-probabilistic assessment',async({page})=>{
-  await page.goto('/');await clickInputAction(page,'#demo');
+  await page.goto('/');await importRecoveryMatrix(page);
   await expect(page.locator('#recover')).toBeEnabled();
   await runRecovery(page);
   await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
@@ -102,7 +102,7 @@ test('worker restart cannot reuse cached calculation or codeword evidence for a 
   await page.addInitScript(()=>Object.defineProperty(globalThis,'SharedArrayBuffer',{value:undefined,configurable:true}));
   await page.route('**/worker.js',route=>route.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`import {execute} from './engine/js/engine.js';let recoveries=0;self.onmessage=({data})=>{if(data.request.action==='recover'&&++recoveries===2)return;self.postMessage({id:data.id,result:JSON.parse(execute(data.request))});};self.postMessage({ready:true});`}));
   const clean=JSON.parse(execute({action:'demo',damage:false,text:'QRevy · Repair with evidence'}));
-  await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();
+  await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();
   await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
   async function inspect(){const canvas=page.locator('#canvas'),box=await canvas.boundingBox();await canvas.click({position:{x:11.5/37*box.width,y:11.5/37*box.height}});await changeEvidenceControl(page,'#sameCodeword','check');await expect(page.locator('#recover')).toBeEnabled();await changeEvidenceControl(page,'#calculationDetails','check');}
   await inspect();await expect(page.locator('#resultCellDetail')).toContainText('中 (0.82)');

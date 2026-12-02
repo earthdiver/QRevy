@@ -85,3 +85,15 @@ test('automatic observations validate their own matrix and settings without chan
   const invalid=structuredClone(s);change(invalid);assert.throws(()=>validateSession(invalid));
  }
 });
+
+
+test('workspace backup preserves mirror state and rejects invalid flags',async()=>{
+ for(const mirroredInput of [false,true]){
+  const value=workspace();value.history[0].settings.mirroredInput=mirroredInput;
+  assert.deepEqual(await importWorkspace(await exportWorkspace(value)),value);
+ }
+ for(const mirroredInput of [0,1,'false',{},[]]){
+  const value=workspace();value.history[0].settings.mirroredInput=mirroredInput;
+  assert.throws(()=>validateSession(value));
+ }
+});

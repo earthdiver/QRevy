@@ -1,6 +1,4 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {assignFinderOrientation} from './input-helpers.js';
-import {openRecoverySettings,changeRecoverySetting,clickWorkspaceAction,openAppMenu,releaseFinderConstraints,runRecovery} from './input-helpers.js';
+import {assignFinderOrientation,changeRecoverySetting,clickWorkspaceAction,continueAfterOrdinaryReading,openAppMenu,openRecoverySettings,releaseFinderConstraints,removeFinderRole,runRecovery,selectFinderRole} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 // These scenarios exercise manual analysis; automatic imports have their own suite.
@@ -39,7 +37,7 @@ async function settings(page){
   return session.history[session.cursor].settings;
 }
 async function finder(page,role,x,y){
-  await page.locator('#finderRole').selectOption(String(role));const c=page.locator('#canvas'),b=await c.boundingBox();
+  await selectFinderRole(page,String(role));const c=page.locator('#canvas'),b=await c.boundingBox();
   await c.click({position:{x:x/232*b.width,y:y/232*b.height}});await expect(page.locator('#recover')).toBeEnabled();
 }
 async function guides(page,id='canvas'){
@@ -54,7 +52,7 @@ test('image alignment guides show Finder timing and provisional orientation with
   let shapes=await guides(page);
   for(const cell of [[0,0],[3,3],[20,0],[0,20],[8,6],[6,8],[8,13]])expect(contains(shapes,...point(...cell)),`guide at ${cell}`).toBe(true);
   expect(contains(shapes,...point(17,17))).toBe(false);
-  await page.locator('#clearFinders').click();await expect.poll(async()=>contains(await guides(page),...point(17,17))).toBe(true);shapes=await guides(page);
+  await releaseFinderConstraints(page);await expect.poll(async()=>contains(await guides(page),...point(17,17))).toBe(true);shapes=await guides(page);
   for(const cell of [[8,14],[14,8]])expect(contains(shapes,...point(...cell))).toBe(true);
   await expect(page.locator('#cellSummary')).toContainText('向き未確定');
   await page.screenshot({path:info.outputPath('provisional-alignment-guides.png')});
@@ -93,7 +91,7 @@ test('mirroring transposes Finder roles while preserving observed image centers'
 
 test('clearing all Finder constraints returns to unassigned orientation like clearing the last role',async({page})=>{
   await photo(page);await finder(page,0,60,60);await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();
-  await page.locator('#clearFinders').click();await expect(page.locator('#orientationNotice')).toBeVisible();
+  await releaseFinderConstraints(page);await expect(page.locator('#orientationNotice')).toBeVisible();
   const s=await settings(page);expect(s.finders).toEqual([]);expect(s.confirmedPolarity).toBe('UNKNOWN');
   await expect(page.locator('#recover')).toBeDisabled();
   await expect(page.locator('#orientationNotice')).toContainText('Finder');
@@ -101,20 +99,20 @@ test('clearing all Finder constraints returns to unassigned orientation like cle
 
 test('a new Finder role cannot be assigned to the opposite physical corner after orientation is confirmed',async({page})=>{
   await photo(page);await finder(page,0,60,60);
-  await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();await page.locator('#finderRole').selectOption('1');await page.locator('#removeFinder').click();await page.locator('.image-adjustment-body > details > summary').click();await page.locator('#imageSettings > summary').click();
+  await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();await removeFinderRole(page,'1');await page.locator('.image-adjustment-body > details > summary').click();await page.locator('#imageSettings > summary').click();
   const before=await settings(page);
   await finder(page,1,60,172);const after=await settings(page);
   expect(after.finders).toEqual(before.finders);expect(after.quad).toEqual(before.quad);expect(after.assigned).toBe(true);
-  await expect(page.locator('#finderRole')).toHaveValue('');
+  await expect(page.locator('[data-finder-role="1"]')).toHaveAttribute('aria-pressed','false');
 });
 
-test('alignment references follow rotated mirrored higher-version and curved sampling geometry',async({page})=>{
+test('alignment references follow mirrored higher-version and curved sampling geometry',async({page})=>{
   await observeCanvas(page);await photo(page);
   const check=async()=>{
     const s=await settings(page),n=17+4*s.version,shapes=await guides(page);
     for(const [x,y]of [[0,0],[3,3],[n-1,0],[0,n-1],[8,6],[6,8],[8,n-8]])expect(contains(shapes,...s.grid[y*n+x]),`V${s.version} guide ${x},${y}`).toBe(true);
   };
-  await page.locator('#rotate').click();await check();await page.locator('#mirror').click();await check();
+  await page.locator('#mirror').click();await check();
   page.once('dialog',d=>d.accept());await page.locator('#version').selectOption('7');await expect(page.locator('#recover')).toBeEnabled();await check();
   await photo(page);await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();
   await page.locator('#curved').check();await expect(page.locator('#curveChoice')).toBeVisible();await expect(page.locator('#recover')).toBeEnabled();await check();
@@ -187,7 +185,7 @@ test('automatically assigned Finder constraints show locked corners and retain t
   for(let i=0;i<initial.finders.length;i+=3)expect(circles.some(o=>Math.abs(o.args[0]-initial.finders[i+1])<.01&&Math.abs(o.args[1]-initial.finders[i+2])<.01)).toBe(true);
   await page.screenshot({path:info.outputPath('assigned-finder-constraints.png')});
   await page.locator('#fineCorners').click();for(const role of [0,1,3])await expect(page.locator(`#cornerIndex option[value="${role}"]`)).toBeDisabled();await expect(page.locator('#cornerIndex option[value="2"]')).toBeEnabled();await page.locator('#cornerCancel').click();
-  await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();await page.locator('#finderRole').selectOption('1');await page.locator('#removeFinder').click();
+  await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();await removeFinderRole(page,'1');
   const released=await settings(page);expect(released.finders.filter((_,i)=>i%3===0).sort()).toEqual([0,3]);expect((await colors(released))[1]).toEqual([255,140,0]);
   await page.locator('#detect').click();await expect(page.locator('#recover')).toBeEnabled();expect((await settings(page)).finders.filter((_,i)=>i%3===0).sort()).toEqual([0,1,3]);
   await page.locator('.image-adjustment-body > details > summary').click();await page.locator('#imageSettings > summary').click();await releaseFinderConstraints(page);const cleared=await settings(page);expect(cleared.finders).toEqual([]);expect(await colors(cleared)).toEqual(Array(4).fill([255,140,0]));

@@ -1,13 +1,11 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
-import {assignFinderOrientation,openResultData} from './input-helpers.js';
-import {changeEvidenceControl,changeRecoverySetting,clickInputAction,clickWorkspaceAction,openAppMenu,openWorkspaceMenu,runRecovery,showDiagnostics} from './input-helpers.js';
+import {assignFinderOrientation,changeEvidenceControl,changeRecoverySetting,clickInputAction,clickWorkspaceAction,continueAfterOrdinaryReading,importRecoveryMatrix,openAppMenu,openResultData,openWorkspaceMenu,runRecovery,showDiagnostics} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 // These scenarios exercise manual analysis; automatic imports have their own suite.
 test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));});
 import {readFile} from 'node:fs/promises';
 
-async function demo(page){await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();}
+async function demo(page){await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();}
 async function recover(page){await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');}
 async function exported(page,id){await page.evaluate(()=>navigator.canShare=()=>false);const event=page.waitForEvent('download');if(['#exportSession','#exportQrr','#exportText'].includes(id))await clickWorkspaceAction(page,id);else {if(id==='#exportPng')await page.locator(id).click();}return readFile(await(await event).path());}
 

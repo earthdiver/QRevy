@@ -1,6 +1,5 @@
-import {continueAfterOrdinaryReading} from './input-helpers.js';
+import {changeRecoverySetting,clickInputAction,continueAfterOrdinaryReading,importRecoveryMatrix,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
-import {clickInputAction,changeRecoverySetting,runRecovery} from './input-helpers.js';
 
 test.beforeEach(async({page})=>{
  await page.addInitScript(()=>{localStorage.setItem('qrevy-language','ja');localStorage.setItem('qrevy-automatic-repair','false');});
@@ -15,7 +14,7 @@ async function showData(page){
  await expect(page.locator('#hex')).not.toBeEmpty();
 }
 test('successful data starts repaired and unmasked, preserves display choices, and resets on a new recovery',async({page})=>{
- await page.goto('/');await clickInputAction(page,'#demo');await runRecovery(page);
+ await page.goto('/');await importRecoveryMatrix(page);await runRecovery(page);
  await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
  await showData(page);await expectView(page,true,true,false);
  await expect(page.locator('#hex')).toContainText('制約・RS修復後 / マスク解除後');

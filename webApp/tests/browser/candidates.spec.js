@@ -1,4 +1,4 @@
-import {clickInputAction,runRecovery,showDiagnostics} from './input-helpers.js';
+import {clickInputAction,importRecoveryMatrix,runRecovery,showDiagnostics} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
 // These scenarios exercise manual analysis; automatic imports have their own suite.
@@ -14,7 +14,7 @@ test('hundreds of complete candidates do not push export and diagnostics down th
  import {execute} from './engine/js/engine.js';let runs=0;
  self.onmessage=({data})=>{const result=JSON.parse(execute(data.request));if(data.request.action==='recover'&&result.candidates?.length){runs++;const base=result.candidates[0];result.candidates=Array.from({length:runs===1?401:2},(_,i)=>({...base,text:'Candidate '+String(i+1).padStart(3,'0')+' '+('complete payload '.repeat(120))+' END-'+(i+1)}));}self.postMessage({id:data.id,result});};self.postMessage({ready:true});
  `}));
- await page.goto('/');await clickInputAction(page,'#demo');await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);await expect(page.locator('#resultCount')).toHaveText('401');
+ await page.goto('/');await importRecoveryMatrix(page);await expect(page.locator('#recover')).toBeEnabled();await runRecovery(page);await expect(page.locator('#resultCount')).toHaveText('401');
  await expect(page.locator('#candidateDialog')).not.toBeVisible();await expect(page.locator('#copyPayload')).toBeVisible();await expect(page.locator('#exportPng')).toBeVisible();
  await page.locator('#browseCandidates').click();await expect(page.locator('#candidates .candidate')).toHaveCount(20);await expect(page.locator('#candidatePageStatus')).toHaveText('1–20 / 401');
  await page.locator('#candidateNext').click();await expect(page.locator('#candidatePageStatus')).toHaveText('21–40 / 401');
