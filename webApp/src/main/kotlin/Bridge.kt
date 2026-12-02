@@ -128,7 +128,7 @@ object Bridge {
     }
     private val engine=RecoveryEngine()
     internal var resultFormatter: (() -> Any?)? = null
-    @JvmStatic @JSExport fun version(): String = "QRevy 0.22.1"
+    @JvmStatic @JSExport fun version(): String = "QRevy 0.22.2"
     @JvmStatic @JSExport fun execute(o: JSObject): String = try {
         Interop.resetNativeScan(o)
         AppLanguageManager.current=if(o.str("language","ja")=="ja") AppLanguage.JAPANESE else AppLanguage.ENGLISH

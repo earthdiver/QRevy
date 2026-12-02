@@ -170,7 +170,7 @@ const translations={
 '使い方':'How to use','画像かTXT行列を読み込む。':'Import an image or TXT matrix.','QRのバージョン、四隅、Finderの向きを確認。':'Confirm QR version, corners and Finder orientation.',
 '損傷箇所を ?、分かるセルを 0 / 1 に編集。':'Set damaged modules to ? and known modules to 0 or 1.','修復を実行し、候補の全文と根拠を比較。':'Run recovery and compare complete candidates and evidence.',
 '不明なURLを自動で開くことはありません。画像と作業は端末内で処理し、サーバーへ送信しません。ブラウザーのデータ削除や空き容量不足で保存内容が消える場合があります。':'Recovered URLs never open automatically. Images and workspaces are processed locally without uploads. Browser data deletion or storage pressure may remove saved work.',
-'修復エンジン: QRevy v0.22.1 / Apache-2.0':'Recovery engine: QRevy v0.22.1 / Apache-2.0','権利表示':'Notices','依存ライブラリ':'Dependencies','ヘルプ':'Help',
+'修復エンジン: QRevy v0.22.2 / Apache-2.0':'Recovery engine: QRevy v0.22.2 / Apache-2.0','権利表示':'Notices','依存ライブラリ':'Dependencies','ヘルプ':'Help',
 '自動保存できません。作業をファイルに書き出してください。':'Autosave failed. Export a workspace backup.','保存した作業はまだありません。':'No saved workspaces yet.','削除':'Delete','作業を再開しました。':'Workspace restored.','全文をコピーしました':'Copied complete text',
 '条件を満たす候補が見つかりませんでした。向き・不明セル・設定を確認してください。':'No candidates satisfy the selected conditions. Check orientation, erased modules and recovery settings.'
 };
