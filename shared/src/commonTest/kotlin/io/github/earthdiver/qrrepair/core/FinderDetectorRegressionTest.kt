@@ -53,9 +53,27 @@ class FinderDetectorRegressionTest {
         assertTrue(finder != null, "finder should be detected in a binary image")
         assertTrue(abs(finder!!.moduleSize - 10.0) < 0.75, "module pitch drifted to ${finder.moduleSize}")
         assertTrue(
-            PointD(finder.centerX, finder.centerY).distanceTo(PointD(85.0, 85.0)) < .75,
+            PointD(finder.centerX, finder.centerY).distanceTo(PointD(84.5, 84.5)) < .75,
             "complete finder center drifted to (${finder.centerX}, ${finder.centerY})",
         )
+    }
+
+    @Test
+    fun completeFinderUsesPixelCentersForOddAndEvenModuleWidths() {
+        for (pitch in listOf(2, 3, 4, 5, 8, 10)) {
+            val source = pureFinderImage(scale = pitch)
+            // Integer image coordinates denote pixel centers, including both ends of each run.
+            val expected = 8.5 * pitch - .5
+            for (local in listOf(false, true)) {
+                val detector = FinderDetector(source)
+                val finder = if (local) detector.detectNear(PointD(expected + pitch, expected - pitch),
+                    searchRadius = 4.0 * pitch) else detector.detect(maxCandidates = 2).firstOrNull()
+                assertTrue(finder != null, "pitch=$pitch local=$local: finder missing")
+                assertEquals(expected, finder.centerX, 1e-9, "pitch=$pitch local=$local: horizontal center")
+                assertEquals(expected, finder.centerY, 1e-9, "pitch=$pitch local=$local: vertical center")
+                assertEquals(pitch.toDouble(), finder.moduleSize, 1e-9, "pitch=$pitch local=$local: module pitch")
+            }
+        }
     }
 
     @Test
@@ -76,15 +94,16 @@ class FinderDetectorRegressionTest {
         }
 
         val finder = FinderDetector(LumaImage(base.width, base.height, pixels)).detect(maxCandidates = 4)
-            .minByOrNull { PointD(it.centerX, it.centerY).distanceTo(PointD(85.0, 85.0)) }
+            .minByOrNull { PointD(it.centerX, it.centerY).distanceTo(PointD(84.5, 84.5)) }
         assertTrue(finder != null)
-        assertTrue(PointD(finder!!.centerX, finder.centerY).distanceTo(PointD(85.0, 85.0)) < 1.0)
+        assertTrue(PointD(finder!!.centerX, finder.centerY).distanceTo(PointD(84.5, 84.5)) < 1.0,
+            "nearby core displaced the center to (${finder.centerX}, ${finder.centerY})")
     }
 
     @Test
     fun approximateTapIsRefinedToSubModuleFinderCenter() {
         val image = pureFinderImage(scale = 10)
-        val expected = PointD(85.0, 85.0)
+        val expected = PointD(84.5, 84.5)
         val finder = FinderDetector(image).detectNear(PointD(108.0, 66.0), searchRadius = 45.0)
 
         assertTrue(finder != null, "finder should be recovered near a rough tap")
@@ -100,7 +119,7 @@ class FinderDetectorRegressionTest {
             .detect(maxCandidates = 2).firstOrNull()
 
         assertTrue(finder != null, "a gray erasure surrounding a known finder must not be classified as black")
-        assertTrue(PointD(finder!!.centerX, finder.centerY).distanceTo(PointD(85.0, 85.0)) < 3.0)
+        assertTrue(PointD(finder!!.centerX, finder.centerY).distanceTo(PointD(84.5, 84.5)) < 3.0)
     }
 
     @Test
@@ -118,7 +137,7 @@ class FinderDetectorRegressionTest {
         }
         val finder = FinderDetector(LumaImage(size, size, pixels)).detect(maxCandidates = 2).firstOrNull()
         assertTrue(finder != null, "finder core should seed detection even when its outer ring is missing")
-        assertTrue(PointD(finder!!.centerX, finder.centerY).distanceTo(PointD(85.0, 85.0)) < 3.0)
+        assertTrue(PointD(finder!!.centerX, finder.centerY).distanceTo(PointD(84.5, 84.5)) < 3.0)
     }
 
     private fun pureFinderImage(scale: Int, background: Int = 255): LumaImage {

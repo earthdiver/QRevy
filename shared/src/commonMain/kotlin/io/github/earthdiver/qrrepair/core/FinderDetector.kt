@@ -88,7 +88,8 @@ class FinderDetector(
                 val lengths = IntArray(5) { r[it].length }
                 val ratio = ratioScore(lengths) ?: continue
                 val total = lengths.sum()
-                val cx = r[0].start + lengths[0] + lengths[1] + lengths[2] / 2.0
+                // Match the vertical and partial-run checks: average the first and last pixel centers.
+                val cx = r[2].start + (r[2].length - 1) / 2.0
                 if (!accept(cx, y.toDouble())) continue
                 val vertical = crossCheckVertical(cx.toInt(), y, total) ?: continue
                 val cy = vertical.first
