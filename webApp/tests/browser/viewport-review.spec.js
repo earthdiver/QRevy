@@ -18,7 +18,7 @@ async function photo(page,shape='square'){
  if(shape!=='square'){await expect(page.locator('#cropApply')).toBeEnabled();await page.locator('#cropAll').click();}
  await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
 }
-const size=page=>page.evaluate(()=>{const r=id=>{const e=document.getElementById(id),b=e.getBoundingClientRect();return {width:b.width,height:b.height,scrollLeft:e.scrollLeft,scrollTop:e.scrollTop};};return {canvas:r('canvas'),viewport:r('canvasScroll'),dock:r('previewDock'),zoom:document.getElementById('zoomLabel').textContent};});
+const size=page=>page.evaluate(()=>{const r=id=>{const e=document.getElementById(id),b=e.getBoundingClientRect();return {width:b.width,height:b.height,clientWidth:e.clientWidth,scrollLeft:e.scrollLeft,scrollTop:e.scrollTop};};return {canvas:r('canvas'),viewport:r('canvasScroll'),dock:r('previewDock'),zoom:document.getElementById('zoomLabel').textContent};});
 async function expectContentHeight(page){
  await expect.poll(()=>page.evaluate(()=>{
   const viewport=document.getElementById('canvasScroll'),style=getComputedStyle(viewport),canvas=document.getElementById('canvas');
@@ -106,7 +106,7 @@ for(const shape of ['square','landscape','portrait'])test(`${shape} preview foll
    await page.locator('#zoomIn').click();await expectContentHeight(page);
    expect((await size(page)).canvas.width).toBeCloseTo(fitted.canvas.width*1.5**(i+1),0);
   }
-  const enlarged=await size(page);expect(enlarged.viewport.height).toBeCloseTo(enlarged.viewport.width,0);
+  const enlarged=await size(page);expect(enlarged.viewport.height).toBeCloseTo(enlarged.viewport.clientWidth,0);
   for(let i=0;i<7;i++){
    await page.locator('#zoomOut').click();await expectContentHeight(page);
    expect((await size(page)).viewport.width).toBeCloseTo(fitted.viewport.width,0);
@@ -155,4 +155,49 @@ for(const width of [320,390,430])test(`cell editing actions scroll below the pin
  await page.locator('#cellSourceHelp').scrollIntoViewIfNeeded();
  const dock=await page.locator('#previewDock').boundingBox(),header=await page.locator('body > header').boundingBox();
  expect(Math.abs(dock.y-header.y-header.height)).toBeLessThan(2);
+});
+
+
+test('desktop previews settle after narrowing the window with native scrollbars',async({playwright,browserName,isMobile,baseURL})=>{
+ test.skip(browserName!=='chromium'||isMobile,'Exercise Chromium with space-consuming desktop scrollbars.');
+ // Headless Chromium normally hides the scrollbars that affect layout on Windows.
+ const browser=await playwright.chromium.launch({ignoreDefaultArgs:['--hide-scrollbars']});
+ try {
+  const page=await browser.newPage({baseURL,locale:'ja-JP',viewport:{width:1440,height:900}});
+  await page.addInitScript(()=>{localStorage.setItem('qrevy-automatic-repair','false');localStorage.setItem('qrevy-language','ja');});
+  await photo(page);
+  expect(await page.evaluate(()=>{
+   const probe=document.createElement('div');probe.style.cssText='position:fixed;width:100px;height:100px;overflow:scroll';
+   document.body.append(probe);const width=probe.offsetWidth-probe.clientWidth;probe.remove();return width;
+  })).toBeGreaterThan(0);
+  async function expectSettled(){
+   const frames=await page.evaluate(async()=>{
+    const frames=[];
+    for(let i=0;i<50;i++){
+     await new Promise(requestAnimationFrame);
+     const canvas=document.getElementById('canvas').getBoundingClientRect(),viewport=document.getElementById('canvasScroll').getBoundingClientRect();
+     if(i>=10)frames.push([canvas.width,canvas.height,canvas.x,canvas.y,viewport.width,viewport.height]);
+    }
+    return frames;
+   });
+   for(let column=0;column<frames[0].length;column++){
+    const values=frames.map(frame=>frame[column]);
+    expect(Math.max(...values)-Math.min(...values),`Preview coordinate ${column} must settle at width ${page.viewportSize().width}`).toBeLessThan(.5);
+   }
+  }
+  for(const width of [1440,1100,960,800,700,600,1100,1440]){
+   await page.setViewportSize({width,height:900});
+   for(const mode of ['imageView','matrixView']){
+    await page.locator('#'+mode).click();await expectSettled();
+   }
+  }
+  await page.setViewportSize({width:1100,height:900});
+  for(const tab of ['input','edit','results']){
+   await page.locator(`.steps [data-tab="${tab}"]`).click();
+   await page.locator('#imageView').click();
+   for(const action of ['zoomIn','zoomOut','fitView']){
+    await page.locator('#'+action).click();await expectSettled();
+   }
+  }
+ } finally {await browser.close();}
 });

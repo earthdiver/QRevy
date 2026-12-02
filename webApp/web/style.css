@@ -24,7 +24,8 @@ dialog .card-heading>button{flex:0 0 auto}
 #imageQuickActions{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}#imageSettings{margin-top:8px}#imageSettings label{margin:10px 0}#imageSettings .two-col{margin:8px 0}
 #resultInspection summary{padding:8px 0}#resultCellDetail{max-height:140px;overflow:auto;margin:0;font-size:12px}
 .viewer-run{padding:10px 18px;border-top:1px solid var(--line)}.viewer-run .primary{min-height:44px;padding:10px 16px}
-.has-work #canvasScroll{min-height:0;max-height:52dvh;padding:16px}.view-toolbar button{min-height:44px}
+/* Reserve native scrollbar space so fitting the image cannot change its available width. */
+.has-work #canvasScroll{min-height:0;max-height:52dvh;padding:16px;scrollbar-gutter:stable}.view-toolbar button{min-height:44px}
 @media(max-width:700px){.has-work main{padding:8px 10px 0}.has-work .steps{margin-bottom:8px}.has-work .viewer .card-heading{padding:12px 14px 0;margin-bottom:8px}.has-work .viewer .eyebrow{display:none}.view-toolbar{padding:0 10px 6px;gap:4px}.view-toolbar button{padding:6px 9px}.viewer-context{padding:8px 10px}.has-work #canvasScroll{max-height:38dvh;padding:10px}.viewer-run{padding:8px 10px}.selection-line{gap:4px}.selection-line .selection{font-size:11px}#editorActions summary{padding:4px 0;min-height:36px}.display-toggles{gap:0 10px}.display-toggles .check{font-size:11px}#resultCellDetail{max-height:110px}.viewer-context .candidate-picker{font-size:11px;gap:6px}.edit-history-actions .two-col button{padding:6px;font-size:11px}}
 
 .image-adjustment-body{max-height:32dvh;overflow:auto;overscroll-behavior:contain;padding:0 4px 8px;scrollbar-gutter:stable}#imageSettings .image-adjustment-body>label{margin:7px 0}.image-adjustment-body>details{border-top:1px solid var(--line);margin-top:12px}
