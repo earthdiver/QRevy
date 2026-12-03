@@ -157,7 +157,7 @@ test('corner drags keep the finger offset resample after cancellation and protec
   await photo(page);const before=await settings(page),c=page.locator('#canvas');await c.scrollIntoViewIfNeeded();let b=await c.boundingBox();
   const sx=b.x+before.quad[4]/232*b.width+8,sy=b.y+before.quad[5]/232*b.height+8;
   await page.mouse.move(sx,sy);await page.mouse.down();await page.mouse.move(sx+10,sy,{steps:4});await page.mouse.up();await expect(page.locator('#recover')).toBeEnabled();
-  const moved=await settings(page);expect(moved.quad[4]-before.quad[4]).toBeCloseTo(10*232/b.width,1);expect(moved.quad[5]).toBeCloseTo(before.quad[5],1);
+  const moved=await settings(page);expect(moved.lmEnabled).toBe(true);expect(moved.lmBaseQuad[4]-before.quad[4]).toBeCloseTo(10*232/b.width,1);expect(moved.lmBaseQuad[5]).toBeCloseTo(before.quad[5],1);
   await c.scrollIntoViewIfNeeded();b=await c.boundingBox();const cx=b.x+moved.quad[4]/232*b.width,cy=b.y+moved.quad[5]/232*b.height;
   await page.mouse.move(cx,cy);await page.mouse.down();await page.mouse.move(cx-15,cy,{steps:4});await c.dispatchEvent('pointercancel',{pointerId:1,pointerType:'mouse'});await page.mouse.up();await expect(page.locator('#recover')).toBeEnabled();
   const cancelled=await settings(page);expect(cancelled.grid).toHaveLength(441);expect(cancelled.grid[440][0]).toBeCloseTo(cancelled.quad[4],3);expect(cancelled.grid[440][1]).toBeCloseTo(cancelled.quad[5],3);
@@ -205,8 +205,9 @@ test('switching a moved corner drag to two-finger zoom commits matching samples'
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect(page.locator('#recover')).toBeEnabled();
   const after=await settings(page);
-  expect(after.quad[4]).toBeCloseTo(before.quad[4]-15*232/b.width,1);
-  expect(after.quad[5]).toBeCloseTo(before.quad[5]-15*232/b.height,1);
+  expect(after.lmEnabled).toBe(true);
+  expect(after.lmBaseQuad[4]).toBeCloseTo(before.quad[4]-15*232/b.width,1);
+  expect(after.lmBaseQuad[5]).toBeCloseTo(before.quad[5]-15*232/b.height,1);
   expect(after.grid).toHaveLength(441);
   expect(after.grid[440][0]).toBeCloseTo(after.quad[4],3);
   expect(after.grid[440][1]).toBeCloseTo(after.quad[5],3);

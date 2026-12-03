@@ -131,7 +131,8 @@ test('physical arrow keys move the selected editable image corner',async({page})
  await photo(page);const before=(await state(page)).settings.quad;await page.locator('#canvas').scrollIntoViewIfNeeded();
  const pos=await page.locator('#canvas').evaluate((c,q)=>{const r=c.getBoundingClientRect();return {x:q[4]*r.width/Number(c.dataset.imageWidth),y:q[5]*r.height/Number(c.dataset.imageHeight)};},before);
  await page.locator('#canvas').click({position:pos});await page.keyboard.press('ArrowRight');await idle(page);
- const after=(await state(page)).settings.quad;expect(after[4]).toBeGreaterThan(before[4]);expect(after[5]).toBeCloseTo(before[5],8);
+ const after=(await state(page)).settings;expect(after.lmEnabled).toBe(true);
+ expect(after.lmBaseQuad[4]).toBeGreaterThan(before[4]);expect(after.lmBaseQuad[5]).toBeCloseTo(before[5],8);
 });
 
 test('small-screen preview controls remain reachable without pinning the editing dock',async({page})=>{

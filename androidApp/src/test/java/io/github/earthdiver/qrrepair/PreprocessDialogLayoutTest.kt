@@ -247,6 +247,9 @@ class PreprocessDialogLayoutTest {
             val mirror = findExactText(decor, "入力画像を鏡像として処理する") as CheckBox
             assertFalse(mirror.isChecked)
             mirror.performClick()
+            (MainActivity::class.java.getDeclaredField("executor").apply { isAccessible = true }
+                .get(activity) as ExecutorService).submit {}.get(30, TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idle()
             findExactText(decor, "保存")!!.performClick()
             val saved = settingsField.get(activity) as PreprocessSettings
             assertTrue(saved.mirroredInput)
@@ -263,6 +266,9 @@ class PreprocessDialogLayoutTest {
             val restored = findExactText(reopened.window!!.decorView, "入力画像を鏡像として処理する") as CheckBox
             assertTrue(restored.isChecked)
             restored.performClick()
+            (MainActivity::class.java.getDeclaredField("executor").apply { isAccessible = true }
+                .get(activity) as ExecutorService).submit {}.get(30, TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idle()
             findExactText(reopened.window!!.decorView, "保存")!!.performClick()
             val normal = settingsField.get(activity) as PreprocessSettings
             assertFalse(normal.mirroredInput)

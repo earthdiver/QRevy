@@ -304,6 +304,8 @@ class TextMatrixWorkspaceTest {
                 assertEquals(if (enabled) initial.manualFinders.mapKeys { it.key.transposed() } else initial.manualFinders,
                     overlay.finderPoints())
             }
+            (field("executor").get(activity) as ExecutorService).submit {}.get(30, TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idle()
             label(root, "保存").performClick()
             val saved = field("preprocessSettings").get(activity) as PreprocessSettings
             assertTrue(saved.mirroredInput)
