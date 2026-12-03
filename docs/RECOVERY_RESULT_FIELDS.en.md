@@ -28,7 +28,7 @@ The result list combines candidates from all reading attempts, retaining up to 2
 
 Each distinct recovered QR counts once. **Calculation methods yielding this QR** describes the methods and reading attempts that produced it.
 
-The distinct-content count compares encoded QR data, rather than displayed text alone. For example, two candidates that encode `ABC` differently can display the same text and still count as different contents.
+The number of **distinct data codeword sequences** compares the encoded data, not only the displayed text. For example, two candidates that encode `ABC` differently display the same text but count as two sequences.
 
 Copying content and candidate-agreement analysis require decoded candidates. Displaying and copying content preserve the complete recovered string, including when it is interpreted as a web address (URL) or contact.
 
@@ -49,7 +49,7 @@ When a candidate is selected from multiple trials, the result summary shows the 
 | Search was interrupted by the user. | Checks remaining at interruption were not performed. Memory limits and internal errors have their own explanations. |
 | Unknown-bit combinations exceeded this calculation's enumeration range. | The calculation could not determine candidate existence beyond its range. Format records identify the affected ECC/masks. Other explanations identify missing header information, unresolved star assignments, or calculations that could not correct the observed input. |
 | Search completion could not be determined. | Execution records are insufficient. Missing reasons are stated explicitly rather than inferred to be timeouts or normal completion. |
-| Others omitted / Candidates omitted (retention limit) | Some candidates already found are absent from the list and cannot be selected. This is separate from unfinished searching. |
+| Showing N highest-ranked candidates (others omitted) / Candidates omitted: yes (retention limit) | Some candidates already found are absent from the list and cannot be selected. This is separate from unfinished searching. |
 
 In detailed analysis, list decoding has a cumulative time allowance of **600 seconds (10 minutes) per repair**, excluding ordinary searches. Known-bit error search has a separate cumulative allowance of 30 seconds and one million trials. When it runs, its trial count is shown; reaching its time or trial limit is reported as a reason combinations remain unchecked. Quick automatic repair uses separate [time allowances and retry limits](RECOVERY_STRATEGY.en.md#time-and-resource-limits).
 
@@ -117,7 +117,7 @@ Method names describe how candidate values were calculated, often separately for
 | Method | Meaning |
 | --- | --- |
 | Conventional RS | Fills unknown codewords and corrects wrong values within the usual RS range. Any codeword containing an unknown bit is treated as an erasure. |
-| Temporary erasure of image-derived codewords | Conventional RS is retried with the listed codewords in the block treated as erasures for this calculation only. Mismatches are counted against the original known bits. |
+| Conventional RS with temporary image erasures | Conventional RS is retried with the listed codewords in the block treated as erasures for this calculation only. Mismatches are counted against the original known bits. |
 | Partial-bit constraints | Solves for unknown bits while preserving the known bits at that stage. It cannot correct a wrong known bit. |
 | Known-bit error search | Hypothesizes error positions in known bits and solves for unknown bits using the values after those flips. This is separate from conventional RS and list decoding. |
 | Bit search / priority-cell bit search | Tries `0 / 1` assignments for selected unknown bits before further checks. Priority-cell search uses cells marked `*`. Trial values are assumptions. |
@@ -167,17 +167,19 @@ A cell's details distinguish its input value, final value, main reason, and supp
 
 | Repair-reason border | Category | Meaning |
 | --- | --- | --- |
-| Green | QR structure | The selected version and format determine the value, such as a square finder pattern or format-information cell. This depends on those selections being correct. |
+| Green | QR structure | The selected version and format determine the value, as in a finder pattern, separator, timing pattern, alignment pattern, version information, the fixed dark module, or remainder bits. This depends on those selections being correct. |
+| Ochre | Format information | The selected error-correction level and mask determine the value of a format-information cell. This depends on those selections being correct. |
 | Orange | RS | **RS erasure recovery** fills an input `?`; **RS error correction** changes an input `0` or `1`. |
 | Purple | Payload constraint | Rules for the QR's content, length, end marker, or padding (data filling unused space after the content) supplied the value. It may depend on an assumed data structure. |
 | Magenta | Bit-level candidate search | The search tried `0 / 1` values for unknown bits within a limit. |
 | Blue | User edit | The user specified the value or its source. **Input** shows whether it was fixed, tentative, or fixed with correction allowed. |
+| Gray | Other | No more specific category applies; the reason is shown as **Repair**. |
 
 Cells recovered through known-bit error search show that method name. Cells changed as hypothesized error positions also identify that change.
 
 **Supporting evidence** supports the final value. For example, if a structure rule fills `0` and RS later changes it to `1`, the earlier `0` appears only as intermediate history.
 
-**Single-segment terminator and padding forcing** reports whether that setting was enabled and applied to this candidate. A generic **Repair** reason means that no more specific category is available. Relabeling a cell's source without changing its value does not highlight it as changed.
+**Single-segment terminator and padding forcing** reports whether that setting was enabled and applied to this candidate. Relabeling a cell's source without changing its value does not highlight it as changed.
 
 **After removing the QR mask** shows before/after codeword values, with `?` for unknown bits and brackets around the selected bit.
 

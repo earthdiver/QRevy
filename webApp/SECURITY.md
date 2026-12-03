@@ -1,11 +1,19 @@
 # Security
 
-[日本語](SECURITY.ja.md)
+English | [Japanese](SECURITY.ja.md)
 
-A recovered candidate is not guaranteed to match the original content. Independently verify important information. Decoded content is displayed as text; embedded addresses are never opened automatically.
+This policy describes QRevy PWA, the browser version. See [Android app security](../SECURITY.md) for the Android app and for reporting vulnerabilities.
 
-Workspace files are checked for valid format and integrity when imported. These checks do not establish who supplied a file or whether its contents are authentic. When attaching a source image to a QRR, verify that it is the corresponding image.
+A recovered candidate is not guaranteed to match the original content. Independently verify important information before using it. Recovered content is displayed as text, and web addresses in it never open automatically.
 
-Serve the app over HTTPS and apply the supplied `dist/_headers` settings or their equivalent on your host. Keep your browser and operating system up to date.
+## Workspace files
 
-Do not include private QR codes or photos in public bug reports. Provide a sample that reproduces the issue. See [Privacy](PRIVACY.md) for information about stored data.
+When you open a workspace file (`.qrpwa`, or the Android-compatible `.qrr`), the app checks its format and integrity. These checks do not show who created the file or whether its contents are genuine. When you attach a source image to a `.qrr` file, make sure it is the image that file was made from.
+
+## Hosting
+
+Serve the app over HTTPS and apply the supplied `dist/_headers` settings, or equivalent settings, on your web server. Keep your browser and operating system up to date.
+
+## Reporting problems
+
+Do not include private QR codes or photos in public bug reports. Use an independently generated QR code that reproduces the problem. See [Privacy](PRIVACY.md) for how data is stored.

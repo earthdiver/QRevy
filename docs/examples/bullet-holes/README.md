@@ -1,12 +1,12 @@
 # Recovery example: a QR code with holes
 
-English | [日本語](README.ja.md)
+English | [Japanese](README.ja.md)
 
 | Before repair | After repair | Filled and corrected cells |
 | --- | --- | --- |
 | ![Synthetic QR with irregular holes and black damage](before.png) | ![Recovered QR](after.png) | ![Filled cells in blue and corrected cells in orange](details.png) |
 
-This synthetic example adds holes and black edge damage to a clean QR image. Of its 841 cells, 503 (59.8%) are erased. Blue marks filled cells; orange marks the one cell corrected for black damage.
+This synthetic example adds holes and black edge damage to a clean QR image. Of its 841 cells, 503 (59.8%) are unknown (`?`). Blue marks the filled cells; orange marks the one cell corrected because of black damage.
 
 Forcing the single-segment terminator and padding, together with one priority bit, returns one candidate matching the original QR code. Its complete text is:
 
@@ -21,7 +21,7 @@ QRevy app: recovered QR.
 3. Keep automatic thresholds enabled. Enter the values for the 62 cells listed below, then choose **Tentative (correctable)** for those edits. Leave the other 503 unknown cells as `?`.
 4. Mark the unknown cell at **row 29, column 29** with `*` for priority search. The default limit of four cells is sufficient.
 5. Leave **Force single-segment terminator and padding** off and run repair: **Save & repair** in Classic or **Repair** in Modern. The initial search returns no candidates and offers a retry.
-6. Choose **Retry this time only**. The retry returns one candidate matching the original QR.
+6. Choose **Retry this time only**. The retry returns one candidate matching the original QR code.
 
 You can also enable **Force single-segment terminator and padding** manually before running repair to obtain the same QR. The settings below describe detailed analysis with the one-time retry.
 
@@ -91,6 +91,6 @@ These results use detailed analysis with the input and settings above.
 
 ### Verification conditions
 
-Erasures and tentative values are derived from the damaged image. A cell is erased when all nine centers of its 3×3 subcells lie inside the gray holes. The priority cell is the first bit of the mode indicator, which identifies how the content is encoded.
+Unknown cells and tentative values are derived from the damaged image. A cell is unknown when all nine centers of its 3×3 subcells lie inside the gray holes. The priority cell is the first bit of the mode indicator, which identifies how the content is encoded.
 
 Conventional RS and conventional RS with the default 12-bit assignment search cannot decode this input; partial-bit constraints recover it. Even after the correct priority assignment and forced terminator and padding are applied, 35 codewords remain erased. Reducing that to the conventional RS capacity of 26 requires at least 14 assigned bits. See the [recovery strategy](../../RECOVERY_STRATEGY.en.md) for these methods.

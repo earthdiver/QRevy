@@ -2,7 +2,7 @@
 
 English | [Japanese](PRIVACY.ja.md)
 
-This policy describes the Android app. See [PWA privacy](webApp/PRIVACY.md) for browser storage and network behavior.
+This policy covers the Android app. For the browser version, see [QRevy PWA privacy](webApp/PRIVACY.md).
 
 QRevy processes QR codes locally on your Android device. The app does not request the Internet permission.
 

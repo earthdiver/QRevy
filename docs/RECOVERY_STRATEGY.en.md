@@ -160,11 +160,25 @@ For each cell, brightness is measured at a 3×3 set of points offset by −0.16,
 
 The maximum brightness classified as black and the minimum brightness classified as white are the two thresholds. A cell value is assigned only when the measured minimum and maximum both classify as black or both as white. Values between the thresholds, or classifications that change with small position shifts, produce `?`. A cell is also unknown if fewer than five of the nine points can be measured within the image at a sampling position.
 
-Automatic thresholds use cells with known black or white values in Finders, their surrounding white separators, timing patterns, and alignment patterns. The app checks measurements against these patterns across multiple regions and determines two thresholds shared by the entire grid. If measurements are insufficient or do not fit the patterns, it uses provisional values obtained from the whole image.
+Automatic thresholds use cells with known black or white values in Finders, their surrounding white separators, timing patterns, and alignment patterns. The app checks measurements against these patterns across multiple regions and determines two thresholds shared by the entire grid. If too few pattern cells give consistent measurements, it instead estimates black and white levels from the brightness histogram of the image pixels at the grid's sampling points. When a distinct gray peak lies between them, it uses three groups (black, gray, and white) and treats the gray range as unknown (`?`). Original pixel values are used rather than per-cell averages, so a slightly displaced grid does not create artificial gray levels at black/white edges. If that also fails, it uses provisional values estimated from the whole image.
 
 When thresholds are set manually, the same thresholds are used during grid refinement.
 
 Enabling the option to treat colored areas as unknown marks cells belonging to automatically detected color groups as `?`. These groups are formed by clustering similar colors in the image.
+
+### Detecting large uniform regions
+
+**Treat large uniform 0/1 regions as unknown (?)** handles paper, glare, ink, or other objects that cover part of the code and are read as one value. Masked QR data rarely forms large uniform blocks, so the app marks a region as `?` when all of the following hold:
+
+| Rule | Detail |
+| --- | --- |
+| Start | A uniform 5×5 block of `0` or of `1` starts a region. Smaller blocks, which ordinary data can produce, do not. |
+| Growth | The region grows only through uniform 3×3 windows connected to it, so protrusions and links narrower than three cells are not included. |
+| Function patterns | Finder, separator, timing, and alignment cells count as evidence only when they contradict their expected value, so intact patterns alone cannot create a region. Covered pattern cells become `?` and are restored by structural repair. Regions separated only by one or two intact pattern cells, such as a timing pattern, are joined. |
+| Brightness | Each region is checked separately. If it is clearly darker or lighter than other cells read as the same value, its boundary follows that brightness: cells that look ordinary are excluded, and adjacent cells or separate groups of at least three cells with the region's brightness are added regardless of width. |
+| Shadows | Each cell is compared with nearby ordinary cells, so shadows and uneven lighting that clearly differ from the covered area stay readable. A shadow with the same brightness as the covered area cannot be distinguished. |
+
+Brightness is used only to decide which cells become `?`; thresholds and color groups are unchanged. Manual edits, including fixed cells, take precedence over these marks.
 
 ## 3. From format information to RS blocks
 
@@ -481,7 +495,7 @@ With a zero error limit, one provably inconsistent RS block excludes that input,
 
 For images, determine orientation and try rotations and mirrors as needed. Enable LM and curved-grid correction without changing saved LM choices or grids. TXT matrices already specify cell positions and values, so skip automatic thresholds, LM correction, and curved-grid correction.
 
-Quick automatic image repair samples cells with **Treat large uniform 0/1 regions as unknown (?)** ON. Covered Finder, timing, and other function patterns are included; manual FIXED edits remain protected. The option stays ON when opening detailed analysis. This image-region detection does not apply to TXT matrices. See the [User Guide](USER_GUIDE.en.md#2-adjust-the-image-and-grid) for its detection conditions and limits.
+Quick automatic image repair samples cells with **Treat large uniform 0/1 regions as unknown (?)** ON. Covered Finder, timing, and other function patterns are included; cells set to **Fixed (no correction)** remain protected. The option stays ON when opening detailed analysis. This image-region detection does not apply to TXT matrices. See [Detecting large uniform regions](#detecting-large-uniform-regions) for its detection rules.
 
 When at most two Finders can be verified and no alignment pattern is detected, quick automatic repair first tries applicable assumptions on the grid before LM correction. Under the same conditions, detailed analysis with LM enabled checks the grid before correction in addition to the displayed corrected grid. Both use the same manual edits, fixed cells, and explicit decoding conditions. Count Finders from image evidence, not manual assignments.
 

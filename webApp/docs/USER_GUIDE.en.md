@@ -1,228 +1,246 @@
 # QRevy PWA User Guide
 
-English | [日本語](USER_GUIDE.ja.md) | [README](../README.md)
+English | [Japanese](USER_GUIDE.ja.md)
 
-QRevy PWA (Progressive Web App, a web app that can be installed from a browser) attempts to recover damaged QR codes from images or manually entered readings. Each small square in a QR code is a **module**, also called a cell in some controls. The app supports QR Code Model 2, versions 1–40.
+QRevy PWA (Progressive Web App, a web app that can be installed from a browser) recovers damaged QR codes from images or from cell values you enter. It supports QR Code Model 2, versions 1–40.
+
+Each small square in a QR code is called a **cell** in this guide; the QR specification calls it a module. Some controls in the English interface also use "module".
 
 A recovered candidate is not guaranteed to match the original content. Independently verify important information before using it.
 
 ## 1. Open the app
 
-Open the app's HTTPS address in a browser on iPhone, Android, or a desktop computer. Installation is optional. To launch it from your home screen or app list, use the steps below.
+Open the app's HTTPS address in a browser on iPhone, Android, or a desktop computer. Installation is optional. To launch the app from your home screen or app list, install it as follows.
 
 | Device and browser | Installation |
 | --- | --- |
 | iPhone, Safari | Choose **Share → Add to Home Screen**. |
 | Android, Chrome | Choose the installation option in the browser menu and follow the prompts. |
-| Desktop, Chrome | Use the install icon in the address bar, or **Cast, save, and share → Install page as app** in the menu. |
+| Desktop, Chrome | Use the install icon in the address bar, or **Cast, save, and share → Install page as app** in the browser menu. |
 
-Menu names and installation support vary by browser. See the instructions for [Android](https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DAndroid) and [desktop](https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DDesktop). On a desktop computer, read "tap" in this guide as "click".
+Menu names and installation support vary by browser. See Google's instructions for [Android](https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DAndroid) and [desktop](https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DDesktop). On a desktop computer, read "tap" in this guide as "click".
 
-Before disconnecting, open **Menu → Help** and check for **Offline ready**. Initial loading and updates require a connection.
+Loading the app for the first time and receiving updates require a connection. Before going offline, open **Menu → Help** and check that **Offline ready** is shown.
 
-Use **English / 日本語** at the top to change languages. In **Menu → Help**, choose the appearance setting to select Classic or Modern for the next launch. The same menu contains version information, licenses, and privacy information.
-
-To try the workflow, select **Try a damaged sample** and move through input, module editing, and recovery results.
+| Control | Purpose |
+| --- | --- |
+| Language button at the top | Switches between English and Japanese. |
+| **Menu → Help** | Version information, licenses and privacy, and **Appearance (next launch)** for choosing Classic or Modern. |
 
 ## 2. Choose an input
 
-Select **Menu → Home** at the top of the screen to choose an image or workspace. You can also return from recovery results; your current work is retained. **Return to current workspace** takes you back to the previous screen. Select **Open a saved workspace** to resume saved work.
+Choose **Menu → Home** to open an image or workspace. Your current work is kept; **Return to current workspace** takes you back to it. To resume saved work, choose **Open a saved workspace**.
 
 | Input | Action |
 | --- | --- |
-| Photo or scan | Select **Select image**, then a file. |
-| Camera | Select **Take photo**. Camera availability and the selection screen depend on your device and browser. |
-| Text matrix | Select a text file using **TXT matrix**, or use **Paste a text matrix → Import text matrix**. |
-| Saved workspace | Use **Workspace** to open a `.qrpwa` or `.qrr` file. |
+| Photo or scan | Choose **Select image**, then a file of up to 32 MiB. |
+| Camera | Choose **Take photo**. Camera availability and the capture screen depend on your device and browser. |
+| Text matrix | Choose a text file with **TXT matrix**, or open **Paste a text matrix**, paste the text, and choose **Import text matrix**. |
+| Saved workspace | Choose **Workspace** and open a `.qrpwa` or `.qrr` file. |
 
-Use an image showing the entire code and its surrounding margin, with individual modules distinguishable. In the crop screen, drag a corner or edge to resize the selection, or drag inside it to move it. Select **Crop and analyze**. You can also adjust rotation, brightness, contrast, and color inversion. **Before** compares tones without undoing the adjustments that will be applied.
+Use an image that shows the whole code and its surrounding white margin, with individual cells distinguishable. On the crop screen, drag a corner or edge to resize the selection, or drag inside it to move it, then choose **Crop and analyze**. There you can also rotate the image with **Right 90°** and adjust brightness, contrast, and black/white inversion; **Before** shows the original tones for comparison without undoing your adjustments.
 
-The initial selection surrounds the detected code with a margin, or covers the whole image if detection fails. Analysis resolution uses the larger of the initial and selected crop sizes, limiting resolution changes when you narrow the selection.
+The initial selection surrounds the detected code with a margin, or covers the whole image if no code is detected. Narrowing the selection does not lower the analysis resolution below that of the initial selection.
 
-A text matrix contains only `0`, `1`, `?`, and `*`, with one character per module. The number of rows must equal the number of characters per row: 21 × 21 for version 1, 25 × 25 for version 2. Do not include spaces or separators.
+A text matrix uses one character per cell: `0`, `1`, `?`, or `*`. It has as many rows as characters per row: 21 × 21 for version 1, 25 × 25 for version 2, and so on. Do not include spaces or separators. The [text matrix templates](../../templates/text-matrices/README.md) have the correct size for each version.
 
-To adjust a text matrix as an image, use **Adjust as an image (new workspace)**. This creates an image from the original matrix and carries over manual edits. The original workspace can still be reopened from **Menu → Open a saved workspace**.
+To adjust a text matrix as an image, choose **Adjust as an image (new workspace)**. This creates an image from the matrix and carries over your cell edits. The original workspace remains available from **Open a saved workspace**.
 
 ### Quick automatic repair
 
-**Quick automatic repair** in the input panel starts enabled. The preference is retained across launches and applies to subsequent image, camera, and TXT matrix imports. For images and camera input, the app first attempts ordinary QR reading. A successful read opens a text result with Copy and Detailed analysis actions; it is not a repair candidate. The Ordinary reading result button reopens it while that workspace remains open. If ordinary reading fails, the app attempts a short automatic repair. When automatic repair is disabled, unreadable inputs open in the repair settings so you can review the grid and conditions before repairing.
+**Quick automatic repair** on the input screen is enabled by default. The setting is kept across launches and applies to later image, camera, and text matrix imports.
 
-Quick automatic image repair enables **Treat large uniform 0/1 regions as unknown (?)** and keeps it enabled when opening detailed analysis. This detection does not apply to TXT matrices. See [Tones and sampling](#tones-and-sampling) for its detection conditions and limits.
+For images and camera input, the app first tries ordinary QR reading. If it succeeds, the decoded text is shown with **Copy content**, **Detailed analysis**, and **Close**; this text is not a repair candidate. **Ordinary reading result** shows it again while the workspace is open. If ordinary reading fails, the app tries a short automatic repair. If Quick automatic repair is disabled, an unreadable input opens in the repair settings instead.
 
-Choose **Detailed analysis** during processing to stop automatic repair and adjust the grid or modules. Image imports open in image view. If loading is still in progress, the app finishes the necessary loading first.
+Quick automatic repair of an image turns on **Treat large uniform 0/1 regions as unknown (?)** (see [Tones and reading](#tones-and-reading)), and the setting stays on in detailed analysis.
+
+To stop automatic repair and adjust the grid or cells yourself, choose **Detailed analysis** during processing. If loading is still in progress, the screen changes when it finishes.
 
 | Result | Next action |
 | --- | --- |
-| A completed trial leaves one candidate | Review its content and conditions; continue to detailed analysis if needed. |
-| Repair failed | Review the reason, then inspect the grid or modules in detailed analysis. |
-| Time ran out | Retry with a ten-second limit. |
-| The ten-second retry also timed out | Retry without time limits. No further retry button is offered after this attempt. |
+| One candidate remains | Review its content and conditions. Continue to detailed analysis if needed. |
+| Repair failed | Review the reason, then check the grid or cells in detailed analysis. |
+| Time ran out | Choose **Retry with more time (10 seconds)**. |
+| The 10-second retry also ran out of time | Choose **Retry without time limits**. No further retry is offered. |
 
-Retries start from the same input and initial settings as the import. They are not narrowed to a failed attempt's orientation or polarity, and cover the same range as the first run. If the grid could not be estimated during import, retries estimate it again until estimation completes. The next retry reuses the completed grid. Even without time limits, an attempt can stop for insufficient memory or other reasons.
+A retry starts again from the same input and settings as the import. If the grid could not be estimated during import, the retry estimates it again; later retries reuse an estimated grid. Even without time limits, a retry can stop, for example when memory runs out.
 
-Retained candidates remain available in the repair result even when no single result is selected. Choosing a different candidate in the repair result changes only what is displayed.
+Candidates found by automatic repair remain available under **Repair result** even when no single result is selected. Choosing another candidate there changes only what is displayed.
 
-Detailed analysis starts from the grid, thresholds, and Finder roles estimated during import. If a retry estimates the grid, detailed analysis uses that grid. The orientation and polarity used by automatic attempts are not applied to detailed-analysis settings. If Finder roles could not be determined automatically, set the orientation as described in [Finder roles and orientation](#finder-roles-and-orientation) before repairing.
+Detailed analysis starts from the grid, thresholds, and Finder roles estimated during import, or from the grid estimated during a retry. The orientation and black/white interpretation tried by automatic repair are not copied into the settings. If no Finder role was assigned automatically, assign one before repairing (see [Finder roles and orientation](#finder-roles-and-orientation)).
 
-The conditions under which each candidate was found are recorded in the history. Candidates are recalculated under those conditions when you return to that history entry. Repair after changing detailed settings uses the changed settings.
+The history records the conditions under which each candidate was found, and reopening that history entry recalculates candidates under those conditions. Repairing after changing detailed settings uses the new settings.
 
-When needed, enable **Record quick automatic repair diagnostics** before importing. Open **Repair result → Quick automatic repair diagnostics** to review each attempt and use **Copy diagnostics** to copy the record.
+To record diagnostics for a bug report, enable **Record quick automatic repair diagnostics** before importing. Then open **Quick automatic repair diagnostics** in the repair result and choose **Copy diagnostics**.
 
 ## 3. Adjust the image and grid
 
+The repair settings are grouped under **Grid and orientation**, **Finder assignment**, **Grid correction**, and **Module sampling**, followed by **Additional image adjustments** and **Detailed recovery settings**.
+
 ### Version and corners
 
-1. Select **Image** and check **QR version**. Version 1 has 21 modules per side; each subsequent version adds four.
-2. Set **Assign Finder centers and logical roles** to **Select a role**, then align the orange points with the **centers of the outermost modules**, rather than the code's outer boundary or surrounding margin.
-3. For precise adjustments, select **Adjust corners with magnifier**. Choose a corner and movement step, use the arrows, then select **Apply**. Cancel discards changes made in this dialog.
-4. Switch to **Modules** and check that the grid matches the image.
+1. Select **Image** above the preview, then check **QR version**. Version 1 has 21 cells per side, and each higher version adds 4.
+2. Drag the orange corner points to the **centers of the outermost cells**, not to the outer edge of the code or its margin.
+3. For fine adjustment, choose **Adjust corners with magnifier**, select a corner and a step size, move it with the arrows, and choose **Apply**. Cancel discards the changes made in that dialog.
+4. Select **Modules** and check that the grid matches the image.
 
-Use **＋ / −** to zoom and **Pan/zoom** to move the image. On touch screens, you can also zoom and pan with two fingers. **Fit** returns to the full view.
+Use **＋** / **−** to zoom, **Pan/zoom** to move the image, and **Fit** to show the whole image. On a touch screen, you can also pinch and drag with two fingers.
 
-The overlaid **Finder and timing-pattern guides** help you choose the version manually. Finder patterns are the three large square position markers. Timing patterns are the alternating black and white modules between them. Adjust the version and corners until the guide sizes, positions, and alternating modules match the image. Before orientation is assigned, provisional Finder guides appear at all four corners. The guides alone may not establish the version when parts of the image are missing.
+**Estimate grid automatically** estimates the grid again from the image. Check its result against the image.
 
-**Changing the version clears module edits.** Check it before editing modules. Also review and adjust the result of **Detect grid** against the image.
+**Changing the version clears cell edits**, so check it before editing cells. To choose a version manually, compare the overlaid Finder and timing-pattern guides with the image. Finder patterns are the three large squares near the corners; timing patterns are the rows of alternating black and white cells between them. When parts of the image are missing, the guides alone may not identify the version.
+
+For a code photographed at an angle, align the four corners and choose **Rectify selection to a square**. **Remove perspective correction** undoes it. Finder assignments and cell edits are kept.
 
 ### Finder roles and orientation
 
-Select **Assign Finder centers and logical roles**, choose top left, top right, or bottom left, then tap the corresponding Finder's center. Roles refer to the upright QR code, which may differ from the photo's orientation.
+A Finder role tells the app which corner of the upright QR code a Finder belongs to. This can differ from its position in the photo. Recovery requires a confirmed orientation, set by automatic estimation or by at least one Finder role. If **Assign a Finder role.** is shown, assign one.
 
-Corners with a confirmed Finder center are green and protected from movement; orange corners can move. Green does not indicate reading confidence. If the center cannot be detected, an estimated or manually adjusted grid lets you assign only the role, leaving the corners movable. Review any confirmation prompt before applying the assignment; cancel keeps the previous state.
+- **Assign a role:** under **Finder assignment**, choose **Top left**, **Top right**, or **Bottom left**, then tap the center of that Finder. If the app asks for confirmation, check the message; Cancel keeps the previous state.
+- **No detectable center:** if an estimated or adjusted grid is available, the role is assigned without a measured center, and the corners stay movable.
+- **Remove a role:** choose **Clear**, then tap the green Finder marker. A role assigned without a center is removed with **Clear role without a center** in **Additional image adjustments → Image rotation and perspective**.
+- **Mirror image:** enable **Treat input image as mirrored** under **Grid and orientation**.
 
-Choose a role and use **Clear selected Finder** to remove its measured center, or **Clear role without a center** to remove a role-only assignment. **Clear all Finder assignments**, under **Finder assignment**, removes all assignments.
+Corners with a measured Finder center are green and cannot be dragged; orange corners can. Green does not indicate reading confidence.
 
-Use **Right 90°** or **Treat input image as mirrored** as needed and check the orientation. Orientation is assigned by automatic estimation or a Finder role. After clearing all assignments, assign at least one Finder role again. Recovery requires a confirmed orientation.
+**Classification**, directly below the preview, shows the current counts of `1`, `0`, `?`, and `*`.
 
-**Classification**, directly below the preview in the repair settings and cell editor, shows the current counts of `1`, `0`, `?`, and `*`.
+### Tones and reading
 
-### Tones and sampling
+Thresholds separate black, white, and unknown readings. **Set thresholds automatically** under **Module sampling** is on by default. To set them yourself, use the sliders or number fields for **Black maximum** and **White minimum**. Values are image brightness from 0 to 255; brightness between the two values is read as unknown. For example, 96 and 160 make intermediate tones unknown. Changing a value turns automatic thresholds off. Under inverted polarity, QR black has the higher brightness value, so the numbers change in the opposite direction to the sliders.
 
-Use **Additional image adjustments** to adjust brightness, contrast, and polarity. For a code with reversed black and white, choose **Thresholding → Inverted**.
+Readings update while you drag a threshold slider, and releasing it records one history step. Number fields apply when you confirm the value. Manual cell edits always take precedence over image readings.
 
-**Set thresholds automatically** starts enabled. Thresholds separate black, white, and unknown readings. Use the sliders or number fields. Numbers represent image brightness from 0 to 255. With normal polarity, keep **Black maximum < White minimum**. For example, values of 96 and 160 make intermediate tones unknown. Changing a value disables automatic thresholds. If the boundaries overlap, the other value is adjusted too. With inverted polarity, the brightness value for QR black is higher than for white, and numeric values change in the opposite direction to the sliders. Polarity confirmed by Finder patterns takes precedence. Manual module edits take precedence over image readings.
-
-When colored damage has been detected, enable **Treat detected color clusters as unknown (?)** if those areas should be unknown.
-
-Enable **Treat large uniform 0/1 regions as unknown (?)** when paper, glare, ink or another occluder made an area read as all `0` or all `1`. A uniform area at least 5×5 modules in size, together with the uniform 3×3 areas connected to it, becomes `?`; parts narrower than three modules are not included. Covered Finder, separator, timing and alignment patterns also become `?`. Intact patterns alone do not start a region. Structural repair restores known function patterns during recovery; manual FIXED edits remain protected. Each covered area is checked separately. When one is clearly darker or lighter than other modules read as the same color, its boundary follows that brightness, including narrower parts and separate groups of at least three modules with that brightness. Brightness is compared with the surrounding modules, so shadows and uneven lighting that clearly differ from the covered area stay readable. A shadow with the same brightness as the covered area cannot be told apart. This uses brightness only while deciding which modules become `?`; thresholds and color clusters stay unchanged. Smaller or narrower damage is not detected; mark it with manual edits. Quick automatic image repair enables this option and keeps it enabled when opening detailed settings. Other new inputs start with it disabled. Saved work retains your choice.
-
-Cell readings update automatically when you change the grid or sampling settings. Density-threshold sliders update module readings while you drag. Releasing the control records one history step. Number fields apply when committed. Manual module edits are preserved.
-
-### Grid refinement and image transforms
-
-**Grid correction** groups LM and curved-surface controls together. **Additional image adjustments** contains image rotation, perspective transforms, and **Save sampling image**.
-
-| Action | Purpose |
+| Option | Use it when |
 | --- | --- |
-| **Correct grid using LM** | Attempts position refinement using the Levenberg–Marquardt (LM) method. Enabled for new work. Check the resulting grid against the image. |
-| **Correct grid for curved surfaces** | Adjusts the grid for curved paper or labels. Confirm orientation first; if several choices appear, select the one that fits the image. |
-| **Automatically fine-tune sampling position** | Tests small reading-position changes when the grid is already approximately aligned. Increases processing time. |
-| Image rotation / reset | Rotates the image while retaining perspective correction. Reset returns only the rotation angle to zero. |
-| Rectify the four corners to a square | Transforms the selected region into a square, preserving Finder assignments and logical module edits. |
-| Remove perspective correction | Removes perspective correction while retaining the rotation angle. |
-| Save the sampling image | Saves the image used for sampling, rather than the recovered QR image. |
+| **Treat detected color clusters as unknown (?)** | Colored damage was detected and those areas should be unknown. Available only when color clusters are detected. |
+| **Treat large uniform 0/1 regions as unknown (?)** | Paper, glare, ink, or another object covers an area that reads as all `0` or all `1`. Areas of at least 5×5 cells, including covered Finder, timing, and alignment patterns, become `?`. If that area is clearly darker or lighter than ordinary cells, narrower connected parts and separate groups of at least 3 cells with the same brightness also become `?`. Other small or narrow damage may not be detected; mark it by hand if needed. Fixed edits stay protected. Quick automatic repair of an image turns this on; for other new inputs it starts off. See [Detecting large uniform regions](../../docs/RECOVERY_STRATEGY.en.md#detecting-large-uniform-regions) for the detection rules. |
+| **Automatically fine-tune sampling position** (under **Sampling options**) | The grid is roughly aligned but readings may miss cell centers. Repair also tries small position changes, which takes longer. |
 
-Reassigning a Finder aligns the grid to all assigned Finder centers, even with LM disabled; corners without Finder assignments remain fixed. Image rotation and perspective operations retain the LM and curved-surface correction settings and recalculate their results. While LM correction is enabled, assigning a Finder again recalculates the correction. Changing corners or orientation disables it; enable it again if needed. Editing module values or fixed designations keeps the correction active. It can be combined with curved-surface correction, and saved work restores the selected correction.
+**Additional image adjustments** contains **Invert**, **Brightness**, **Contrast**, and **Thresholding**. For a code with reversed black and white, choose **Thresholding → Inverted**; when Finder patterns establish the polarity, that takes precedence. Under **Image rotation and perspective**, enter an angle in **Image rotation** and choose **Rotate**; perspective correction is kept. **Reset rotation** returns only the angle to zero. **Save debug input PNG** saves the image used for reading, not a recovered QR code.
 
-## 4. Edit modules
+### Grid correction
 
-In **Edit cells**, select a module and assign a value.
+| Option | Purpose |
+| --- | --- |
+| **Correct grid using LM** | Refines the grid position with the Levenberg–Marquardt (LM) method. On for new work. Check the corrected grid against the image. |
+| **Correct grid for curved surfaces** | Fits the grid to curved paper or labels. Confirm the orientation first; if several candidates appear, choose the one that fits the image. |
+
+Changing the corners or orientation turns LM correction off; turn it on again if needed. Assigning a Finder again aligns the grid to all assigned Finder centers, even with LM off. Editing cell values keeps the correction. LM and curved-surface correction can be combined, and saved work restores the selected correction.
+
+## 4. Edit cells
+
+Open **Edit cells**, select a cell, and choose its value.
 
 | Value | Meaning |
 | --- | --- |
-| `0` | White under normal polarity. |
-| `1` | Black under normal polarity. |
-| `?` | Unknown. Use where damage prevents a reliable reading. |
-| `*` | Unknown, with priority trials of both 0 and 1 during recovery. |
+| `0` | White under normal polarity |
+| `1` | Black under normal polarity |
+| `?` | Unknown. Use it where damage prevents a reliable reading. |
+| `*` | Unknown, with both `0` and `1` tried first during repair |
 
-With **Select a rectangular range**, drag to select an area, then assign a value. Draw with the white, black, or unknown brush to set values. Unknown stamps mark a 3 × 3, 5 × 5, or 7 × 7 area around the tapped position as unknown. Return to individual selection with **1 cell**. Arrow controls select a neighboring module; **Undo / Redo** reverses or reapplies edits.
+| Tool | Operation |
+| --- | --- |
+| **Select a rectangular range** | Drag to select an area, then choose a value. |
+| **0 brush**, **1 brush**, **? brush 1**, **? brush 3** | Drag across cells to set the value. **? brush 3** marks a 3-cell-wide path. |
+| **? 3×3**, **? 5×5**, **? 7×7** | Tap to mark the area around that cell as unknown. |
+| **1 cell** | Return to selecting one cell at a time. |
+| Arrows, **Undo** / **Redo** | Move to a neighboring cell; undo or redo an edit. |
+
+Choose how an entered value is treated:
 
 | Edit type | Effect |
 | --- | --- |
-| **From image** | Removes the manual override and uses the image reading. |
-| **Tentative (correctable)** | Uses your value but permits correction during recovery. |
-| **Fixed (no correction)** | By default, excludes candidates that conflict with the specified 0 or 1. Use for values you are sure of. |
+| **From image** | Removes the manual edit and uses the image reading. |
+| **Tentative (correctable)** | Uses your value but allows repair to correct it. |
+| **Fixed (no correction)** | By default, excludes candidates that conflict with the entered `0` or `1`. Use it for values you are sure of. `?` and `*` cannot be fixed. |
 
-`?` and `*` cannot be fixed. **From image** removes the selected modules' manual overrides. Enable highlighting of specified modules to review edits.
+**Highlight edited cells** shows your edits. **Codewords** colors data codewords blue, error-correction codewords orange, and unclassified codewords purple. Zoom in to see the boundaries of each eight-bit codeword, and farther to see their order. Selecting a cell shows its block, codeword number, and bit position.
 
-After confirming orientation, you can assign `*` to data and error correction code (ECC) modules. For detailed analysis, the default limit is four; **Change priority limit** opens **Priority search cell limit**, which allows 4–14. Four modules give 16 combinations; 14 give 16,384, so use priority marks selectively. If you lower the limit below the number marked, remove excess marks before recovery.
+**Data** in the cell editor shows the current data in a large view; **Unmask** and **Partial info** update it immediately. **Close** returns to editing.
 
-TXT import has no `*` count limit when Quick automatic repair is enabled, although time and memory limits still apply during automatic repair. With Quick automatic repair disabled, import allows up to 14 marks. Recovery in detailed analysis enforces the selected count limit, including marks imported from TXT.
+### Priority search with `*`
 
-Enable **Codewords** to distinguish Data in blue, ECC in orange, and unclassified words in purple. Zoom in to see eight-bit codeword boundaries, then zoom farther to see their order in the QR code. Selecting a cell shows its block, index within Data/ECC, and bit position.
+After the orientation is confirmed, `*` can be assigned to data and error-correction (ECC) cells. **Change priority limit** sets **Priority search cell limit** between 4 and 14; the default is 4. Each additional `*` doubles the combinations to try: 4 cells give 16 combinations and 14 give 16,384, so mark only the cells that matter. If you lower the limit below the number already marked, remove marks before repairing.
 
-Open **Data** in the cell editor to read current module data in a dedicated large view. Unmasking and partial-information switches update the display automatically. Use **Close** to return to editing; reopening after edits or Undo / Redo shows the current data.
+| Situation | Number of `*` cells allowed |
+| --- | --- |
+| Text matrix import and automatic repair, with Quick automatic repair on | No limit; time and memory limits still apply |
+| Text matrix import with Quick automatic repair off | 14 |
+| Repair in detailed analysis | The selected limit, including marks imported from a text matrix |
 
-## 5. Recover and inspect results
+## 5. Repair and inspect results
 
-Select **Repair**. To interrupt, use the stop control and follow the displayed instructions. Validated candidates retained before interruption appear in the results. Forced termination also preserves validated candidates received before the worker exits. The result identifies the search as incomplete. Edits are preserved. If forced termination has no new candidates to display, the previous result remains available.
+Choose **Repair**. To stop, choose **Interrupt repair**. If the app shows that pressing it again terminates the operation, you can press it again to stop immediately. Validated candidates found before the interruption appear in the results, marked as from an incomplete search; after an immediate stop, candidates found since the last automatic checkpoint can be lost. Edits are kept, and if no new candidate was found, the previous result remains.
 
-Select a candidate in **Repair result**. **Candidates** supports complete-text search and pages of 20 candidates. At most 256 candidates are displayed; this may differ from the total found during the search.
+In detailed analysis, list decoding (a search beyond the usual error-correction range) has a cumulative limit of 10 minutes per repair. Other search time is not included, so a repair can take longer.
 
-**Candidate validation** shows the number of known bits compared and the number of mismatches separately for **format information** and **data/ECC**. The latter includes both data and error correction bits. Comparisons use the known `0`/`1` values at repair start, including image readings and manual edits; unknown bits are excluded. If a region has no known bits to compare, the app states that agreement cannot be checked.
+Choose a candidate under **Repair result**. **Candidates** lets you search the complete text and browse 20 candidates per page. At most 256 candidates are displayed, which can be fewer than the number found.
 
-Decoded content remains visible while details are open. **Recovery evidence**, **Data**, and **Search diagnostics** each expand from their heading. Use **Adjust image and grid**, **Edit modules**, or **Review recovery settings** to return to the relevant settings before running recovery again.
+| Item | What it shows |
+| --- | --- |
+| **QR code content** | The complete decoded text, its content type, a recovery summary, and notices about character encoding or disagreements with manual edits. **Copy content** copies only the complete decoded text. **Save PNG** saves the candidate as a PNG (Portable Network Graphics) image. To compare candidates, use **Choose a candidate to compare**. |
+| **Candidate validation** | The number of known bits compared and of mismatches, separately for format information and for data/ECC. Comparisons use the known `0`/`1` values at the start of repair, including image readings and manual edits. If a region has no known bits, the app states that agreement cannot be checked. |
+| **View** (above the preview) | Switch between **After**, **Before**, and **Compare** (side by side). **Unmask** changes the display only; saved PNG images keep the normal QR mask. **Show same codeword** highlights the cells of the selected cell's codeword. |
+| **Recovery evidence** | Tap a cell to see why it was filled or corrected. **Colors and symbols** explains cell values and border colors. |
+| **Data** | Data and ECC codewords in hexadecimal (HEX) and binary. Unknown bits appear as `?`. |
+| **Search diagnostics** | The conditions tried and why repair failed. Assessment scores are not probabilities of correctness. The selected candidate's trial can be complete while another condition timed out. |
 
-The content panel also shows the content type and available fields, a recovery summary, and any notices about character encoding or disagreements with manual edits. **Copy content** copies the complete decoded text only, without these explanations. Detailed recovery methods appear in **Recovery evidence**.
+**Data** initially shows **After constraints/RS** with **Unmask** on and **Partial info** off after a successful repair, or **Before constraints/RS** with **Unmask** and **Partial info** on after a failed one. Your choices are kept while you view the same result. Partial information is unvalidated diagnostic data, not a decoding result. **Data** is also available before repair.
 
-- **QR code content**: Read the complete decoded text, then use **Copy content** or **Save PNG**. PNG (Portable Network Graphics) is an image file format.
-- **QR preview → View**: Switch between before, after, and side-by-side views. To compare different candidates, select the comparison candidate in **QR code content**.
-- **Recovery evidence**: Tap a module to inspect why it was filled or corrected. **Colors and symbols**, directly below the result preview, explains module values and the border colors used for repair reasons. It is initially expanded and can be collapsed from its heading.
-- **QR preview → Show same codeword**: Highlights modules belonging to the selected module's codeword, a group of eight bits.
-- **Search diagnostics**: Review the conditions tried and reasons recovery failed. Candidate assessment scores are not probabilities of correctness. Distinguish the selected candidate’s trial completion from the aggregate search record: for example, its trial may have completed while another condition timed out.
+If there is no candidate, check the version, orientation, corners, and any incorrect fixed values. **Adjust image and grid**, **Edit modules**, and **Review recovery settings** take you to the relevant settings.
 
-**Data** shows the data and ECC codewords as hexadecimal (HEX) values and binary bit sequences when **Partial info** is off. Unknown bits appear as `?`. Select the display stage and use **Unmask** and **Partial info** to change the interpretation. The display updates when opened or when a setting changes. It defaults to **After constraints/RS / Unmask ON / Partial info OFF** after success, or **Before constraints/RS / Unmask ON / Partial info ON** after failure. Navigation and language changes preserve your choices for the same result; a new recovery result restores the defaults. Partial information is unvalidated diagnostic data.
+**Analyze additional segments after terminator** inspects data after the normal end of the content. For raw data, choose whether the display starts immediately after the terminator, at the next byte, or at a specified bit. These interpretations are not validated candidates.
 
-In detailed analysis, list decoding searches beyond ordinary error correction and has a cumulative limit of ten minutes per repair. Ordinary search time is additional, so the whole repair may take longer.
-
-**Unmask** changes how data is shown. Exported recovery PNG images retain the normal QR mask.
-
-If there are no candidates, review version, orientation, corners, and incorrect fixed values. **Data** is also available before recovery. Partial information is not a validated decoding result.
-
-Opening **Analyze additional segments after terminator** examines and displays information after the ordinary end of the data. Check the selected analysis source. For raw data, choose the position immediately after the terminator, the start of the next byte, or a specified bit position. Treat these interpretations separately from validated recovery candidates.
+See [Understanding repair results](../../docs/RECOVERY_RESULT_FIELDS.en.md) for the fields in results and diagnostics.
 
 ## 6. Choose detailed settings
 
-Open **Detailed recovery settings**, between **Additional image adjustments** and **Repair**, to change conditions. Review the ECC level, mask, and other conditions inside this section. Within a workspace, open sections and scroll positions are retained when switching views.
+Open **Detailed recovery settings**, between **Additional image adjustments** and **Repair**. Start with the defaults and change only what you need. Open sections and scroll positions are kept while you move between views of the same workspace.
 
-Start with the defaults and change only what you need.
-
-| Setting | Purpose and limits |
+| Setting | Purpose and default |
 | --- | --- |
-| **ECC level / Mask** | Specify these if known; otherwise leave them automatic. |
-| **Allow recovery candidates that conflict with fixed 0/1 values** | Allows corrections to fixed modules, as with tentative values. Disabled initially. |
-| **Format-information error limit** | Limits disagreements with the information specifying the ECC level and mask. |
-| **Known data/ECC bit error limit** | Limits disagreements with observed data and error correction modules. |
-| **Partial-bit search / dimension limit** | Limits the combinations of unknown bits searched. Defaults to 12; increasing to 13 or 14 increases processing work. |
-| **Known-bit error search** | Additionally searches for errors in up to one or two known bits. Defaults to OFF. |
-| **Extra errors beyond conventional RS** | Extends the normal Reed–Solomon (RS) error correction search. Defaults to +1 codeword (symbol). Raising the limit does not guarantee more candidates. |
-| **Assume UTF-8 text in Byte mode** | Narrows byte segments without an explicit encoding to the UTF-8 character encoding. Leave disabled if other encodings or non-text data are possible. |
-| **Force single-segment terminator and padding** | Use for a single data section (segment) of numeric, alphanumeric, byte, or Kanji data, where its type and length are known or can be trial-assigned. Do not use for multiple segments. |
+| **ECC level** / **Mask** | Choose them if known; otherwise leave **Auto**. |
+| **Allow recovery candidates that conflict with fixed 0/1 values (as for tentative cells)** | Lets repair correct fixed cells. Off by default. |
+| **Format-information error limit** | Limits disagreements with the cells that record the ECC level and mask. Default: 6 bits. |
+| **Known data/ECC bit error limit** | Limits disagreements with known data and ECC cells. Default: 5% of all data/ECC bits, rounded up. |
+| **Partial-bit search / dimension limit** | A per-RS-block limit (default 12 bits). It applies both to the number of unknown bits given trial values and to the degrees of freedom left after the RS conditions narrow the possibilities (the number of bits that can be chosen independently while satisfying the conditions). For example, 60 unknown bits with 4 remaining degrees of freedom need only 2⁴ = 16 combinations. Choosing 13 or 14 bits widens the search, but each extra bit doubles the maximum number of combinations. |
+| **Known-bit error search** | Also searches for up to 1 or 2 wrong known bits. Off by default. |
+| **Extra errors beyond conventional RS** | Extends the Reed–Solomon (RS) search by up to +1, +2, or +3 codewords per block, or turns it off. Default: +1. A higher value takes longer and may not find more candidates. |
+| **Assume UTF-8 text in Byte mode** | Keeps only candidates whose Byte data without a declared encoding is valid UTF-8 text. Leave it off if other encodings or binary data are possible. Off by default. |
+| **Force single-segment terminator and padding** | For data stored as one segment (a run of numeric, alphanumeric, byte, or Kanji data) whose type and length are known or can be tried with `*`. Do not use it for multiple segments. Off by default. |
 
-Error-limit choices are **Default, Exact, Strict, Relaxed, Manual, and Unlimited**. Exact permits no disagreements with observations. Relaxing limits may increase time and candidate count.
+Both error limits offer **Default**, **Exact match (0 bits)**, **Strict**, **Relaxed**, **Manual**, and **Unlimited**. Each choice shows its effective number of bits.
 
-If offered a retry with a single-segment assumption, the one-time retry applies only to that run. Unlike enabling the setting, it is cleared for the next ordinary recovery.
+| Choice | Format information | Data/ECC (rounded up) |
+| --- | --- | --- |
+| **Default** | 6 bits | 5% of all data/ECC bits |
+| **Strict** | 6 bits | 0.875% |
+| **Relaxed** | 9 bits | 10% |
+| **Exact match (0 bits)** | 0 bits | 0 bits |
+
+Exact match allows no disagreement with known cells; **Unlimited** removes the limit, but fixed cells and explicit ECC level and mask selections still apply. Relaxing a limit can increase processing time and the number of candidates.
+
+If no candidate can be decoded and the single-segment assumption looks promising, the app offers **Retry this time only**. It applies the assumption to that run only and does not change the setting.
 
 ## 7. Save, resume, and export
 
-**Menu → Exit** saves your work before attempting to close the app. If your device or browser does not allow this, follow the message to return to your device's home screen or close the tab. Select **Return to app** to continue working. If saving fails, stay in the app and use **Menu → Current workspace → Export backup** to save a file.
+Changes are saved automatically in this browser. Use **Menu → Open a saved workspace** to resume or delete work. Up to 20 analyzed workspaces are kept, each with up to 40 history states. Imported images with no editing or repair history yet are kept separately, up to 20. When a limit is exceeded, the oldest entries in that group are deleted.
 
-Use **Menu → Current workspace** for checkpoint saving, restoration, history, and workspace file exports. PNG export remains beside the decoded content.
+**Menu → Current workspace** contains the following:
 
-Changes are saved automatically in this browser. Use **Menu → Open a saved workspace** to resume or delete work. Storage holds up to 20 analyzed workspaces with 40 history states each, plus 20 workspaces awaiting detailed analysis. Each category removes its oldest entries when its limit is exceeded; ordinary reads do not evict analyzed workspaces. Select an earlier state in **Operation history** to return to it. Reopening an automatic result preserves the execution conditions used for that result.
-
-**Save** records a checkpoint. After further edits, use **Restore saved checkpoint** to return to that state.
-
-| Export | Contents and purpose |
+| Item | Purpose |
 | --- | --- |
-| **Export backup** (`.qrpwa`) | Workspace, settings, history, and source image. Use for backups or transfers to another device. The import limit is 32 mebibytes (MiB, about 34 megabytes). |
-| **Export Android-compatible QRR** (`.qrr`) | A file compatible with the storage format used by QRevy for Android. Does not include the source image. Reads format versions 23–43 and writes version 43. |
-| **Save pre-repair TXT matrix** (`.txt`) | Edited input module values as plain text. Excludes the image, edit types, and history. |
-| **Save PNG** (`.png`) | The selected candidate as a QR image. This format does not preserve a resumable workspace. |
+| **Save** / **Restore saved checkpoint** | Record a checkpoint, and return to it after further edits. |
+| **Operation history** | Return to an earlier state. Reopening an automatic repair result keeps the conditions used for that result. |
+| **Export backup** (`.qrpwa`) | Saves the workspace, settings, history, and source image, for backups or transfer to another device. Files up to 32 MiB (mebibytes, about 34 MB) can be imported. |
+| **Export Android-compatible QRR** (`.qrr`) | Saves in QRR, the saved-work format of QRevy for Android, without the source image. The app reads QRR versions 23–43 and writes version 43. The Android app's standard screens do not import or export QRR files. |
+| **Save pre-repair TXT matrix** (`.txt`) | Saves the input cell values as a text matrix, without the image, edit types, or history. |
 
-The standard interface of QRevy for Android does not import or export QRR files.
+**Save PNG** in the repair result saves the selected candidate as a QR image; it cannot be reopened as a workspace.
 
-If a QRR needs an image, use **Attach QRR source image**, select the corresponding image, and check corners and orientation. Take care not to attach a different image. Sharing and file-saving screens depend on the device and browser.
+If a `.qrr` file has no image, choose **Attach QRR source image**, select the matching image, and check the corners and orientation. Make sure you attach the correct image.
 
-Workspaces do not synchronize between devices, browsers, or different site addresses. Transfer them by exporting and importing `.qrpwa` files. Browser data clearing or storage pressure can remove work, so export important work as a file too.
+**Menu → Exit** saves your work and then tries to close the app. If the browser does not allow this, follow the message to return to the home screen or close the tab; **Return to app** continues working. If saving fails, use **Export backup**.
 
-Photos and QR contents are processed on your device. Exported files and copied text are also subject to the destination's storage and sharing settings. See [Privacy](../PRIVACY.md).
+Workspaces are not synchronized between devices, browsers, or site addresses; transfer them with `.qrpwa` files. Clearing browser data or a shortage of storage space can delete saved work, so also export important work to a file. See [Privacy](../PRIVACY.md) for how data is stored.

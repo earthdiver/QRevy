@@ -2,17 +2,17 @@
 
 English | [Japanese](SECURITY.ja.md)
 
-This policy describes the Android app. See [PWA security](webApp/SECURITY.md) for browser-specific guidance.
+This policy covers the Android app. For the browser version, see [QRevy PWA security](webApp/SECURITY.md).
 
-A recovered QR code is not proof that its content matches the original. Independently verify important information before using it.
+A repaired QR code is not guaranteed to match the original content. Verify important information by other means before using it.
 
 ## Saved files
 
-QRevy checks saved work before loading it, including file size, content integrity, settings, and cell values. Invalid work files are set aside rather than loaded.
+Before opening saved work, QRevy checks its file size, integrity, settings, and cell values. Work that fails these checks is not opened; its file is set aside.
 
-Source images are checked separately for integrity, dimensions, and file size. Missing images and images that fail these checks are not used. Valid work history and QR matrices can still be opened without the source image.
+Source images are checked separately for integrity, dimensions, and file size. A missing image or one that fails these checks is not used; the work itself, including its history and cell values, can still be opened.
 
-These checks do not encrypt the files or prevent tampering if an attacker gains control of the device or app. See [Privacy](PRIVACY.md) for storage, deletion, backup exclusions, and exports, and the [User Guide](docs/USER_GUIDE.en.md#8-saved-work-compatibility) for saved-work compatibility.
+These checks do not encrypt files, and they cannot prevent tampering by an attacker who controls the device or the app. See [Privacy](PRIVACY.md) for storage, deletion, backup exclusion, and export, and the [User Guide](docs/USER_GUIDE.en.md#8-saved-work-compatibility) for compatibility with saved work from older versions.
 
 ## Reporting a vulnerability
 
