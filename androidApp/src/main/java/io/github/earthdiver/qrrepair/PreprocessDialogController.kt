@@ -161,11 +161,6 @@ internal class PreprocessDialogController(
         val jointCorrectionHint = TextView(this).apply {
             text = ui("両方ONの場合、射影変換と曲面を同時に最適化します。", "When both are on, the projective transform and curvature are jointly optimized.")
         }
-        fun disableLmForEdit() {
-            if (editor.lmEnabled) Toast.makeText(activity,
-                ui("LM補正を解除しました", "LM correction disabled"), Toast.LENGTH_SHORT).show()
-            editor.disableLm()
-        }
         val lmStatus = TextView(this)
         val lmControls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -284,7 +279,7 @@ internal class PreprocessDialogController(
             editor.replaceWorking(next)
         }
         fun commitVersion(requested: Int) {
-            disableLmForEdit()
+            editor.invalidateCorrections()
             val nextVersion = requested.coerceIn(1, 40)
             // Build before changing the draft so allocation/transform failure cannot leave
             // settings pointing to an image prepared for a different Version.
@@ -472,7 +467,7 @@ internal class PreprocessDialogController(
             setOnCheckedChangeListener { _, checked ->
                 finderSearchGeneration.incrementAndGet()
                 dialogState.mirroredInput = checked
-                disableLmForEdit()
+                editor.invalidateCorrections()
                 overlay.setMirroredInput(checked)
                 cellEditState.transposeCoordinates()
                 userGeometryEdited = true
@@ -608,8 +603,9 @@ internal class PreprocessDialogController(
             if (applyingDetection) return@refresh
             previewCoordinator.requestCorrection(controlSnapshot(), geometrySnapshot())
             lmCorrection.isChecked = editor.lmEnabled
-            lmCorrection.isEnabled = overlay.isLogicalGridAssigned()
+            lmCorrection.isEnabled = overlay.isLogicalGridAssigned() && !previewCoordinator.geometryDragging
             lmStatus.text = when {
+                editor.lmEnabled && previewCoordinator.geometryDragging -> ui("角の操作が終わるまで補正を停止中", "Correction paused until corner editing finishes")
                 !overlay.isLogicalGridAssigned() -> ui("四隅とFinderの役割を指定してください", "Assign the corners and Finder roles")
                 editor.lmEnabled && editor.usesCurveSeed -> if (editor.correction.complete && editor.correction.refinementReady)
                     ui("曲面格子の補正計算が完了", "Curved grid refinement completed")
@@ -647,8 +643,8 @@ internal class PreprocessDialogController(
             userGeometryEdited = true
         }
         overlay.onGeometryEdited = {
-            disableLmForEdit()
             previewCoordinator.geometryEdited()
+            lmCorrection.isEnabled = false
             updateCorrectionControl()
             userGeometryEdited = true
             overlay.removeCallbacks(refreshDraggedGrid)
@@ -836,7 +832,7 @@ internal class PreprocessDialogController(
             addView(mirroredInput)
         }
         val clearVisible = button(ui("位置未測定の役割指定を解除", "Clear role without a center")) {
-            disableLmForEdit()
+            editor.invalidateCorrections()
             overlay.visibleFinderRole = null
             if (overlay.finderPoints().isEmpty()) overlay.setPhysicalImageQuad(overlay.imageQuad())
             userGeometryEdited = true

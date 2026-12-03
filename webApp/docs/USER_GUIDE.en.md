@@ -126,7 +126,7 @@ Readings update while you drag a threshold slider, and releasing it records one 
 | **Correct grid using LM** | Refines the grid position with the Levenberg–Marquardt (LM) method. On for new work. Check the corrected grid against the image. |
 | **Correct grid for curved surfaces** | Fits the grid to curved paper or labels. Confirm the orientation first; if several candidates appear, choose the one that fits the image. |
 
-Changing the corners or orientation turns LM correction off; turn it on again if needed. Assigning a Finder again aligns the grid to all assigned Finder centers, even with LM off. Editing cell values keeps the correction. LM and curved-surface correction can be combined, and saved work restores the selected correction.
+With LM correction on, correction pauses while you move a corner and is recalculated after the move or a change to the version or mirror setting. The adjusted corner positions are saved as the new reference before recalculation. Turning both LM and curved-surface correction off restores that reference grid. Assigning a Finder again aligns the grid to all assigned Finder centers, even with LM off. Editing cell values keeps the correction. LM and curved-surface correction can be combined, and saved work restores the selected correction.
 
 ## 4. Edit cells
 

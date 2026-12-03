@@ -356,6 +356,46 @@ class PreprocessDialogControllerTest {
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
+    @Test fun geometryChangesKeepLmPreferenceAndSaveTheEditedReferenceCorners() {
+        val quad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0),
+            PointD(220.0, 220.0), PointD(20.0, 220.0))
+        for (curved in listOf(false, true)) for (enabled in listOf(true, false)) for (action in listOf("corners", "version", "mirror")) {
+            withDialog(PreprocessSettings(version = 1, manualQuad = quad, lmCorrectionEnabled = enabled,
+                distortionCorrection = curved)) { dialog, host, _, _ ->
+                val overlay = views(dialog.window!!.decorView).filterIsInstance<PreprocessOverlayView>().single()
+                val lm = views(dialog.window!!.decorView).filterIsInstance<CheckBox>()
+                    .single { it.text.toString() == "LM法で格子を補正" }
+                val expected = when (action) {
+                    "corners" -> quad.copy(topLeft = PointD(24.0, 20.0)).also {
+                        overlay.setImageQuad(it)
+                        overlay.onGeometryEdited!!.invoke()
+                        assertEquals(enabled, lm.isChecked)
+                        assertFalse(lm.isEnabled)
+                        overlay.onGeometryEditFinished!!.invoke()
+                    }
+                    "version" -> quad.also {
+                        click(dialog, "QRバージョン: 1 / 21×21セル")
+                        (ShadowDialog.getLatestDialog() as AlertDialog).listView.performItemClick(null, 1, 1L)
+                    }
+                    else -> quad.transposed().also { click(dialog, dialog.context.getString(R.string.mirrored_input)) }
+                }
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(enabled, lm.isChecked)
+                assertTrue(lm.isEnabled)
+                click(dialog, "保存")
+                val saved = host.saves.last().settings
+                assertEquals(enabled, saved.lmCorrectionEnabled)
+                assertEquals(expected, saved.manualQuad)
+                assertEquals(if (action == "version") 2 else 1, saved.version)
+                assertEquals(curved, saved.distortionCorrection)
+                lm.isChecked = false
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(expected, overlay.imageQuad())
+                assertEquals(expected, overlay.previewGeometry()!!.imageQuad)
+            }
+        }
+    }
+
     @Test fun finderPlacementKeepsLmEnabledAndSavesItEvenWhenFittingFails() {
         withDialog(PreprocessSettings(version = 1, lmCorrectionEnabled = true)) { dialog, host, _, _ ->
             val overlay = views(dialog.window!!.decorView).filterIsInstance<PreprocessOverlayView>().single()
@@ -375,6 +415,45 @@ class PreprocessDialogControllerTest {
             click(dialog, "保存")
             assertTrue(host.saves.last().settings.lmCorrectionEnabled)
             assertNull(host.saves.last().settings.lmGeometry)
+        }
+    }
+
+    @Test fun clearingUnmeasuredFinderRolePreservesLmPreferenceAndResumesAfterAssignment() {
+        val quad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0),
+            PointD(220.0, 220.0), PointD(20.0, 220.0))
+        for (enabled in listOf(true, false)) for (measured in listOf(false, true)) {
+            val finders = if (measured) mapOf(FinderRole.TOP_RIGHT to PointD(190.0, 50.0)) else emptyMap()
+            withDialog(PreprocessSettings(version = 1, manualQuad = quad, logicalGridAssigned = true,
+                visibleFinderRole = FinderRole.TOP_LEFT, manualFinders = finders,
+                lmCorrectionEnabled = enabled)) { dialog, host, _, _ ->
+                val overlay = views(dialog.window!!.decorView).filterIsInstance<PreprocessOverlayView>().single()
+                val lm = views(dialog.window!!.decorView).filterIsInstance<CheckBox>()
+                    .single { it.text.toString() == "LM法で格子を補正" }
+                click(dialog, "位置未測定の役割指定を解除")
+                shadowOf(Looper.getMainLooper()).idle()
+                assertNull(overlay.visibleFinderRole)
+                assertEquals(finders, overlay.finderPoints())
+                assertEquals(measured, overlay.isLogicalGridAssigned())
+                assertEquals(enabled, lm.isChecked)
+                assertEquals(measured, lm.isEnabled)
+                click(dialog, "保存")
+                val saved = host.saves.last().settings
+                assertEquals(enabled, saved.lmCorrectionEnabled)
+                assertEquals(measured, saved.logicalGridAssigned)
+                assertNull(saved.lmGeometry)
+                if (!measured) {
+                    assertEquals(PreprocessOverlayView.RoleAssignment.ASSIGNED,
+                        overlay.assignFinderRole(FinderRole.TOP_LEFT, overlay.expectedFinderCenter(FinderRole.TOP_LEFT)))
+                    shadowOf(Looper.getMainLooper()).idle()
+                    assertTrue(lm.isEnabled)
+                    assertEquals(enabled, lm.isChecked)
+                    if (enabled) assertTrue(views(dialog.window!!.decorView).filterIsInstance<TextView>()
+                        .any { it.text.toString() == "補正を適用できませんでした" })
+                    click(dialog, "保存")
+                    assertTrue(host.saves.last().settings.logicalGridAssigned)
+                    assertEquals(enabled, host.saves.last().settings.lmCorrectionEnabled)
+                }
+            }
         }
     }
 

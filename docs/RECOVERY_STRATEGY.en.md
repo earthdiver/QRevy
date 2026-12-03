@@ -82,7 +82,7 @@ In detailed analysis, grid correction using the Levenberg–Marquardt (LM) metho
 
 The app projects the black and white patterns of the Finders, their white separators, and the alignment patterns onto the image. An **alignment pattern** is a small pattern used to align the grid. The LM method adjusts all eight parameters of the projective transform together to match these patterns to observed brightness. For QR Code version 1, the fit uses only Finders and their separators. Timing patterns are excluded from the LM objective. A fit is accepted only when the objective improves and the image measurements constrain all eight parameters.
 
-The original corners remain available separately from the selected correction. Switching correction off restores that reference, without changing manual cell values or fixed-cell constraints. Geometry edits invalidate the LM selection and pending calculations. The selected mapping supplies the displayed grid and cell readings and is saved for recovery and session restoration.
+The original corners remain available separately from the selected correction. Switching correction off restores that reference, without changing manual cell values or fixed-cell constraints. Geometry edits invalidate previous correction results and pending calculations. With LM enabled, calculation pauses during corner manipulation, then retains the adjusted corners as the new reference before refitting. Version and mirror changes also trigger refitting with the new conditions. The selected mapping supplies the displayed grid and cell readings and is saved for recovery and session restoration.
 
 ### Automatic fine-tuning around the selected grid
 

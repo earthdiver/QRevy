@@ -90,6 +90,39 @@ class PreprocessPreviewCoordinatorTest {
         assertTrue(editor.correctionReady(controls, moved))
     }
 
+    @Test fun draggingWithLmOnDefersRefittingAndKeepsTheNewReferenceAfterSaving() = withEditor { editor, source, _ ->
+        editor.selectDistortion(false)
+        editor.selectLm(true)
+        val initial = requireNotNull(editor.requestLm(controls, grid))
+        val workers = ArrayDeque<Runnable>()
+        val preview = PreprocessPreviewCoordinator(editor, Executor { workers.addLast(it) }, { it() }, {})
+        val moved = grid.copy(quad = quad.copy(topLeft = PointD(24.0, 20.0)))
+        preview.geometryEdited()
+        preview.requestCorrection(controls, moved)
+        assertTrue(editor.lmEnabled)
+        assertTrue(workers.isEmpty())
+        assertFalse(editor.acceptLm(initial, Result.success(DistortionPreviewState.Calculation(listOf(initial.input.base)))))
+        assertEquals(moved.quad, requireNotNull(preview.sample({ controls }, { moved })).geometry.imageQuad)
+        preview.geometryEditFinished()
+        preview.requestCorrection(controls, moved)
+        assertEquals(1, workers.size)
+        editor.invalidateCorrections()
+        val request = requireNotNull(editor.requestLm(controls, moved))
+        workers.removeFirst().run()
+        assertFalse(editor.lm.complete)
+        val corrected = request.input.base.copy(imageQuad = moved.quad.copy(topLeft = PointD(25.0, 21.0))).reanchored()
+        assertEquals(moved.quad, request.input.base.imageQuad)
+        assertTrue(editor.acceptLm(request, Result.success(DistortionPreviewState.Calculation(listOf(corrected)))))
+        val saved = editor.captureSettings(controls, moved)
+        assertEquals(moved.quad, saved.manualQuad)
+        assertEquals(corrected, saved.lmGeometry)
+        val restored = PreprocessEditorModel(saved, source, source, null, null, { false }, { true })
+        assertNull(restored.requestLm(controls, moved))
+        assertEquals(corrected, requireNotNull(restored.sample(controls, moved)).geometry)
+        restored.selectLm(false)
+        assertEquals(moved.quad, requireNotNull(restored.sample(controls, moved)).geometry.imageQuad)
+    }
+
     @Test fun inlineObservationCompletionUsesRefreshedControlsInBothNestedAndOuterSamples() = withEditor { editor, _, _ ->
         editor.requestCorrection(controls, grid)
         var currentControls = controls

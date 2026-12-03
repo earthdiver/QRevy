@@ -89,7 +89,7 @@ test('Finder buttons select a role, cancel selection, and remove only the tapped
  await page.locator('#languageButton').click();await expect(page.locator('#removeFinder')).toHaveText(nativeStrings.clear.en);
 });
 
-test('removing the last measured Finder retains the separately assigned role',async({page})=>{
+for(const lmEnabled of [false,true])test(`removing the last measured Finder retains the separately assigned role and clearing it preserves LM ${lmEnabled}`,async({page})=>{
  await ready(page);
  const fixture=(await readFile('tests/fixtures/clean.png')).toString('base64');
  const url=await page.evaluate(async fixture=>{
@@ -122,7 +122,15 @@ test('removing the last measured Finder retains the separately assigned role',as
   expect(button.y).toBeGreaterThanOrEqual(heading.y+heading.height);
   expect(roles.y).toBeGreaterThanOrEqual(button.y+button.height);
  }
+ await page.locator('#refine').setChecked(lmEnabled);await expect(page.locator('#recover')).toBeEnabled();
  await page.locator('#clearVisibleFinder').click();const cleared=await settings(page);expect(cleared.visibleFinderRole).toBeNull();expect(cleared.assigned).toBe(false);
+ expect(cleared.lmEnabled).toBe(lmEnabled);expect(cleared.lmAppliedQuad).toBeNull();expect(cleared.lmBaseQuad).toBeNull();
+ await expect(page.locator('#refine')).toBeChecked({checked:lmEnabled});await expect(page.locator('#refine')).toBeDisabled();
+ await expect(page.locator('#clearVisibleFinder')).toBeHidden();
+ await tap(0,60,60);
+ await expect(page.locator('#refine')).toBeEnabled();await expect(page.locator('#refine')).toBeChecked({checked:lmEnabled});
+ const reassigned=await settings(page);expect(reassigned.visibleFinderRole).toBe(0);expect(reassigned.lmEnabled).toBe(lmEnabled);
+ if(lmEnabled)expect(reassigned.lmAppliedQuad).not.toBeNull();else expect(reassigned.lmAppliedQuad).toBeNull();
 });
 
 test('detailed analysis opens the image after quick image repair',async({page})=>{

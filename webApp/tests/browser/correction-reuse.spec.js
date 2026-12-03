@@ -88,8 +88,51 @@ test('reading controls preserve a successful LM fit, fixed cells and its OFF/ON 
  await change(page,'brightness',1);expect((await requests(page,'refine')).length).toBe(2);
  await page.locator('#fineCorners').evaluate(el=>{el.onclick();});
  await page.locator('#cornerRight').evaluate(el=>el.onclick());await page.locator('#cornerApply').evaluate(el=>el.onclick());
- await expect.poll(async()=>(await current(page)).settings.lmEnabled).toBe(false);
- await change(page,'refine',true);expect((await requests(page,'refine')).length).toBe(3);
+ await expect.poll(async()=>(await requests(page,'refine')).length).toBe(3);
+ expect((await current(page)).settings.lmEnabled).toBe(true);
+});
+
+for(const curved of [false,true])for(const enabled of [false,true])for(const operation of ['corner drag','corner arrow','fine corners','version','mirror'])test(`${operation} keeps LM ${enabled} and curve ${curved} and saves the reference before refitting`,async({page})=>{
+ await fixture(page,{curved});await change(page,'refine',enabled);
+ if(curved)await change(page,'curved',true);
+ const before=await current(page),count=(await requests(page,'refine')).length,curveCount=(await requests(page,'curve')).length;
+ if(operation==='corner drag'){
+  const point=await canvasPoint(page,before.settings.quad.slice(4,6));
+  await page.mouse.move(point.x,point.y);await page.mouse.down();await page.mouse.move(point.x+12,point.y+8,{steps:3});
+  await expect(page.locator('#refine')).toBeChecked({checked:enabled});await expect(page.locator('#refine')).toBeDisabled();
+  expect((await requests(page,'refine')).length).toBe(count);
+  await page.mouse.up();
+ }else if(operation==='corner arrow'){
+  const point=await canvasPoint(page,before.settings.quad.slice(4,6));
+  await page.mouse.click(point.x,point.y);await page.locator('#canvas').press('ArrowRight');
+ }else if(operation==='fine corners'){
+  await fineCornerEdit(page);
+ }else if(operation==='version'){
+  page.once('dialog',dialog=>dialog.accept());
+  await change(page,'version',before.settings.version+1);
+ }else{
+  await page.locator('#mirror').evaluate(async el=>{el.checked=!el.checked;await el.onchange();});
+ }
+ await expect(page.locator('#recover')).toBeEnabled();
+ await expect.poll(async()=>(await requests(page,'refine')).length).toBe(count+(enabled?1:0));
+ const fitted=await current(page),base=enabled?fitted.settings.lmBaseQuad:fitted.settings.quad;
+ expect(fitted.settings.lmEnabled).toBe(enabled);expect(fitted.settings.curved).toBe(curved);
+ expect((await requests(page,'curve')).length).toBe(curveCount+(curved?1:0));
+ if(operation.startsWith('corner')||operation==='fine corners')expect(base).not.toEqual(before.settings.quad);
+ else if(operation==='mirror')expect(base).toEqual([0,3,2,1].flatMap(i=>(enabled?before.settings.lmBaseQuad:before.settings.quad).slice(i*2,i*2+2)));
+ else expect(base).toEqual(enabled?before.settings.lmBaseQuad:before.settings.quad);
+ if(enabled){
+  expect((await requests(page,'refine')).at(-1).settings.quad).toEqual(base);
+  expect(fitted.settings.quad).toEqual(base.map(value=>value+.25));
+ }
+ if(operation!=='version'){
+  expect(fitted.matrix.sources.at(-1)).toBe('1');expect(fitted.matrix.text.at(-1)).toBe(before.matrix.text.at(-1));
+ }
+ await reopen(page);expect((await current(page)).settings.lmEnabled).toBe(enabled);
+ expect((await current(page)).settings.curved).toBe(curved);
+ if(curved)await change(page,'curved',false);
+ await change(page,'refine',false);expect((await current(page)).settings.quad).toEqual(base);
+ await reopen(page);expect((await current(page)).settings.quad).toEqual(base);
 });
 
 test('an effective polarity change invalidates the fit',async({page})=>{
@@ -200,7 +243,7 @@ async function canvasPoint(page,point){
  const box=await page.locator('#canvas').boundingBox();
  return {x:box.x+point[0]*box.width/size[0],y:box.y+point[1]*box.height/size[1]};
 }
-const edits=['corner drag','fine corners','version','image rotation','perspective','brightness reset','contrast reset','adjustments reset','Finder assignment'];
+const edits=['corner drag','fine corners','version','mirror','image rotation','perspective','brightness reset','contrast reset','adjustments reset','Finder assignment'];
 for(const force of [false,true])for(const edit of edits)test(`${force?'forced':'cooperative'} curve stop preserves ${edit} as one saved undo step`,async({page})=>{
  await fixture(page,{curved:true});
  if(!force)test.skip(!await page.evaluate(()=>crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'),'Cooperative cancellation requires shared memory');
@@ -220,6 +263,8 @@ for(const force of [false,true])for(const edit of edits)test(`${force?'forced':'
  }else if(edit==='version'){
   page.on('dialog',dialog=>dialog.accept());
   await page.locator('#version').evaluate(el=>{el.value='2';window.pendingEdit=el.onchange();});
+ }else if(edit==='mirror'){
+  await page.locator('#mirror').evaluate(el=>{el.checked=!el.checked;window.pendingEdit=el.onchange();});
  }else if(edit==='image rotation'){
   await page.locator('#imageAngle').evaluate(el=>{el.value='5';});
   await page.locator('#rotateImage').evaluate(el=>{window.pendingEdit=el.onclick();});
@@ -235,6 +280,7 @@ for(const force of [false,true])for(const edit of edits)test(`${force?'forced':'
  expect(changed.settings.previewQuad).toBeNull();expect(changed.settings.warp).toBeNull();
  if(edit==='version')expect(changed.settings.version).toBe(2);
  else {expect(changed.matrix.sources.at(-1)).toBe('1');expect(changed.matrix.text.at(-1)).toBe(previous.matrix.text.at(-1));}
+ if(edit==='mirror')expect(changed.settings.quad).toEqual([0,3,2,1].flatMap(i=>previous.settings.quad.slice(i*2,i*2+2)));
  if(edit==='corner drag'||edit==='fine corners')expect(changed.settings.quad).not.toEqual(previous.settings.quad);
  if(edit==='image rotation'||edit==='perspective')expect(changed.settings.imageOps).not.toEqual(previous.settings.imageOps);
  if(edit.includes('brightness')||edit==='adjustments reset')expect(changed.settings.brightness).toBe(0);
@@ -310,4 +356,35 @@ for(const forced of [false,true])test(`stopping version sampling restores geomet
  expect(await current(page)).toEqual(before);
  await page.evaluate(()=>window.holdSample=false);await change(page,'colorUnknown',true);
  const after=await current(page);expect(after.settings.quad).toEqual(before.settings.quad);expect(after.matrix.sources.at(-1)).toBe('1');
+});
+
+for(const forced of [false,true])test(`stopping mirror sampling restores correction and manual cells (forced: ${forced})`,async({page})=>{
+ await fixture(page,{curved:true});await change(page,'curved',true);
+ const before=await workspace(page),original=before.history[before.cursor],count=(await requests(page,'sample')).length;
+ await page.evaluate(()=>{window.holdSample=true;const el=document.getElementById('mirror');el.checked=!el.checked;window.pendingMirror=el.onchange();});
+ await expect.poll(async()=>(await requests(page,'sample')).length).toBeGreaterThan(count);
+ await page.evaluate(forced=>{document.getElementById('cancel').onclick();if(forced)document.getElementById('cancel').onclick();},forced);
+ await page.evaluate(()=>window.pendingMirror);await expect(page.locator('#recover')).toBeEnabled();
+ expect((await workspace(page)).history.length).toBe(before.history.length);
+ expect(await current(page)).toEqual(original);
+ await expect(page.locator('#mirror')).toBeChecked({checked:!!original.settings.mirroredInput});
+ await page.evaluate(()=>window.holdSample=false);await change(page,'colorUnknown',true);
+ const after=await current(page);
+ for(const key of ['quad','previewQuad','warp','lmEnabled','curved'])expect(after.settings[key]).toEqual(original.settings[key]);
+ expect(after.matrix.sources).toEqual(original.matrix.sources);
+});
+
+test('a failed curve search after mirroring keeps the new orientation without the old correction',async({page})=>{
+ await fixture(page,{curved:true});await change(page,'refine',true);await change(page,'curved',true);
+ const before=await current(page);
+ await page.evaluate(()=>window.failCorrections=true);
+ await page.locator('#mirror').evaluate(async el=>{el.checked=!el.checked;await el.onchange();});
+ await expect(page.locator('#recover')).toBeEnabled();
+ await expect(page.locator('#curveStatus')).toContainText('補正計算に失敗: 直線格子を使用');
+ const after=await current(page);
+ expect(after.settings.lmEnabled).toBe(true);expect(after.settings.curved).toBe(true);
+ expect(after.settings.lmBaseQuad).toEqual([0,3,2,1].flatMap(i=>before.settings.lmBaseQuad.slice(i*2,i*2+2)));
+ expect(after.settings.previewQuad).toBeNull();expect(after.settings.warp).toBeNull();
+ expect(after.matrix.sources.at(-1)).toBe('1');
+ await reopen(page);expect(await current(page)).toEqual(after);
 });

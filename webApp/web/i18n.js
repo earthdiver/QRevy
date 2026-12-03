@@ -5,6 +5,7 @@ const translations={
 '射影補正を解除':'Remove perspective correction',
 '位置未測定の役割指定を解除':'Clear role without a center',
 '役割指定を解除':'Cleared Finder role',
+'LM補正を解除しました':'LM correction disabled',
 "明るさをリセット":"Reset brightness",
 "コントラストをリセット":"Reset contrast",
 "比較相手":"Compare with",

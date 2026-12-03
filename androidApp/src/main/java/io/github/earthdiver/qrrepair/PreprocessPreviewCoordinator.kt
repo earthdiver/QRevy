@@ -72,9 +72,7 @@ internal class PreprocessPreviewCoordinator(
 
     fun geometryEdited() {
         geometryDragging = true
-        editor.disableLm()
-        editor.correction.invalidate()
-        editor.invalidateSampling()
+        editor.invalidateCorrections()
     }
 
     fun geometryEditFinished() {

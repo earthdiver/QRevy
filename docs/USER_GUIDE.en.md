@@ -81,7 +81,7 @@ When the Finders show whether black and white are reversed, that takes precedenc
 
 ### Grid correction
 
-- **Correct grid using LM** fits the grid to the patterns in the image with the Levenberg–Marquardt (LM) method. It is ON for new work. After the corners, version, and orientation are set, check the corrected grid. Moving a corner, changing the version, or changing the mirror setting turns it OFF; turn it on again if needed. Turning it OFF restores the uncorrected grid and keeps cell edits.
+- **Correct grid using LM** fits the grid to the patterns in the image with the Levenberg–Marquardt (LM) method. It is ON for new work. After the corners, version, and orientation are set, check the corrected grid. Correction pauses while you move a corner and is recalculated after the move or a change to the version or mirror setting. The adjusted corner positions are saved as the new reference before recalculation. Turning both LM and curved-surface correction OFF restores that reference grid and keeps cell edits.
 - **Correct grid for curved surfaces** bends the grid to follow curved paper or labels. It is OFF by default. If several corrections are found, choose one under **Distortion: candidate**. Repair uses the grid shown in the preview. If no correction can be made, a message appears and the straight grid is used. It can be combined with LM correction. See [Distortion correction](RECOVERY_STRATEGY.en.md#distortion-correction) for how candidates are chosen.
 
 ## 3. Edit cells
