@@ -40,6 +40,7 @@ internal class PreRecoveryBasicSettingsPage(
     scrollContentFooter: View? = null,
     automaticThresholds: CheckBox? = null,
     cornerControls: View? = null,
+    clearVisibleFinder: View? = null,
     lmControls: View? = null,
     private val actions: BasicSettingsPageActions,
 ) {
@@ -85,6 +86,7 @@ internal class PreRecoveryBasicSettingsPage(
             )), 4)
             cornerControls?.let { addSettingsItem(it, 6) }
             addSettingsItem(TextView(context).apply { setText(R.string.finder_manual) }, 6)
+            clearVisibleFinder?.let { addSettingsItem(it, 4) }
             addView(compactRow(arrayOf(
                 finderPlacementButton(buttonFactory, context.getString(R.string.top_left), FinderRole.TOP_LEFT),
                 finderPlacementButton(buttonFactory, context.getString(R.string.top_right), FinderRole.TOP_RIGHT),

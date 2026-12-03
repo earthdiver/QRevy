@@ -843,7 +843,6 @@ internal class PreprocessDialogController(
             refreshLabels()
             noteDraftChange("corner-orientation", ui("役割指定を解除", "Cleared Finder role"), "")
         }
-        cornerControls.addView(clearVisible)
         refreshCornerControls = {
             clearVisible.visibility = if (overlay.visibleFinderRole != null) View.VISIBLE else View.GONE
         }
@@ -957,6 +956,7 @@ internal class PreprocessDialogController(
             compactRow = { views -> compactRow(*views) },
             versionButton = requireNotNull(versionControl).button,
             cornerControls = cornerControls,
+            clearVisibleFinder = clearVisible,
             lmControls = lmControls,
             automaticThresholds = thresholds.automaticThresholds,
             blackLabel = thresholds.blackLabel,

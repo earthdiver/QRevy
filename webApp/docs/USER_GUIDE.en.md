@@ -75,7 +75,7 @@ To record diagnostics for a bug report, enable **Record quick automatic repair d
 
 ## 3. Adjust the image and grid
 
-The repair settings are grouped under **Grid and orientation**, **Finder assignment**, **Grid correction**, and **Module sampling**, followed by **Additional image adjustments** and **Detailed recovery settings**.
+The repair settings are grouped under **Grid and orientation**, **Assign Finder centers and logical roles**, **Grid correction**, and **Module sampling**, followed by **Additional image adjustments** and **Detailed recovery settings**.
 
 ### Version and corners
 
@@ -96,9 +96,9 @@ For a code photographed at an angle, align the four corners and choose **Rectify
 
 A Finder role tells the app which corner of the upright QR code a Finder belongs to. This can differ from its position in the photo. Recovery requires a confirmed orientation, set by automatic estimation or by at least one Finder role. If **Assign a Finder role.** is shown, assign one.
 
-- **Assign a role:** under **Finder assignment**, choose **Top left**, **Top right**, or **Bottom left**, then tap the center of that Finder. If the app asks for confirmation, check the message; Cancel keeps the previous state.
+- **Assign a role:** under **Assign Finder centers and logical roles**, choose **Top left**, **Top right**, or **Bottom left**, then tap the center of that Finder. If the app asks for confirmation, check the message; Cancel keeps the previous state.
 - **No detectable center:** if an estimated or adjusted grid is available, the role is assigned without a measured center, and the corners stay movable.
-- **Remove a role:** choose **Clear**, then tap the green Finder marker. A role assigned without a center is removed with **Clear role without a center** in **Additional image adjustments → Image rotation and perspective**.
+- **Remove a role:** choose **Clear**, then tap the green Finder marker. A role assigned without a center is removed with **Clear role without a center**, which appears between the **Assign Finder centers and logical roles** heading and the role buttons.
 - **Mirror image:** enable **Treat input image as mirrored** under **Grid and orientation**.
 
 Corners with a measured Finder center are green and cannot be dragged; orange corners can. Green does not indicate reading confidence.

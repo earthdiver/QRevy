@@ -100,7 +100,8 @@ test('removing the last measured Finder retains the separately assigned role',as
  },fixture);
  await page.locator('#imageFile').setInputFiles({name:'unmeasured-role.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64')});
  await page.locator('#cropApply').click();await expect(page.locator('#canvas')).toHaveAttribute('data-image-width','232');await expect(page.locator('#progress')).not.toBeVisible();
- await page.locator('#imageSettings > summary').click();await page.locator('.image-adjustment-body > details > summary').click();
+ await expect(page.locator('#clearVisibleFinder')).toBeHidden();
+ await expect(page.locator('#imageSettings')).not.toHaveAttribute('open','');
  if(await page.locator('#refine').isEnabled()&&await page.locator('#refine').isChecked())await page.locator('#refine').uncheck();
  await releaseFinderConstraints(page);await expect(page.locator('#orientationNotice')).toBeVisible();
  await page.locator('#imageView').click();await page.locator('#fitView').click();
@@ -110,6 +111,17 @@ test('removing the last measured Finder retains the separately assigned role',as
  await tap(1,172,60);const measured=await settings(page);expect(measured.visibleFinderRole).toBe(0);expect(measured.finders).toHaveLength(3);
  await removeFinderRole(page,'1');
  const removed=await settings(page);expect(removed.finders).toEqual([]);expect(removed.visibleFinderRole).toBe(0);expect(removed.assigned).toBe(true);
+ for(const language of ['ja','en']){
+  if(await page.locator('html').getAttribute('lang')!==language)await page.locator('#languageButton').click();
+  const label=page.locator('#finderSettings > h3'),clear=page.locator('#finderSettings > h3 + #clearVisibleFinder');
+  await expect(label).toHaveText(nativeStrings.finder_manual[language]);
+  await expect(clear).toBeVisible();
+  await expect(page.locator('#clearVisibleFinder + #imageQuickActions #finderRoles')).toBeVisible();
+  await expect(page.locator('#imageSettings')).not.toHaveAttribute('open','');
+  const heading=await label.boundingBox(),button=await clear.boundingBox(),roles=await page.locator('#finderRoles').boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(heading.y+heading.height);
+  expect(roles.y).toBeGreaterThanOrEqual(button.y+button.height);
+ }
  await page.locator('#clearVisibleFinder').click();const cleared=await settings(page);expect(cleared.visibleFinderRole).toBeNull();expect(cleared.assigned).toBe(false);
 });
 

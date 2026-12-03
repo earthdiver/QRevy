@@ -24,24 +24,7 @@ class PreRecoveryBasicSettingsPageTest {
     fun formatControlsAreTheLastItemInsideTheScrollableContent() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val footer = View(activity)
-        val page = PreRecoveryBasicSettingsPage(
-            context = activity,
-            buttonFactory = { label, action -> Button(activity).apply {
-                text = label
-                setOnClickListener { action() }
-            } },
-            compactRow = { views -> LinearLayout(activity).apply { views.forEach { addView(it) } } },
-            versionButton = Button(activity),
-            blackLabel = TextView(activity),
-            blackSeekBar = SeekBar(activity),
-            enterBlackValue = {},
-            whiteLabel = TextView(activity),
-            whiteSeekBar = SeekBar(activity),
-            enterWhiteValue = {},
-            useUnknownColors = CheckBox(activity),
-            scrollContentFooter = footer,
-            actions = BasicSettingsPageActions({}, {}, { _, _, _ -> true }, {}, {}, { false }),
-        )
+        val page = createPage(activity, footer = footer)
 
         val scroll = page.view as ScrollView
         val content = scroll.getChildAt(0) as LinearLayout
@@ -57,4 +40,46 @@ class PreRecoveryBasicSettingsPageTest {
         )
         assertEquals(expectedTextSize, summary.textSize, 0.01f)
     }
+
+    @Test
+    fun unmeasuredRoleClearButtonIsBetweenTheFinderLabelAndPlacementButtons() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val clear = Button(activity).apply { visibility = View.GONE }
+        val content = (createPage(activity, clearVisibleFinder = clear).view as ScrollView)
+            .getChildAt(0) as LinearLayout
+        val index = content.indexOfChild(clear)
+        val label = content.getChildAt(index - 1) as TextView
+        val placements = content.getChildAt(index + 1) as LinearLayout
+        assertEquals(activity.getString(R.string.finder_manual), label.text)
+        assertEquals(
+            listOf(R.string.top_left, R.string.top_right, R.string.bottom_left, R.string.clear)
+                .map(activity::getString),
+            (0 until placements.childCount).map { (placements.getChildAt(it) as Button).text.toString() },
+        )
+        assertEquals(View.GONE, clear.visibility)
+        clear.visibility = View.VISIBLE
+        assertSame(clear, content.getChildAt(index))
+        assertSame(placements, content.getChildAt(index + 1))
+    }
+
+    private fun createPage(activity: Activity, footer: View? = null, clearVisibleFinder: View? = null) =
+        PreRecoveryBasicSettingsPage(
+            context = activity,
+            buttonFactory = { label, action -> Button(activity).apply {
+                text = label
+                setOnClickListener { action() }
+            } },
+            compactRow = { views -> LinearLayout(activity).apply { views.forEach { addView(it) } } },
+            versionButton = Button(activity),
+            blackLabel = TextView(activity),
+            blackSeekBar = SeekBar(activity),
+            enterBlackValue = {},
+            whiteLabel = TextView(activity),
+            whiteSeekBar = SeekBar(activity),
+            enterWhiteValue = {},
+            useUnknownColors = CheckBox(activity),
+            scrollContentFooter = footer,
+            clearVisibleFinder = clearVisibleFinder,
+            actions = BasicSettingsPageActions({}, {}, { _, _, _ -> true }, {}, {}, { false }),
+        )
 }
