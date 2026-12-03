@@ -896,20 +896,23 @@ class MainActivity : Activity() {
     }
 
     private fun applyLanguage(language: AppLanguage) {
-        // These texts may contain a decoded payload that is not otherwise retained by the main
-        // view (for example, an intact QR decoded immediately after import).
+        // Preserve transient messages and payloads, but let the rebuilt views localize their
+        // initial placeholders. Retained results are rendered again in the selected language.
         val wasWorkspaceVisible = modernStyle && workspacePanel.visibility == View.VISIBLE
-        val previousStatus = statusText.text
-        val previousGuide = guideText.text
-        val previousContent = contentPreviewText.text
+        val previousStatus = statusText.text.takeUnless { it.toString() == getString(R.string.select_image_prompt) }
+        val previousGuide = guideText.text.takeUnless { it.toString() == getString(R.string.initial_guide) }
+        val previousContent = contentPreviewText.text.takeUnless { it.toString() == getString(R.string.no_content_preview) }
+        val previousImmediateResult = immediateResult
         closePreprocessEditor()
         AppLanguageManager.applyTo(this, language)
         setContentView(buildUi())
 
-        statusText.text = previousStatus
-        guideText.text = previousGuide
-        contentPreviewText.text = previousContent
-        if (recoveryState.geometry != null && recoveryState.workingMatrix != null) {
+        previousStatus?.let { statusText.text = it }
+        previousGuide?.let { guideText.text = it }
+        previousContent?.let { contentPreviewText.text = it }
+        if (previousImmediateResult != null) {
+            renderImmediateQrResult(previousImmediateResult, showNotice = false)
+        } else if (recoveryState.geometry != null && recoveryState.workingMatrix != null) {
             updateSummary()
             updateGuideText()
         } else if (recoveryState.selectedRecovery != null) {

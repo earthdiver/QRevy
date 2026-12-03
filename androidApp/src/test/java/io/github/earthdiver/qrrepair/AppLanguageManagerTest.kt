@@ -70,6 +70,74 @@ class AppLanguageManagerTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "ja-rJP")
+    fun classicInitialTextFollowsLanguageChangesInBothDirections() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        AppStylePreferences.save(app, AppStyle.CLASSIC)
+        AppLanguageManager.save(app, AppLanguage.JAPANESE)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idle()
+            (ShadowDialog.getLatestDialog() as? AlertDialog)?.dismiss()
+            val changeLanguage = MainActivity::class.java.getDeclaredMethod("applyLanguage", AppLanguage::class.java)
+                .apply { isAccessible = true }
+            for (language in listOf(AppLanguage.ENGLISH, AppLanguage.JAPANESE)) {
+                changeLanguage.invoke(activity, language)
+                for (resource in listOf(R.string.menu, R.string.select_image_prompt,
+                    R.string.initial_guide, R.string.no_content_preview)) {
+                    val expected = activity.getString(resource)
+                    assertNotNull("Missing localized text: $expected", findText(activity.window.decorView, expected))
+                }
+            }
+        } finally {
+            controller.pause().stop().destroy()
+            clearPreference(app)
+            app.getSharedPreferences("app_appearance", Activity.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ja-rJP")
+    fun classicImmediateResultRelocalizesLabelsAndPreservesPayload() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        AppStylePreferences.save(app, AppStyle.CLASSIC)
+        AppLanguageManager.save(app, AppLanguage.JAPANESE)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idle()
+            (ShadowDialog.getLatestDialog() as? AlertDialog)?.dismiss()
+            val payload = "日本語の内容\nhttps://example.test/?value=秘密"
+            val result = com.google.zxing.Result(payload, byteArrayOf(1, 2, 3),
+                emptyArray(), com.google.zxing.BarcodeFormat.QR_CODE)
+            MainActivity::class.java.getDeclaredMethod("showImmediateQrResult", com.google.zxing.Result::class.java)
+                .apply { isAccessible = true }.invoke(activity, result)
+            val notice = ShadowDialog.getLatestDialog() as AlertDialog
+            notice.dismiss()
+            val changeLanguage = MainActivity::class.java.getDeclaredMethod("applyLanguage", AppLanguage::class.java)
+                .apply { isAccessible = true }
+            for (language in listOf(AppLanguage.ENGLISH, AppLanguage.JAPANESE)) {
+                changeLanguage.invoke(activity, language)
+                val japanese = language == AppLanguage.JAPANESE
+                assertNotNull(findText(activity.window.decorView, if (japanese)
+                    "正常なQRコードを即時デコードしました。修復は不要です。"
+                    else "The valid QR code was decoded immediately; repair is unnecessary."))
+                assertNotNull(findText(activity.window.decorView, if (japanese)
+                    "案内: 内容を確認してください。必要な場合のみ『修復する』を開けます。"
+                    else "Guide: Review the content. Open Repair only if needed."))
+                assertNotNull(findText(activity.window.decorView,
+                    (if (japanese) "内容プレビュー: 正常QR\n" else "Content preview: Valid QR\n") + payload))
+                assertSame(notice, ShadowDialog.getLatestDialog())
+            }
+        } finally {
+            controller.pause().stop().destroy()
+            clearPreference(app)
+            app.getSharedPreferences("app_appearance", Activity.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "en-rUS")
     @Suppress("DEPRECATION")
     fun activityResourcesAndDynamicTextFollowTheSavedLanguageAfterResourceDrift() {
