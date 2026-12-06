@@ -48,8 +48,8 @@ class QuickAutoFailureUiTest {
                         assertEquals(offered,
                             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility == View.VISIBLE)
                         if (offered) assertEquals(when {
-                            stage == 0 && language == AppLanguage.JAPANESE -> "時間枠を広げて再試行（10秒）"
-                            stage == 0 -> "Retry with more time (10 seconds)"
+                            stage == 0 && language == AppLanguage.JAPANESE -> "時間枠を広げて再試行（20秒）"
+                            stage == 0 -> "Retry with more time (20 seconds)"
                             language == AppLanguage.JAPANESE -> "時間制限なしで再試行"
                             else -> "Retry without time limits"
                         }, dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())

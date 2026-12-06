@@ -49,7 +49,7 @@ class QuickRecoveryPreparationTest {
             var now = 0L
             val trace = if (diagnostics) AutomaticScanTrace { now } else null
             val budget = AutomaticScanBudget.forImport(firstRun, clockMillis = { now }, trace = trace)
-            now = if (firstRun) 4500 else 3000
+            now = if (firstRun) 6500 else 5000
             assertTrue(budget.stopped())
             assertFalse(budget.repairAfterPreparation().stopped())
 
@@ -61,10 +61,10 @@ class QuickRecoveryPreparationTest {
         }
     }
 
-    @Test fun tenSecondPreparationTimeoutRemainsATimeLimit() {
+    @Test fun boundedRetryPreparationTimeoutRemainsATimeLimit() {
         var now = 0L
-        val budget = AutomaticScanBudget(limitMillis = 10_000, clockMillis = { now })
-        now = 10_000
+        val budget = AutomaticScanBudget.forRetry(clockMillis = { now })
+        now = AutomaticScanBudget.EXTENDED_RETRY_MILLIS
         val result = QuickRecovery.runPreparedImage(blank, noGrid, budget, separateRepairBudget = false)
         assertEquals(QuickAutoFailureReason.TIME_LIMIT, result.failureReason)
         assertNull(result.selected)
@@ -73,7 +73,7 @@ class QuickRecoveryPreparationTest {
     @Test fun completedPreparationWithoutAGridIsNotATimeout() {
         var now = 0L
         val budget = AutomaticScanBudget.forImport(false, clockMillis = { now })
-        now = 2999
+        now = AutomaticScanBudget.PREPARATION_MILLIS - 1
         val result = QuickRecovery.runPreparedImage(blank, noGrid, budget, separateRepairBudget = true)
         assertEquals(QuickAutoFailureReason.NO_INITIAL_GRID, result.failureReason)
     }
@@ -113,7 +113,7 @@ class QuickRecoveryPreparationTest {
             automaticThresholds = true, lmCorrectionEnabled = false)
         var now = 0L
         val budget = AutomaticScanBudget.forImport(false, clockMillis = { now })
-        now = 3000
+        now = AutomaticScanBudget.PREPARATION_MILLIS
         val result = QuickRecovery.runPreparedImage(image, settings, budget, separateRepairBudget = true)
         assertEquals("prepared grid", result.selected?.text)
         assertNull(result.failureReason)

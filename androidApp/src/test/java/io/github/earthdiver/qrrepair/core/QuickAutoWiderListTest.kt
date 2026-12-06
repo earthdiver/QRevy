@@ -57,7 +57,7 @@ class QuickAutoWiderListTest {
             fun widerStarted() = trace.report().contains("WIDER_LIST: START")
             return QuickAutoRecovery().run(image, saved, AutomaticScanBudget(trace = trace,
                 timeLimitsEnabled = expireAtWider,
-                clockMillis = { if (expireAtWider && widerStarted()) 3000L else 0L },
+                clockMillis = { if (expireAtWider && widerStarted()) AutomaticScanBudget.REPAIR_MILLIS else 0L },
                 stopRequested = { stopAtWider && widerStarted() }))
         }
     }

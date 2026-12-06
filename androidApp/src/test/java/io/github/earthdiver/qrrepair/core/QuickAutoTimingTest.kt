@@ -5,11 +5,11 @@ import org.junit.Test
 
 class QuickAutoTimingTest {
     @Test fun preparationAndRepairShareOnlyOneStartupBonus() {
-        for ((preparationMs, repairMs) in listOf(0L to 4500L, 2900L to 4500L,
-            3000L to 4500L, 4000L to 3500L, 4500L to 3000L, 7600L to 0L)) {
+        for ((preparationMs, repairMs) in listOf(0L to 6500L, 4900L to 6500L,
+            5000L to 6500L, 6000L to 5500L, 6500L to 5000L, 11_600L to 0L)) {
             var now = 10_000L
             val preparation = AutomaticScanBudget.forImport(true, clockMillis = { now })
-            assertEquals(4500L, preparation.remainingMillis)
+            assertEquals(6500L, preparation.remainingMillis)
             now += preparationMs
             val repair = preparation.repairAfterPreparation()
             assertTrue(repair.firstRun)
@@ -23,14 +23,41 @@ class QuickAutoTimingTest {
         }
     }
 
-    @Test fun subsequentImportsKeepSeparateThreeSecondAllowances() {
+    @Test fun subsequentImportsKeepSeparatePreparationAndRepairAllowances() {
         var now = 0L
         val preparation = AutomaticScanBudget.forImport(false, clockMillis = { now })
-        now = 3000
+        now = 4999
+        assertFalse(preparation.stopped())
+        now = 5000
         assertTrue(preparation.stopped())
         val repair = preparation.repairAfterPreparation()
         assertFalse(repair.firstRun)
-        assertEquals(3000L, repair.remainingMillis)
+        assertEquals(5000L, repair.remainingMillis)
+    }
+
+    @Test fun textImportsUseTheRepairAllowanceWithTheSameStartupBonus() {
+        for (first in listOf(false, true)) {
+            var now = 0L
+            val budget = AutomaticScanBudget.forTextImport(first, clockMillis = { now })
+            assertEquals(first, budget.firstRun)
+            assertEquals(if (first) 6500L else 5000L, budget.remainingMillis)
+            now = budget.remainingMillis
+            assertTrue(budget.stopped())
+        }
+    }
+
+    @Test fun boundedRetrySharesTwentySecondsWithTripledSlices() {
+        var now = 0L
+        val retry = AutomaticScanBudget.forRetry(clockMillis = { now })
+        assertEquals(20_000L, retry.remainingMillis)
+        val slice = retry.slice(200)
+        now = 599
+        assertFalse(slice())
+        now = 600
+        assertTrue(slice())
+        assertEquals(2100L, retry.listDecodingBudget().limitMillis)
+        now = 20_000
+        assertEquals("TOTAL_TIME_LIMIT", retry.stopReason())
     }
 
     @Test fun initialSlicesDoubleButCannotOutliveTheirOverallDeadline() {
@@ -43,7 +70,7 @@ class QuickAutoTimingTest {
             assertFalse(stop())
             now++
             assertTrue(stop())
-            now = if (first) 4400 else 2900
+            now = if (first) 6400 else 4900
             val late = budget.slice(sliceMs)
             now += 100
             assertTrue(late())
@@ -74,7 +101,7 @@ class QuickAutoTimingTest {
         for (first in listOf(false, true)) {
             var now = 0L
             val budget = AutomaticScanBudget.forImport(first, clockMillis = { now })
-            now = (if (first) 4500L else 3000L) - 901
+            now = (if (first) 6500L else 5000L) - 901
             assertFalse(budget.curveGenerationStopped())
             now++
             assertTrue(budget.curveGenerationStopped())

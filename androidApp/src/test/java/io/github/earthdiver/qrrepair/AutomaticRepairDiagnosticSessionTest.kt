@@ -41,7 +41,7 @@ class AutomaticRepairDiagnosticSessionTest {
         assertEquals(2, calls)
     }
 
-    @Test fun retriesProgressFromTenSecondsToUnlimitedAndReuseTheCompletedGrid() {
+    @Test fun retriesProgressFromTheBoundedRetryToUnlimitedAndReuseTheCompletedGrid() {
         var now = 0L
         var estimates = 0
         val original = PreprocessSettings(lmCorrectionEnabled = false, blackMax = 20, whiteMin = 220)
@@ -59,8 +59,8 @@ class AutomaticRepairDiagnosticSessionTest {
                     assertFalse(saved.lmCorrectionEnabled)
                     assertEquals(20, saved.blackMax)
                     if (pass == 0) {
-                        assertEquals(6000L, budget.remainingMillis)
-                        now += 6000
+                        assertEquals(AutomaticScanBudget.EXTENDED_RETRY_MILLIS - 4000, budget.remainingMillis)
+                        now += AutomaticScanBudget.EXTENDED_RETRY_MILLIS - 4000
                         assertTrue(budget.stopped())
                     } else {
                         assertEquals(Long.MAX_VALUE, budget.remainingMillis)
@@ -81,7 +81,7 @@ class AutomaticRepairDiagnosticSessionTest {
         }
         assertEquals(1, estimates)
         assertEquals(original, session.settings)
-        assertTrue(session.report().contains("EXTENDED RETRY (10 seconds)"))
+        assertTrue(session.report().contains("EXTENDED RETRY (20 seconds)"))
         assertTrue(session.report().contains("AUTOMATIC RETRY (no time limit)"))
         assertThrows(IllegalStateException::class.java) { session.extend(AutomaticScanTrace(), { false }) }
     }
@@ -109,7 +109,7 @@ class AutomaticRepairDiagnosticSessionTest {
             val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline")
             val result = session.extend(AutomaticScanTrace { now }, { stopped }, { now },
                 estimateGrid = { _, _, cancellation, _ ->
-                    now = 10000
+                    now = AutomaticScanBudget.EXTENDED_RETRY_MILLIS
                     stopped = userStop
                     cancellation.check()
                     error("The bounded estimate must stop")

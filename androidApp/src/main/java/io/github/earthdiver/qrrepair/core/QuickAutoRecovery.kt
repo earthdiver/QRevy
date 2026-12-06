@@ -2,7 +2,7 @@ package io.github.earthdiver.qrrepair.core
 
 /** Wall-clock allowance shared by all stages of one preparation or repair pass. */
 class AutomaticScanBudget(
-    private val limitMillis: Long = 3_000,
+    private val limitMillis: Long = REPAIR_MILLIS,
     private val stopRequested: () -> Boolean = { false },
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     val timeLimitsEnabled: Boolean = true,
@@ -11,15 +11,33 @@ class AutomaticScanBudget(
     private val sliceMultiplier: Int = if (firstRun) 2 else 1,
 ) {
     companion object {
-        private const val NORMAL_MILLIS = 3_000L
+        /** Image preparation, including initial-grid estimation. */
+        const val PREPARATION_MILLIS = 5_000L
+        /** Repair after image preparation, or the whole of a TXT automatic repair. */
+        const val REPAIR_MILLIS = 5_000L
+        /** Shared by any missing initial-grid estimation and repair in the bounded retry. */
+        const val EXTENDED_RETRY_MILLIS = 20_000L
         private const val STARTUP_EXTRA_MILLIS = 1_500L
         private const val DECODE_RESERVE_MILLIS = 900L
 
-        /** Called on the worker, so queueing does not consume processing time. */
+        /** Image preparation. Called on the worker, so queueing does not consume processing time. */
         fun forImport(firstRun: Boolean, stopRequested: () -> Boolean = { false },
             clockMillis: () -> Long = { System.nanoTime() / 1_000_000 }, trace: AutomaticScanTrace? = null) =
-            AutomaticScanBudget(NORMAL_MILLIS + if (firstRun) STARTUP_EXTRA_MILLIS else 0L,
+            AutomaticScanBudget(PREPARATION_MILLIS + if (firstRun) STARTUP_EXTRA_MILLIS else 0L,
                 stopRequested, clockMillis, trace = trace, firstRun = firstRun)
+
+        /** A TXT matrix needs no preparation; its repair receives the ordinary repair allowance. */
+        fun forTextImport(firstRun: Boolean, stopRequested: () -> Boolean = { false },
+            clockMillis: () -> Long = { System.nanoTime() / 1_000_000 }, trace: AutomaticScanTrace? = null) =
+            AutomaticScanBudget(REPAIR_MILLIS + if (firstRun) STARTUP_EXTRA_MILLIS else 0L,
+                stopRequested, clockMillis, trace = trace, firstRun = firstRun)
+
+        /** The bounded retry, or with [timeLimitsEnabled] false the retry without time limits. */
+        fun forRetry(stopRequested: () -> Boolean = { false },
+            clockMillis: () -> Long = { System.nanoTime() / 1_000_000 }, trace: AutomaticScanTrace? = null,
+            timeLimitsEnabled: Boolean = true) =
+            AutomaticScanBudget(EXTENDED_RETRY_MILLIS, stopRequested, clockMillis, timeLimitsEnabled, trace,
+                sliceMultiplier = 3)
     }
 
     private val started = clockMillis()
@@ -34,8 +52,8 @@ class AutomaticScanBudget(
 
     /** Preparation and repair share only the startup bonus, not their normal allowances. */
     fun repairAfterPreparation(): AutomaticScanBudget {
-        val repairMillis = if (firstRun) minOf(NORMAL_MILLIS + STARTUP_EXTRA_MILLIS,
-            (2 * NORMAL_MILLIS + STARTUP_EXTRA_MILLIS - elapsedMillis).coerceAtLeast(0)) else NORMAL_MILLIS
+        val repairMillis = if (firstRun) minOf(REPAIR_MILLIS + STARTUP_EXTRA_MILLIS,
+            (PREPARATION_MILLIS + REPAIR_MILLIS + STARTUP_EXTRA_MILLIS - elapsedMillis).coerceAtLeast(0)) else REPAIR_MILLIS
         return AutomaticScanBudget(repairMillis, stopRequested, clockMillis, timeLimitsEnabled, trace, firstRun)
     }
 

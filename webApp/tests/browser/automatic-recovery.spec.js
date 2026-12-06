@@ -128,7 +128,7 @@ test('automatic timeout retries use the same input at ten seconds then unlimited
   await expect(page.locator('#automaticRetry')).toBeHidden();await chooseDetailed(page);
   const requests=await page.evaluate(()=>window.recoveryRequests.filter(r=>r.action==='quickRecover'));
   expect(requests).toHaveLength(3);expect(requests[0].timeLimitMillis).toBeUndefined();
-  expect(requests[1].timeLimitMillis).toBe(10000);expect(requests[2].unlimited).toBe(true);
+  expect(requests[1].timeLimitMillis).toBe(20000);expect(requests[2].unlimited).toBe(true);
   expect(requests[1].matrix).toEqual(requests[0].matrix);expect(requests[2].matrix).toEqual(requests[0].matrix);
   expect({...requests[1].settings,quad:null}).toEqual(requests[0].settings);expect(requests[1].settings.quad).not.toBeNull();expect(requests[2].settings).toEqual(requests[1].settings);
   await page.locator('[data-tab="results"]').click();await expect(page.locator('#payload')).toHaveValue('Automatic history 0702933');

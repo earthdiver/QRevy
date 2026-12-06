@@ -64,7 +64,7 @@ class QuickAutoRetainedCandidateUiTest {
             assertNotNull(state.workingMatrix)
             assertNotNull(state.inspectorMatrix)
             assertTrue(SearchIncompleteReason.TIME_LIMIT in state.searchDiagnostic!!.incompleteReasons)
-            assertEquals("Retry with more time (10 seconds)", dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
+            assertEquals("Retry with more time (20 seconds)", dialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
             val history = activity.workspaceSessionForTest().history.current!!
             assertEquals(state.selectedRecovery!!.text, result.recovery.entries.first().candidate.text)
             assertNotNull(history.snapshot.sourceMatrix)

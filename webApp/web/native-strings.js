@@ -1785,9 +1785,9 @@ export const nativeStrings = {
     "en": "Short search; 5% data/ECC allowance.",
     "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2310"
   },
-  "inline:同じ入力・格子を使い、最大10秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。": {
-    "ja": "同じ入力・格子を使い、最大10秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。",
-    "en": "Retry the same input and grid from the beginning with a time allowance of up to 10 seconds. You can switch to detailed analysis at any time.",
+  "inline:同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。": {
+    "ja": "同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。",
+    "en": "Retry the same input and grid from the beginning with a time allowance of up to 20 seconds. You can switch to detailed analysis at any time.",
     "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2328"
   },
   "inline:同じ入力・格子を使い、時間制限なしで最初から再試行できます。時間がかかる場合がありますが、途中で詳細解析へ切り替えられます。探索量・メモリの上限、復号条件、成功判定は維持します。": {
@@ -1805,9 +1805,9 @@ export const nativeStrings = {
     "en": "Quick automatic repair result",
     "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2337"
   },
-  "inline:時間枠を広げて再試行（10秒）": {
-    "ja": "時間枠を広げて再試行（10秒）",
-    "en": "Retry with more time (10 seconds)",
+  "inline:時間枠を広げて再試行（20秒）": {
+    "ja": "時間枠を広げて再試行（20秒）",
+    "en": "Retry with more time (20 seconds)",
     "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2342"
   },
   "inline:時間制限なしで再試行": {

@@ -60,7 +60,7 @@ class ImageImportControllerTest {
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
             nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
-            estimateGrid = { _, _, cancellation -> now = 3000; cancellation.check(); null },
+            estimateGrid = { _, _, cancellation -> now = AutomaticScanBudget.PREPARATION_MILLIS; cancellation.check(); null },
             automaticScan = { _, saved, budget ->
                 assertNull(saved.manualQuad)
                 assertFalse(budget.stopped())
@@ -83,14 +83,15 @@ class ImageImportControllerTest {
             PointD(30.0, 30.0), PointD(1.0, 30.0)), InitialGridSource.PERIODICITY)
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
-            nativeScan = { now += 2000; ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
-            estimateGrid = { _, _, cancellation -> now += 2000; cancellation.check(); grid },
+            nativeScan = { now += 3000; ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
+            estimateGrid = { _, _, cancellation -> now += 3000; cancellation.check(); grid },
             automaticScan = { _, saved, budget ->
                 assertEquals(grid.moduleCenterQuad, saved.manualQuad)
                 assertTrue(saved.useUniformRegionUnknowns)
                 assertTrue(budget.firstRun)
-                assertEquals(3500L, budget.remainingMillis)
-                now += 3500
+                // Preparation used 1 s of the 1.5 s startup bonus, leaving 0.5 s for repair.
+                assertEquals(5500L, budget.remainingMillis)
+                now += 5500
                 assertEquals("TOTAL_TIME_LIMIT", budget.stopReason())
                 QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()))
             }, clockMillis = { now }, firstAutomaticRun = startup::claim)
@@ -117,7 +118,7 @@ class ImageImportControllerTest {
                 assertEquals(4, settings.version)
                 assertEquals(grid.moduleCenterQuad, settings.manualQuad)
                 assertFalse(budget.stopped())
-                now += 2_999
+                now += AutomaticScanBudget.REPAIR_MILLIS - 1
                 assertFalse(budget.stopped())
                 now++
                 assertTrue(budget.stopped())

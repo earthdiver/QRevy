@@ -513,15 +513,15 @@ When a grid has multiple valid candidates, try additional assumptions before ima
 
 | Run | Time allowance |
 | --- | --- |
-| Ordinary image analysis | 3 seconds for preparation/grid estimation, then a separate 3 seconds for repair. |
-| Ordinary TXT automatic repair | 3 seconds for repair. |
-| First eligible input after startup | Up to 1.5 extra seconds. Images share this across preparation and repair: at most 4.5 seconds for preparation and 7.5 seconds combined. TXT repair gets at most 4.5 seconds. |
-| Ten-second retry | 10 seconds shared by any missing initial-grid estimation and repair. |
+| Ordinary image analysis | 5 seconds for preparation/grid estimation, then a separate 5 seconds for repair. |
+| Ordinary TXT automatic repair | 5 seconds for repair. |
+| First eligible input after startup | Up to 1.5 extra seconds. Images share this across preparation and repair: at most 6.5 seconds for preparation and 11.5 seconds combined. TXT repair gets at most 6.5 seconds. |
+| 20-second retry | 20 seconds shared by any missing initial-grid estimation and repair. |
 | Retry without time limits | Remove time limits; retain search-count, memory, and validation constraints. |
 
-The first eligible input is the first image analysis with automatic repair ON, or TXT automatic repair. Image, camera, and TXT inputs share this allowance; screen rotation does not reset it. Individual decoding, LM, and list-decoding time allowances are doubled on the first run and tripled for the ten-second retry. Queueing time is excluded. Work already in progress can exceed the allowance before it checks for cancellation.
+The first eligible input is the first image analysis with automatic repair ON, or TXT automatic repair. Image, camera, and TXT inputs share this allowance; screen rotation does not reset it. Individual decoding, LM, and list-decoding time allowances are doubled on the first run and tripled for the 20-second retry. Queueing time is excluded. Work already in progress can exceed the allowance before it checks for cancellation.
 
-The cumulative list-decoding allowance is 700 milliseconds normally, 1,400 milliseconds on the first run, and 2,100 milliseconds for the ten-second retry. These calculations must also fit within the overall repair allowance. Retrying without time limits removes the list-decoding time allowance as well.
+The cumulative list-decoding allowance is 700 milliseconds normally, 1,400 milliseconds on the first run, and 2,100 milliseconds for the 20-second retry. These calculations must also fit within the overall repair allowance. Retrying without time limits removes the list-decoding time allowance as well.
 
 Stop generating curved candidates when about 900 milliseconds remain, reserving time to decode grids already obtained. If the short zero-error trial finds one candidate, continue checking formats on the same grid within the remaining overall repair allowance. Retries without time limits do not use these time-based cutoffs.
 

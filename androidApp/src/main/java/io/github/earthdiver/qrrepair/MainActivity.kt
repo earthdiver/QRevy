@@ -2325,9 +2325,9 @@ class MainActivity : Activity() {
         val retryMode = session?.nextRetry?.takeIf { reason == io.github.earthdiver.qrrepair.core.QuickAutoFailureReason.TIME_LIMIT }
         val termination = result.recovery.searchDiagnostic?.terminationText().orEmpty()
         val message = listOf(reason.message(), termination).filter(String::isNotBlank).joinToString("\n\n") + "\n\n" + when (retryMode) {
-            QuickAutoRetryMode.TEN_SECONDS -> ui(
-                "同じ入力・格子を使い、最大10秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。",
-                "Retry the same input and grid from the beginning with a time allowance of up to 10 seconds. You can switch to detailed analysis at any time.")
+            QuickAutoRetryMode.EXTENDED -> ui(
+                "同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。",
+                "Retry the same input and grid from the beginning with a time allowance of up to 20 seconds. You can switch to detailed analysis at any time.")
             QuickAutoRetryMode.UNLIMITED -> ui(
                 "同じ入力・格子を使い、時間制限なしで最初から再試行できます。時間がかかる場合がありますが、途中で詳細解析へ切り替えられます。探索量・メモリの上限、復号条件、成功判定は維持します。",
                 "Retry the same input and grid from the beginning without time limits. This may take longer; you can switch to detailed analysis at any time. Search and memory limits, decoding conditions, and success criteria remain unchanged.")
@@ -2338,8 +2338,8 @@ class MainActivity : Activity() {
             .setMessage(message)
             .setPositiveButton(ui("詳細解析へ", "Detailed analysis")) { _, _ -> if (current()) showPreprocessDialog() }
             .setNegativeButton(R.string.close, null)
-        if (retryMode != null) dialog.setNeutralButton(if (retryMode == QuickAutoRetryMode.TEN_SECONDS)
-            ui("時間枠を広げて再試行（10秒）", "Retry with more time (10 seconds)")
+        if (retryMode != null) dialog.setNeutralButton(if (retryMode == QuickAutoRetryMode.EXTENDED)
+            ui("時間枠を広げて再試行（20秒）", "Retry with more time (20 seconds)")
             else ui("時間制限なしで再試行", "Retry without time limits")) { _, _ ->
             if (current() && automaticDiagnostic === session && session.nextRetry == retryMode)
                 extendAutomaticRepair(requireNotNull(session))
@@ -2374,7 +2374,7 @@ class MainActivity : Activity() {
                     failureReason = io.github.earthdiver.qrrepair.core.QuickAutoFailureReason.INTERNAL_ERROR)
                 if (extended.isFailure) {
                     val report = trace.report() + "\nERROR: " + extended.exceptionOrNull()?.javaClass?.simpleName
-                    if (retryMode == QuickAutoRetryMode.TEN_SECONDS) session.extendedReport = report
+                    if (retryMode == QuickAutoRetryMode.EXTENDED) session.extendedReport = report
                     else session.unlimitedRepairReport = report
                 }
                 retainAutomaticResult(result)

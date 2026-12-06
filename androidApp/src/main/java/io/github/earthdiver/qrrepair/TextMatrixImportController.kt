@@ -102,7 +102,7 @@ internal class TextMatrixImportController(
                 val standardResult = standardScan(p.bitmap)
                 val automatic = if (standardResult == null && automaticRepair && !stopRequested() && token == currentGeneration()) {
                     automaticScan(p.luma, settings,
-                        AutomaticScanBudget.forImport(
+                        AutomaticScanBudget.forTextImport(
                             firstRun = firstAutomaticRun(),
                             stopRequested = { stopRequested() || token != currentGeneration() || Thread.currentThread().isInterrupted },
                             trace = if (diagnostics) AutomaticScanTrace() else null))

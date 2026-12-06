@@ -41,7 +41,7 @@ class QuickAutoSchedulingTest {
         val budget = AutomaticScanBudget.forImport(firstRun, trace = trace, clockMillis = {
             if (!interrupted && decodingStarted()) {
                 interrupted = true
-                now = if (totalTimeout) 3000 else 201
+                now = if (totalTimeout) 20_000 else 201
             }
             now
         }, stopRequested = {
@@ -76,7 +76,7 @@ class QuickAutoSchedulingTest {
         var curveChecks = 0
         val trace = AutomaticScanTrace { now }
         val budget = AutomaticScanBudget(trace = trace, clockMillis = {
-            if (trace.report().contains("CURVE_GENERATION: START") && ++curveChecks >= 3) now = 2100
+            if (trace.report().contains("CURVE_GENERATION: START") && ++curveChecks >= 3) now = AutomaticScanBudget.REPAIR_MILLIS - 900
             now
         })
         val image = LumaImage(125, 125, IntArray(125 * 125) { 120 })

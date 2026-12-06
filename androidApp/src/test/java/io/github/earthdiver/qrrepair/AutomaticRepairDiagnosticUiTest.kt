@@ -88,7 +88,7 @@ class AutomaticRepairDiagnosticUiTest {
                 val edited = original.copy(version = 2, preRecoveryEdits = mapOf(Coord(10, 10) to ModuleValue.ONE))
                 field("preprocessSettings").set(activity, edited)
                 val diagnostic = AutomaticRepairDiagnosticSession(source.luma, original, "FINISH: reason=TOTAL_TIME_LIMIT").apply {
-                    extendedReport = "Ten-second attempt"
+                    extendedReport = "Bounded attempt"
                     unlimitedRepairReport = "Unlimited attempt"
                 }
                 field("automaticDiagnostic").set(activity, diagnostic)
@@ -109,7 +109,7 @@ class AutomaticRepairDiagnosticUiTest {
                 assertFalse(dialog.isShowing)
                 assertEquals(edited, field("preprocessSettings").get(activity))
                 assertNull(field("preprocessEditor").get(activity))
-                assertEquals(QuickAutoRetryMode.TEN_SECONDS, diagnostic.nextRetry)
+                assertEquals(QuickAutoRetryMode.EXTENDED, diagnostic.nextRetry)
             } finally { controller.pause().stop().destroy() }
         }
     }

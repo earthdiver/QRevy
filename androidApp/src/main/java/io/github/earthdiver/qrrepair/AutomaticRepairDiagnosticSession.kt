@@ -15,7 +15,7 @@ import io.github.earthdiver.qrrepair.core.QuickAutoRecoveryResult
 import io.github.earthdiver.qrrepair.core.QuickAutoFailureReason
 import io.github.earthdiver.qrrepair.core.AutoRecoveryResult
 
-internal enum class QuickAutoRetryMode { TEN_SECONDS, UNLIMITED }
+internal enum class QuickAutoRetryMode { EXTENDED, UNLIMITED }
 
 /** Keeps the original automatic input, independent of later detailed-editor changes. */
 internal class AutomaticRepairDiagnosticSession(
@@ -32,13 +32,13 @@ internal class AutomaticRepairDiagnosticSession(
     private var boundaries = boundaries.takeIf { boundaryDetectionComplete || it.isNotEmpty() }?.toList()
     var extendedReport: String? = null
     var unlimitedRepairReport: String? = null
-    @Volatile var nextRetry: QuickAutoRetryMode? = QuickAutoRetryMode.TEN_SECONDS
+    @Volatile var nextRetry: QuickAutoRetryMode? = QuickAutoRetryMode.EXTENDED
         private set
     private var extendedSettings = this.settings
 
     data class Extension(val result: QuickAutoRecoveryResult, val settings: PreprocessSettings)
 
-    /** One ten-second attempt, then one unlimited attempt; both reuse completed geometry. */
+    /** One bounded attempt, then one unlimited attempt; both reuse completed geometry. */
     fun extend(trace: AutomaticScanTrace, stopped: () -> Boolean,
         clockMillis: () -> Long = { System.nanoTime() / 1_000_000 },
         estimateGrid: (LumaImage, List<ImageQuad>, RecoveryCancellation, GridEstimationTrace?) -> InitialGridEstimate? =
@@ -48,10 +48,10 @@ internal class AutomaticRepairDiagnosticSession(
             else QuickAutoRecovery().run(input, saved, budget)
         }): Extension {
         val mode = checkNotNull(nextRetry) { "Automatic retry sequence is complete" }
-        nextRetry = if (mode == QuickAutoRetryMode.TEN_SECONDS) QuickAutoRetryMode.UNLIMITED else null
-        val bounded = mode == QuickAutoRetryMode.TEN_SECONDS
-        val budget = AutomaticScanBudget(limitMillis = 10_000, stopRequested = stopped,
-            clockMillis = clockMillis, trace = trace, sliceMultiplier = 3, timeLimitsEnabled = bounded)
+        nextRetry = if (mode == QuickAutoRetryMode.EXTENDED) QuickAutoRetryMode.UNLIMITED else null
+        val bounded = mode == QuickAutoRetryMode.EXTENDED
+        val budget = AutomaticScanBudget.forRetry(stopRequested = stopped, clockMillis = clockMillis,
+            trace = trace, timeLimitsEnabled = bounded)
         trace.event("EXTENDED_RETRY", "START mode=$mode timeLimits=$bounded restart=true")
         val result = try {
             if (extendedSettings.manualQuad == null) extendedSettings = settingsForRetry(trace,
@@ -99,6 +99,6 @@ internal class AutomaticRepairDiagnosticSession(
     }
 
     fun report(): String = "QRevy automatic repair diagnostic v1\n\n=== NORMAL LIMITS ===\n" + baselineReport +
-        (extendedReport?.let { "\n\n=== EXTENDED RETRY (10 seconds) ===\n$it" } ?: "") +
+        (extendedReport?.let { "\n\n=== EXTENDED RETRY (20 seconds) ===\n$it" } ?: "") +
         (unlimitedRepairReport?.let { "\n\n=== AUTOMATIC RETRY (no time limit) ===\n$it" } ?: "")
 }

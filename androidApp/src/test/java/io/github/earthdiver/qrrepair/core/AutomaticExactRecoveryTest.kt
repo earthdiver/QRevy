@@ -131,7 +131,7 @@ class AutomaticExactRecoveryTest {
             var cancelled = false
             val budget = AutomaticScanBudget(clockMillis = { now }, stopRequested = { cancelled })
             val counter = RecoveryDiscoveryCounter(onChanged = {
-                now = if (cancel) 650L else 3_000L
+                now = if (cancel) 650L else AutomaticScanBudget.REPAIR_MILLIS
                 cancelled = cancel
             })
             val outcome = RecoveryEngine().recoverWithDiagnostics(missingFormat(),

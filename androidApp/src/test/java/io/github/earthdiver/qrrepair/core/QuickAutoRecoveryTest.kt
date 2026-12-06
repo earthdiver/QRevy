@@ -142,7 +142,7 @@ class QuickAutoRecoveryTest {
         var now = 100L
         var stop = false
         val budget = AutomaticScanBudget(stopRequested = { stop }, clockMillis = { now })
-        now += 2_900 // Earlier repair trials consumed this part of the allowance.
+        now += AutomaticScanBudget.REPAIR_MILLIS - 100 // Earlier repair trials consumed this part of the allowance.
         val first = budget.slice(200)
         assertFalse(first())
         now += 100

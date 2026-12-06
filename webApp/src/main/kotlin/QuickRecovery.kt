@@ -12,10 +12,11 @@ internal object QuickRecovery {
         // Candidate presentation is outside the search allowance, just like final-result formatting.
         var presentationMillis=0L
         val clockMillis={System.nanoTime()/1_000_000-presentationMillis}
-        val budget=if(unlimited)AutomaticScanBudget(limitMillis=10_000,stopRequested=stopped,clockMillis=clockMillis,timeLimitsEnabled=false,trace=trace,sliceMultiplier=3)
-            else if(o.num("timeLimitMillis")>0)AutomaticScanBudget(o.num("timeLimitMillis").toLong().coerceIn(1,10_000),stopped,clockMillis=clockMillis,trace=trace,sliceMultiplier=3)
-            else AutomaticScanBudget.forImport(o.bool("firstRun"),stopped,clockMillis=clockMillis,trace=trace)
         val text=o.str("action")=="quickRecover"
+        val budget=if(unlimited)AutomaticScanBudget.forRetry(stopped,clockMillis,trace,timeLimitsEnabled=false)
+            else if(o.num("timeLimitMillis")>0)AutomaticScanBudget(o.num("timeLimitMillis").toLong().coerceIn(1,AutomaticScanBudget.EXTENDED_RETRY_MILLIS),stopped,clockMillis=clockMillis,trace=trace,sliceMultiplier=3)
+            else if(text)AutomaticScanBudget.forTextImport(o.bool("firstRun"),stopped,clockMillis=clockMillis,trace=trace)
+            else AutomaticScanBudget.forImport(o.bool("firstRun"),stopped,clockMillis=clockMillis,trace=trace)
         if(!text && o.bool("tryOrdinary")) {
             val ordinary=ImageRecovery.ordinaryRead(o){!budget.stopped()}
             if(ordinary!=null)return mapOf("ordinary" to ordinary)

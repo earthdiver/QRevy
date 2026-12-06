@@ -60,8 +60,8 @@ To stop automatic repair and adjust the grid or cells yourself, choose **Detaile
 | --- | --- |
 | One candidate remains | Review its content and conditions. Continue to detailed analysis if needed. |
 | Repair failed | Review the reason, then check the grid or cells in detailed analysis. |
-| Time ran out | Choose **Retry with more time (10 seconds)**. |
-| The 10-second retry also ran out of time | Choose **Retry without time limits**. No further retry is offered. |
+| Time ran out | Choose **Retry with more time (20 seconds)**. |
+| The 20-second retry also ran out of time | Choose **Retry without time limits**. No further retry is offered. |
 
 A retry starts again from the same input and settings as the import. If the grid could not be estimated during import, the retry estimates it again; later retries reuse an estimated grid. Even without time limits, a retry can stop, for example when memory runs out.
 
