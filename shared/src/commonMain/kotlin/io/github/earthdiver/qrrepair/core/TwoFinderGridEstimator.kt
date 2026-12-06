@@ -2,17 +2,20 @@ package io.github.earthdiver.qrrepair.core
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.round
 
 /** Similarity grids from observed Finders; missing Finder roles are never assigned. */
 internal object TwoFinderGridEstimator {
-    fun estimate(image: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE): InitialGridEstimate? {
-        val finders = FinderDetector(image, cancellation = cancellation).detect(6).filter {
+    /** [detected] reuses an earlier [FinderDetector] pass over the same [image]. */
+    fun estimate(image: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
+        detected: List<FinderCandidate>? = null): InitialGridEstimate? {
+        val finders = (detected ?: FinderDetector(image, cancellation = cancellation).detect(6)).filter {
             it.evidence == FinderEvidence.COMPLETE_CROSS && it.score >= 1.0 && it.moduleSize >= 2.0
         }
         if (finders.size < 2) return null
         data class Choice(val fit: FittedGeometry, val error: Double, val alignmentValid: Boolean,
-            val timing: TimingEvidence, val separatorsValid: Boolean)
+            val timing: TimingEvidence, val separatorsValid: Boolean, val findersIntact: Boolean)
         val choices = mutableListOf<Choice>()
         for (fit in GeometryFitter.twoFinderHypotheses(finders)) {
             cancellation.check()
@@ -32,20 +35,22 @@ internal object TwoFinderGridEstimator {
                 return if ((value <= image.threshold) == black) 0 else 1
             }
             var finderErrors = 0
-            var verified = true
-            for (role in fit.roleToFinderIndex.keys) {
+            var intact = true
+            var findersUsable = true
+            for ((role, index) in fit.roleToFinderIndex) {
                 val center = g.finderModulePoint(role)
+                var worst = 0
                 for ((dx, dy) in offsets) {
                     var errors = 0
-                    for (y in -3..3) for (x in -3..3) {
-                        val black = abs(x) == 3 || abs(y) == 3 || (abs(x) <= 1 && abs(y) <= 1)
-                        errors += mismatch(center.x + x + dx, center.y + y + dy, black)
-                    }
-                    if (errors > 2) verified = false
+                    for (y in -3..3) for (x in -3..3) errors += mismatch(center.x + x + dx, center.y + y + dy, finderBlack(x, y))
+                    worst = max(worst, errors)
                     finderErrors += errors
                 }
+                if (worst > INTACT_FINDER_ERRORS) intact = false
+                if (worst > DAMAGED_FINDER_ERRORS &&
+                    localFinderErrors(image, g, role, finders[index]) > DAMAGED_FINDER_ERRORS) findersUsable = false
             }
-            if (!verified) continue
+            if (!findersUsable) continue
             // The lower-right alignment pattern is present in Model 2 versions 2..40.
             // It provides independent image evidence for the inferred extent and logical orientation.
             val center = (g.dimension - 7).toDouble()
@@ -55,21 +60,29 @@ internal object TwoFinderGridEstimator {
                     abs(x) == 2 || abs(y) == 2 || (x == 0 && y == 0))
             }
             choices += Choice(fit, alignmentErrors / 25.0 + finderErrors / 490.0,
-                alignmentErrors <= 1, timingEvidence(image, fit), separatorsAgree(image, fit))
+                intact && alignmentErrors <= 1, timingEvidence(image, fit), separatorsAgree(image, fit), intact)
         }
         // Compare all Finder-verified hypotheses, including ones failing the timing/coverage gate.
         // Otherwise rejecting the runner-up could make an ambiguous role appear certain.
         val timingOrder = choices.sortedBy { it.timing.error }
         val timed = timingOrder.firstOrNull()
         if (timed != null && timed.timing.sufficient && timed.separatorsValid &&
-            timed.fit.roleToFinderIndex.keys == setOf(FinderRole.TOP_RIGHT, FinderRole.BOTTOM_LEFT) &&
             timingOrder.drop(1).all { it.timing.error - timed.timing.error >= .12 }) {
             val g = timed.fit.geometry
-            val roles = timed.fit.roleToFinderIndex.mapValues { (_, index) ->
-                val f = finders[index]
-                PointD(f.centerX, f.centerY)
+            val observedRoles = timed.fit.roleToFinderIndex.keys
+            if (observedRoles == setOf(FinderRole.TOP_RIGHT, FinderRole.BOTTOM_LEFT) && timed.findersIntact) {
+                val roles = timed.fit.roleToFinderIndex.mapValues { (_, index) ->
+                    val f = finders[index]
+                    PointD(f.centerX, f.centerY)
+                }
+                return InitialGridEstimate(g.version, g.moduleCenterQuad(), InitialGridSource.TWO_FINDER, roles)
             }
-            return InitialGridEstimate(g.version, g.moduleCenterQuad(), InitialGridSource.TWO_FINDER, roles)
+            // An adjacent pair includes the corner Finder from which both timing lines start. The
+            // line toward the missing Finder also rejects the mirrored side, so timing can replace a
+            // damaged alignment pattern and tolerate a partly damaged Finder ring. Roles stay
+            // unconfirmed: this provisional grid does not establish the logical orientation.
+            if (FinderRole.TOP_LEFT in observedRoles)
+                return InitialGridEstimate(g.version, g.moduleCenterQuad(), InitialGridSource.TWO_FINDER)
         }
         // Retain the alignment-supported provisional grid when timing cannot settle the roles.
         val ordered = choices.filter { it.alignmentValid }.sortedBy { it.error }
@@ -80,6 +93,44 @@ internal object TwoFinderGridEstimator {
     }
 
     private val offsets = listOf(0.0 to 0.0, -.2 to 0.0, .2 to 0.0, 0.0 to -.2, 0.0 to .2)
+
+    /** Worst displaced-template mismatches (of 49 cells) for an intact Finder. */
+    private const val INTACT_FINDER_ERRORS = 2
+
+    /** Worst displaced-template mismatches tolerated for a partly damaged Finder ring. */
+    private const val DAMAGED_FINDER_ERRORS = 7
+
+    private fun finderBlack(x: Int, y: Int) = abs(x) == 3 || abs(y) == 3 || (abs(x) <= 1 && abs(y) <= 1)
+
+    /**
+     * Worst displaced-template mismatches of one observed Finder in its own frame. A similarity
+     * anchored at the other Finder cannot represent perspective, so the module size and axis are
+     * searched near the shared grid while the observed center stays fixed.
+     */
+    private fun localFinderErrors(image: LumaImage, grid: GridGeometry, role: FinderRole, finder: FinderCandidate): Int {
+        val center = grid.finderModulePoint(role)
+        var best = Int.MAX_VALUE
+        for (scale in localScales) for (turn in localTurns) {
+            val local = GridGeometry(grid.version, role, finder.centerX, finder.centerY, grid.modulePitch * scale,
+                grid.angleRad + turn, null, GeometryModel.TWO_FINDER)
+            var worst = 0
+            for ((dx, dy) in offsets) {
+                var errors = 0
+                for (y in -3..3) for (x in -3..3) {
+                    val p = local.moduleToImage(center.x + x + dx, center.y + y + dy)
+                    val value = image.sampleMean(p.x, p.y, 0.0)
+                    if (value == null || (value <= image.threshold) != finderBlack(x, y)) errors++
+                }
+                worst = max(worst, errors)
+                if (worst >= best) break
+            }
+            best = minOf(best, worst)
+        }
+        return best
+    }
+
+    private val localScales = listOf(.88, .92, .96, 1.0, 1.04, 1.08, 1.12)
+    private val localTurns = listOf(-.08, -.04, 0.0, .04, .08)
     private data class TimingEvidence(val error: Double, val sufficient: Boolean)
 
     private fun timingEvidence(image: LumaImage, fit: FittedGeometry): TimingEvidence {

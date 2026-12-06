@@ -295,6 +295,24 @@ class GridThresholdEstimatorTest {
             assertEquals("$x,$y", qr[x, y].toInt(), matrix[x, y].value.bitOrNull())
     }
 
+    @Test fun labelAcrossOneFinderDoesNotWidenTheSharedUnknownBand() {
+        // A label covers part of the lower-left Finder's top ring; its shadow grades the rest of
+        // that Finder. The covered black cells are brighter than the paper elsewhere.
+        val shadow = mapOf(18 to 150, 19 to 150, 20 to 120, 21 to 90, 22 to 60, 23 to 30)
+        val source = image { x, y, black ->
+            when {
+                x in 0..4 && y == 18 -> 245
+                x in 0..6 && y in 18..24 && black -> shadow[y] ?: 20
+                black -> 20
+                else -> 230
+            }
+        }
+        val (matrix, stats) = MatrixSampler(source, automatic).sample(geometry)
+        assertTrue("${stats.thresholds}", stats.thresholds!!.whiteMin <= 230)
+        for (y in 0 until n) for (x in 0 until n) if (x !in 0..7 || y !in 17..24)
+            assertEquals("$x,$y", code[x, y].toInt(), matrix[x, y].value.bitOrNull())
+    }
+
     @Test fun displacedBinaryGridDoesNotInventGrayTonesForFallbackThresholds() {
         val source = image { _, _, black -> if (black) 0 else 255 }
         val shifts = listOf(-4.8 to 0.0, 4.8 to 0.0, 0.0 to -4.8, 0.0 to 4.8)

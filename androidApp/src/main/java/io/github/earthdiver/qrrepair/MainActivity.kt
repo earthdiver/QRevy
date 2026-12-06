@@ -2227,6 +2227,7 @@ class MainActivity : Activity() {
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.ZXING_CPP -> "ZXing-C++"
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.PERIODICITY -> ui("周期推定", "periodicity")
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.TWO_FINDER -> ui("2つのFinderから推定", "two-Finder estimate")
+                                io.github.earthdiver.qrrepair.core.InitialGridSource.THREE_FINDER -> ui("3つのFinderから推定", "three-Finder estimate")
                             }
                             ui("; 格子推定: $method / V${it.version}", "; Grid estimate: $method / V${it.version}") +
                                 if (it.autoAssignedFinders.isNotEmpty()) ui("; Finder位置・役割を自動設定", "; Finder positions and roles assigned automatically") else ""
@@ -2619,8 +2620,7 @@ class MainActivity : Activity() {
             preprocessSettings.manualQuad == null) {
             val adjusted = analysisPrepared ?: source
             pendingInitialAnalysis = source to InitialImageAnalysis(source, adjusted, preprocessSettings, emptyList()) { image, _, cancellation ->
-                io.github.earthdiver.qrrepair.core.InitialGridEstimator.estimate(image,
-                    io.github.earthdiver.qrrepair.core.ZxingCppGridDetector.detect(adjusted.bitmap, adjusted.luma, cancellation), cancellation)
+                InitialGridDetection.estimate(adjusted.bitmap, image, cancellation)
             }
         }
         pendingInitialAnalysis?.takeIf { it.first === source && !it.second.initialized }?.let { (_, initialization) ->

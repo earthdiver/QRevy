@@ -10,9 +10,13 @@ data class InitialGridEstimate(
     val confirmedPolarity: FinderPolarity = FinderPolarity.UNKNOWN,
 )
 
-enum class InitialGridSource { ZXING_CPP, PERIODICITY, TWO_FINDER }
+enum class InitialGridSource { ZXING_CPP, PERIODICITY, TWO_FINDER, THREE_FINDER }
 
-/** Combines externally detected boundaries with the finder-independent periodicity fallback. */
+/**
+ * Combines externally detected boundaries with the finder-independent periodicity fallback and,
+ * when neither applies, three- and two-Finder fallbacks. Every route serves both quick automatic
+ * repair and the detailed editor's automatic corners.
+ */
 object InitialGridEstimator {
     fun estimate(image: LumaImage, detectedBoundaries: List<ImageQuad>,
         cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
@@ -99,7 +103,7 @@ object InitialGridEstimator {
 
     private const val SYMBOL_WINDOW_MARGIN = 0.15
 
-    /** Periodicity and two-Finder fallbacks after external boundaries, if any, did not validate. */
+    /** Periodicity and Finder-based fallbacks after external boundaries, if any, did not validate. */
     private fun estimateInImage(image: LumaImage, detectedBoundaries: List<ImageQuad>,
         cancellation: RecoveryCancellation, trace: GridEstimationTrace?): InitialGridEstimate? {
         cancellation.check()
@@ -124,13 +128,60 @@ object InitialGridEstimator {
             }
         }
         if (detectedBoundaries.size > 1) return null
+        // One detection per polarity serves both the three-Finder and two-Finder fallbacks.
+        val normalFinders = trace.measure("NORMAL_FINDERS") {
+            FinderDetector(image, cancellation = cancellation).detect(FINDER_CANDIDATES)
+        }
+        val invertedFinders = trace.measure("INVERTED_FINDERS") {
+            FinderDetector(inverse, cancellation = cancellation).detect(FINDER_CANDIDATES)
+        }
+        trace.measure("THREE_FINDERS") {
+            threeFinderEstimate(image, inverse, listOf(normalFinders, invertedFinders), cancellation)
+        }?.let { return it }
         return mergePolarityEstimates(
-            trace.measure("NORMAL_TWO_FINDERS") { TwoFinderGridEstimator.estimate(image, cancellation) },
-            trace.measure("INVERTED_TWO_FINDERS") { TwoFinderGridEstimator.estimate(inverse, cancellation) })
+            trace.measure("NORMAL_TWO_FINDERS") { TwoFinderGridEstimator.estimate(image, cancellation, normalFinders) },
+            trace.measure("INVERTED_TWO_FINDERS") { TwoFinderGridEstimator.estimate(inverse, cancellation, invertedFinders) })
             ?: if (normal != null && inverted != null) trace.measure("QUIET_ZONE_ALIAS") {
                 PeriodicityStructure.resolveQuietZoneAlias(image, inverse, normal, inverted, cancellation)
             } else null
     }
+
+    private const val FINDER_CANDIDATES = 6
+
+    /**
+     * Proposes outer boundaries from three detected Finders, one of which may be only partially
+     * observed, for example when a label covers part of its ring. Each proposal must pass the same
+     * Finder, separator, timing and ambiguity checks as an external detector boundary; only its own
+     * version is tested, and accepted proposals with different versions or corners remain ambiguous.
+     */
+    private fun threeFinderEstimate(image: LumaImage, inverse: LumaImage,
+        detectedByPolarity: List<List<FinderCandidate>>, cancellation: RecoveryCancellation): InitialGridEstimate? {
+        val estimates = mutableListOf<InitialGridEstimate>()
+        for (detected in detectedByPolarity) {
+            val finders = detected.filter {
+                it.score >= THREE_FINDER_MIN_SCORE && it.moduleSize >= 2.0 &&
+                    (it.evidence == FinderEvidence.COMPLETE_CROSS || it.evidence == FinderEvidence.PARTIAL_CORE)
+            }
+            for (fit in GeometryFitter.threeFinderHypotheses(finders)) {
+                cancellation.check()
+                if (fit.finderIndices.count { finders[it].evidence == FinderEvidence.COMPLETE_CROSS } < 2) continue
+                val g = fit.geometry
+                val last = g.dimension - .5
+                val boundary = try {
+                    ImageQuad(g.moduleToImage(-.5, -.5), g.moduleToImage(last, -.5),
+                        g.moduleToImage(last, last), g.moduleToImage(-.5, last))
+                } catch (_: IllegalArgumentException) {
+                    continue
+                }
+                fromBoundary(image, inverse, boundary, cancellation, g.version..g.version)
+                    ?.let { estimates += it.copy(source = InitialGridSource.THREE_FINDER) }
+            }
+        }
+        return mergeNativeEstimates(estimates)
+    }
+
+    /** Detector score below which a Finder-like pattern cannot anchor a three-Finder proposal. */
+    private const val THREE_FINDER_MIN_SCORE = .8
 
     /**
      * Flags a potentially uniform surround or insufficient perimeter evidence. Damaged symbols can
@@ -245,9 +296,9 @@ object InitialGridEstimator {
     }
 
     private fun fromBoundary(image: LumaImage, inverse: LumaImage, boundary: ImageQuad,
-        cancellation: RecoveryCancellation = RecoveryCancellation.NONE): InitialGridEstimate? {
-        val normal = fromNormalizedBoundary(image, boundary, cancellation)
-        val inverted = fromNormalizedBoundary(inverse, boundary, cancellation)
+        cancellation: RecoveryCancellation = RecoveryCancellation.NONE, versions: IntRange = 1..40): InitialGridEstimate? {
+        val normal = fromNormalizedBoundary(image, boundary, cancellation, versions)
+        val inverted = fromNormalizedBoundary(inverse, boundary, cancellation, versions)
         // Conflicting polarity evidence must not silently select an orientation.
         if (normal != null && inverted != null) return null
         val result = normal ?: inverted ?: return null

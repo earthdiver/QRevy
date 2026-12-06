@@ -94,6 +94,10 @@ internal object GridThresholdEstimator {
             val keptBlack = consistentCells(b, true, blackMedian, whiteMedian, labels, n, observations) ?: continue
             val keptWhite = consistentCells(w, false, blackMedian, whiteMedian, labels, n, observations) ?: continue
             if (keptBlack.size < 4 || keptWhite.size < 4) continue
+            // A well-separated section whose retained cells still overlap is partly covered, e.g. a
+            // label across a Finder ring. It cannot bound the shared interval for the whole symbol.
+            if (keptBlack.maxOf { observations[it]!!.let { o -> o.mean + o.allowance } } >=
+                keptWhite.minOf { observations[it]!!.let { o -> o.mean - o.allowance } }) continue
             black += keptBlack; white += keptWhite
         }
         if (black.size < 8 || white.size < 8) return estimateGridHistogram(image, geometry, inverted, observations)

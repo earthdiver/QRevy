@@ -425,6 +425,55 @@ class InitialGridEstimatorTest {
         }
     }
 
+    /**
+     * A slightly keystoned symbol: a label covers the top of the lower-left Finder and part of the
+     * left timing pattern, and a dark object covers the lower-right corner. Independently generated;
+     * no external image pixels are used.
+     */
+    private fun labelledSymbol(rotations: Int): Pair<LumaImage, ImageQuad> {
+        val version = 6
+        val n = 17 + 4 * version
+        val corners = listOf(PointD(0.0, 0.0), PointD(n.toDouble(), 0.0), PointD(n.toDouble(), n.toDouble()), PointD(0.0, n.toDouble()))
+        val h = Homography.fromCorrespondences(corners,
+            listOf(PointD(40.0, 34.0), PointD(352.0, 42.0), PointD(349.0, 364.0), PointD(32.0, 354.0)))
+        val base = render(version, ImageQuad(h.map(0.0, 0.0), h.map(n.toDouble(), 0.0),
+            h.map(n.toDouble(), n.toDouble()), h.map(0.0, n.toDouble())))
+        val inverse = h.inverse()
+        var image = LumaImage(400, 400, IntArray(400 * 400) { i ->
+            val m = inverse.map((i % 400).toDouble(), (i / 400).toDouble())
+            when {
+                m.x >= 0 && m.x < 21 && m.y >= n - 12 && m.y < n - 6 -> 250
+                m.x + m.y > 2 * n - 16 -> 12
+                else -> base.pixels[i]
+            }
+        })
+        var quad = ImageQuad(h.map(.5, .5), h.map(n - .5, .5), h.map(n - .5, n - .5), h.map(.5, n - .5))
+        repeat(rotations) {
+            val rotated = IntArray(image.pixels.size)
+            for (y in 0 until 400) for (x in 0 until 400) rotated[x * 400 + 399 - y] = image.pixels[y * 400 + x]
+            val turned = quad.asList().map { PointD(399 - it.y, it.x) }
+            quad = ImageQuad(turned[0], turned[1], turned[2], turned[3])
+            image = LumaImage(400, 400, rotated)
+        }
+        return image to quad
+    }
+
+    @Test fun threeFindersWithOnePartlyCoveredProposeAVerifiedGrid() {
+        for (rotations in 0..3) {
+            val (image, quad) = labelledSymbol(rotations)
+            val result = assertNotNull(InitialGridEstimator.estimate(image, emptyList()), "rotations=$rotations")
+            assertEquals(InitialGridSource.THREE_FINDER, result.source)
+            assertEquals(6, result.version)
+            // Roles are not established here, so compare the physical corners in any order. Corners near
+            // the Finders are measured; the covered fourth corner is extrapolated by the affine proposal
+            // and left to later refinement, so it only needs to be within one module (8 pixels).
+            val errors = quad.asList().map { expected -> result.moduleCenterQuad.asList().minOf { it.distanceTo(expected) } }.sorted()
+            assertTrue(errors.take(3).all { it < 2.5 } && errors.last() < 8.0, "rotations=$rotations errors=$errors")
+            assertNull(GridPeriodicityEstimator.estimate(image), "Must reproduce the periodicity failure")
+            assertTrue(result.autoAssignedFinders.isEmpty(), "A covered Finder must not confirm roles")
+        }
+    }
+
     @Test fun damagedFinderCanKeepGridProposalWithoutAutoAssignment() {
         val q = ImageQuad(PointD(28.0, 28.0), PointD(259.0, 28.0), PointD(259.0, 259.0), PointD(28.0, 259.0))
         val image = render(4, q)

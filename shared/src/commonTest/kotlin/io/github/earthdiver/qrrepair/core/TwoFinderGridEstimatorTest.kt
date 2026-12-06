@@ -152,6 +152,72 @@ class TwoFinderGridEstimatorTest {
         assertTrue(result.autoAssignedFinders.isEmpty())
     }
 
+    /**
+     * Upper-left and upper-right Finders remain; the lower-left Finder and the alignment pattern are
+     * torn away to bare paper. Independently generated; no external image pixels are used.
+     */
+    private fun adjacentFixture(version: Int, rotate: Int = 0, damagedRing: Boolean = false,
+        perpendicularTiming: Boolean = true): Fixture {
+        val n = 17 + 4 * version
+        val pitch = 6
+        val margin = 40
+        val side = n * pitch + 2 * margin
+        val pixels = IntArray(side * side) { 250 }
+        fun finder(x: Int, y: Int) = x in 0..6 && y in 0..6 && (x == 0 || y == 0 || x == 6 || y == 6 || (x in 2..4 && y in 2..4))
+        fun value(mx: Int, my: Int): Int {
+            if (mx <= 7 && my >= n - 8) return 250
+            if (abs(mx - (n - 7)) <= 2 && abs(my - (n - 7)) <= 2) return 250
+            for (fx in listOf(0, n - 7)) {
+                val x = mx - fx
+                if (x in -1..7 && my in 0..7) {
+                    val torn = damagedRing && fx == n - 7 && (x to my) in setOf(0 to 5, 0 to 6, 1 to 6)
+                    return if (finder(x, my) && !torn) 8 else 250
+                }
+            }
+            if (my == 6 && mx in 8..n - 9) return if (mx % 2 == 0) 8 else 250
+            if (mx == 6 && my in 8..n - 9) return if (!perpendicularTiming) 129 else if (my % 2 == 0) 8 else 250
+            return if ((mx * 19 + my * 13 + mx * my) % 11 < 5) 8 else 250
+        }
+        for (my in 0 until n) for (mx in 0 until n) for (dy in 0 until pitch) for (dx in 0 until pitch)
+            pixels[(margin + my * pitch + dy) * side + margin + mx * pitch + dx] = value(mx, my)
+        val first = margin + (pitch - 1) / 2.0
+        val last = first + (n - 1) * pitch
+        return rotated(Fixture(LumaImage(side, side, pixels),
+            ImageQuad(PointD(first, first), PointD(last, first), PointD(last, last), PointD(first, last))), rotate)
+    }
+
+    private fun rotated(fixture: Fixture, turns: Int): Fixture {
+        var image = fixture.image
+        var q = fixture.quad
+        repeat(turns) {
+            val rotated = IntArray(image.pixels.size)
+            for (y in 0 until image.height) for (x in 0 until image.width)
+                rotated[x * image.height + image.height - 1 - y] = image.pixels[y * image.width + x]
+            val corners = q.asList().map { PointD(image.height - 1 - it.y, it.x) }
+            q = ImageQuad(corners[0], corners[1], corners[2], corners[3])
+            image = LumaImage(image.height, image.width, rotated)
+        }
+        return Fixture(image, q)
+    }
+
+    @Test fun adjacentFindersWithBothTimingLinesReplaceTheLostAlignmentPattern() {
+        for (version in listOf(3, 5)) for (rotation in 0..3) for (damagedRing in listOf(false, true)) {
+            val f = adjacentFixture(version, rotation, damagedRing)
+            val label = "V$version rotation=$rotation damagedRing=$damagedRing"
+            val result = assertNotNull(TwoFinderGridEstimator.estimate(f.image), label)
+            assertEquals(InitialGridSource.TWO_FINDER, result.source)
+            assertEquals(version, result.version, label)
+            for ((actual, expected) in result.moduleCenterQuad.asList().zip(f.quad.asList()))
+                assertTrue(actual.distanceTo(expected) < 1.5, "$label: $actual vs $expected")
+            assertTrue(result.autoAssignedFinders.isEmpty(), "An adjacent pair must not confirm the logical orientation")
+        }
+    }
+
+    @Test fun adjacentFindersNeedTimingTowardTheMissingFinder() {
+        for (rotation in 0..3)
+            assertNull(TwoFinderGridEstimator.estimate(adjacentFixture(4, rotation, perpendicularTiming = false).image))
+    }
+
     @Test fun uniformImageIsRejected() {
         assertNull(TwoFinderGridEstimator.estimate(LumaImage(140, 140, IntArray(19600) { 190 })))
     }

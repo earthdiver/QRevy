@@ -3,7 +3,7 @@ package io.github.earthdiver.qrrepair
 import android.graphics.Bitmap
 import io.github.earthdiver.qrrepair.core.*
 
-/** Repeats the browser's image-only detection without changing the editable draft. */
+/** Repeats the import's image-only detection without changing the editable draft. */
 internal object PreprocessGridDetection {
     data class Result(
         val settings: PreprocessSettings,
@@ -15,7 +15,7 @@ internal object PreprocessGridDetection {
     fun detect(image: LumaImage, bitmap: Bitmap, previous: PreprocessSettings,
                cancellation: RecoveryCancellation,
                estimate: (LumaImage, RecoveryCancellation) -> InitialGridEstimate? = { input, stop ->
-                   InitialGridEstimator.estimate(input, ZxingJavaGridDetector.detect(input, stop), stop)
+                   InitialGridDetection.estimate(bitmap, input, stop)
                }): Result? {
         val grid = estimate(image, cancellation)
         cancellation.check()
