@@ -157,7 +157,7 @@ class TwoFinderGridEstimatorTest {
      * torn away to bare paper. Independently generated; no external image pixels are used.
      */
     private fun adjacentFixture(version: Int, rotate: Int = 0, damagedRing: Boolean = false,
-        perpendicularTiming: Boolean = true): Fixture {
+        perpendicularTiming: Boolean = true, torn: Set<Pair<Int, Int>> = emptySet()): Fixture {
         val n = 17 + 4 * version
         val pitch = 6
         val margin = 40
@@ -170,8 +170,8 @@ class TwoFinderGridEstimatorTest {
             for (fx in listOf(0, n - 7)) {
                 val x = mx - fx
                 if (x in -1..7 && my in 0..7) {
-                    val torn = damagedRing && fx == n - 7 && (x to my) in setOf(0 to 5, 0 to 6, 1 to 6)
-                    return if (finder(x, my) && !torn) 8 else 250
+                    val removed = fx == n - 7 && ((damagedRing && (x to my) in setOf(0 to 5, 0 to 6, 1 to 6)) || (x to my) in torn)
+                    return if (finder(x, my) && !removed) 8 else 250
                 }
             }
             if (my == 6 && mx in 8..n - 9) return if (mx % 2 == 0) 8 else 250
@@ -211,6 +211,34 @@ class TwoFinderGridEstimatorTest {
                 assertTrue(actual.distanceTo(expected) < 1.5, "$label: $actual vs $expected")
             assertTrue(result.autoAssignedFinders.isEmpty(), "An adjacent pair must not confirm the logical orientation")
         }
+    }
+
+    @Test fun aPartlyObservedSecondFinderCanJoinATimingConfirmedPair() {
+        // Five cells of the upper-right Finder's bottom ring are torn away.
+        val torn = (0..4).map { it to 6 }.toSet()
+        val probe = adjacentFixture(4, torn = torn)
+        assertTrue(FinderDetector(probe.image).detect(6).any { it.evidence == FinderEvidence.PARTIAL_CORE &&
+            PointD(it.centerX, it.centerY).distanceTo(PointD(216.0, 60.0)) < 6 }, "The torn Finder must be partial")
+        for (rotation in 0..3) {
+            val f = adjacentFixture(4, rotation, torn = torn)
+            val result = assertNotNull(TwoFinderGridEstimator.estimate(f.image), "rotation=$rotation")
+            assertEquals(4, result.version)
+            for ((actual, expected) in result.moduleCenterQuad.asList().zip(f.quad.asList()))
+                assertTrue(actual.distanceTo(expected) < 1.5, "rotation=$rotation: $actual vs $expected")
+            assertTrue(result.autoAssignedFinders.isEmpty(), "A partial Finder must not confirm roles")
+        }
+    }
+
+    @Test fun twoPartlyObservedFindersAreNotEnough() {
+        // Both Finders torn: no complete Finder anchors the pair.
+        val f = adjacentFixture(4, torn = (0..4).map { it to 6 }.toSet())
+        val pixels = f.image.pixels.copyOf()
+        // Tear the upper-left Finder's bottom ring the same way (modules 0..4 of row 6).
+        for (y in 40 + 6 * 6 until 40 + 7 * 6) for (x in 40 until 40 + 5 * 6) pixels[y * f.image.width + x] = 250
+        val image = LumaImage(f.image.width, f.image.height, pixels)
+        assertTrue(FinderDetector(image).detect(6).none { it.evidence == FinderEvidence.COMPLETE_CROSS && it.score >= 1.0 &&
+            PointD(it.centerX, it.centerY).distanceTo(PointD(60.0, 60.0)) < 6 })
+        assertNull(TwoFinderGridEstimator.estimate(image))
     }
 
     @Test fun adjacentFindersNeedTimingTowardTheMissingFinder() {

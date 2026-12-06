@@ -10,8 +10,11 @@ internal object TwoFinderGridEstimator {
     /** [detected] reuses an earlier [FinderDetector] pass over the same [image]. */
     fun estimate(image: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
         detected: List<FinderCandidate>? = null): InitialGridEstimate? {
+        // A Finder seen only around its core (for example with part of its ring torn away) can be the
+        // second of a pair; scan direction alone can move a damaged Finder between the two evidence kinds.
         val finders = (detected ?: FinderDetector(image, cancellation = cancellation).detect(6)).filter {
-            it.evidence == FinderEvidence.COMPLETE_CROSS && it.score >= 1.0 && it.moduleSize >= 2.0
+            it.moduleSize >= 2.0 && (complete(it) ||
+                it.evidence == FinderEvidence.PARTIAL_CORE && it.score >= PARTIAL_FINDER_MIN_SCORE)
         }
         if (finders.size < 2) return null
         data class Choice(val fit: FittedGeometry, val error: Double, val alignmentValid: Boolean,
@@ -34,20 +37,26 @@ internal object TwoFinderGridEstimator {
                 val value = image.sampleMean(p.x, p.y, 0.0) ?: return 1
                 return if ((value <= image.threshold) == black) 0 else 1
             }
+            if (fit.finderIndices.none { complete(finders[it]) }) continue
             var finderErrors = 0
-            var intact = true
+            // A partly observed Finder never confirms roles or supports the alignment-only proposal.
+            var intact = fit.finderIndices.all { complete(finders[it]) }
             var findersUsable = true
             for ((role, index) in fit.roleToFinderIndex) {
                 val center = g.finderModulePoint(role)
                 var worst = 0
+                var centered = 0
                 for ((dx, dy) in offsets) {
                     var errors = 0
                     for (y in -3..3) for (x in -3..3) errors += mismatch(center.x + x + dx, center.y + y + dy, finderBlack(x, y))
+                    if (dx == 0.0 && dy == 0.0) centered = errors
                     worst = max(worst, errors)
                     finderErrors += errors
                 }
                 if (worst > INTACT_FINDER_ERRORS) intact = false
-                if (worst > DAMAGED_FINDER_ERRORS &&
+                // Displaced templates test an intact Finder's position. A torn ring already misses
+                // several cells, so only the centered template decides whether it is still usable.
+                if (centered > DAMAGED_FINDER_ERRORS &&
                     localFinderErrors(image, g, role, finders[index]) > DAMAGED_FINDER_ERRORS) findersUsable = false
             }
             if (!findersUsable) continue
@@ -97,15 +106,20 @@ internal object TwoFinderGridEstimator {
     /** Worst displaced-template mismatches (of 49 cells) for an intact Finder. */
     private const val INTACT_FINDER_ERRORS = 2
 
-    /** Worst displaced-template mismatches tolerated for a partly damaged Finder ring. */
+    /** Centered-template mismatches (of 49 cells) tolerated for a partly damaged Finder ring. */
     private const val DAMAGED_FINDER_ERRORS = 7
+
+    /** Detector score required for a Finder observed only around its core. */
+    private const val PARTIAL_FINDER_MIN_SCORE = .9
+
+    private fun complete(finder: FinderCandidate) = finder.evidence == FinderEvidence.COMPLETE_CROSS && finder.score >= 1.0
 
     private fun finderBlack(x: Int, y: Int) = abs(x) == 3 || abs(y) == 3 || (abs(x) <= 1 && abs(y) <= 1)
 
     /**
-     * Worst displaced-template mismatches of one observed Finder in its own frame. A similarity
-     * anchored at the other Finder cannot represent perspective, so the module size and axis are
-     * searched near the shared grid while the observed center stays fixed.
+     * Centered-template mismatches of one observed Finder in its own frame. A similarity anchored at
+     * the other Finder cannot represent perspective, so the module size and axis are searched near
+     * the shared grid while the observed center stays fixed.
      */
     private fun localFinderErrors(image: LumaImage, grid: GridGeometry, role: FinderRole, finder: FinderCandidate): Int {
         val center = grid.finderModulePoint(role)
@@ -113,18 +127,13 @@ internal object TwoFinderGridEstimator {
         for (scale in localScales) for (turn in localTurns) {
             val local = GridGeometry(grid.version, role, finder.centerX, finder.centerY, grid.modulePitch * scale,
                 grid.angleRad + turn, null, GeometryModel.TWO_FINDER)
-            var worst = 0
-            for ((dx, dy) in offsets) {
-                var errors = 0
-                for (y in -3..3) for (x in -3..3) {
-                    val p = local.moduleToImage(center.x + x + dx, center.y + y + dy)
-                    val value = image.sampleMean(p.x, p.y, 0.0)
-                    if (value == null || (value <= image.threshold) != finderBlack(x, y)) errors++
-                }
-                worst = max(worst, errors)
-                if (worst >= best) break
+            var errors = 0
+            for (y in -3..3) for (x in -3..3) {
+                val p = local.moduleToImage(center.x + x, center.y + y)
+                val value = image.sampleMean(p.x, p.y, 0.0)
+                if (value == null || (value <= image.threshold) != finderBlack(x, y)) errors++
             }
-            best = minOf(best, worst)
+            best = minOf(best, errors)
         }
         return best
     }
