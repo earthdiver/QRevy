@@ -119,9 +119,9 @@ async function automaticSample(page){
 test.describe(() => {
  // Request-routing fixtures must bypass the offline cache.
  test.use({serviceWorkers:'block'});
-test('automatic timeout retries use the same input at ten seconds then unlimited and keep candidates',async({page})=>{
+test('automatic timeout retries use the same input at twenty seconds then unlimited and keep candidates',async({page})=>{
   await observeRequests(page);await controlledAutomatic(page,{failureReason:'TIME_LIMIT'});await ready(page);await automaticSample(page);
-  await expect(page.locator('#automaticRetry')).toContainText('10');
+  await expect(page.locator('#automaticRetry')).toContainText('20');
   await page.locator('#automaticRetry').click();await expect(page.locator('#automaticDialog')).toBeVisible();
   await expect(page.locator('#automaticRetry')).toContainText(/時間制限なし|without time limits/);
   await page.locator('#automaticRetry').click();await expect(page.locator('#automaticDialog')).toBeVisible();
