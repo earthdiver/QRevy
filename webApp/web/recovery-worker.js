@@ -53,7 +53,7 @@ export function createRecoveryWorker({
         return;
       }
       if (data.id !== pending.id) return;
-      if (pending.cancelled && ['curve', 'refineCurve', 'refine', 'sample', 'detect'].includes(pending.action)) {
+      if (pending.cancelled && ['curve', 'refineCurve', 'refine', 'sample', 'detect', 'cropFrame'].includes(pending.action)) {
         finish(stoppedError());
         return;
       }

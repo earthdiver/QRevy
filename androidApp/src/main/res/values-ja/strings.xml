@@ -67,8 +67,13 @@
     <string name="capture_failed">撮影失敗: %1$s</string>
     <string name="capture_read_failed">撮影画像を読み込めませんでした。</string>
     <string name="crop_help">QRコードを枠で囲んでください。角・辺をドラッグ、枠内をドラッグで移動できます。</string>
+    <string name="crop_auto_frame_applied">検出したQRコードに枠を合わせました。</string>
+    <string name="crop_detected_frame">検出した枠</string>
     <string name="rotate_left_90">左90°</string>
     <string name="rotate_right_90">右90°</string>
+    <string name="rotate_enter_angle">角度を入力…</string>
+    <string name="rotate_angle_title">回転角度（°）</string>
+    <string name="rotate_angle_error">−360〜360の数値を入力してください。</string>
     <string name="retake">撮り直す</string>
     <string name="crop_and_analyze">クロップして解析</string>
     <string name="back">戻る</string>

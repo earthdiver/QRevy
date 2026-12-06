@@ -13,6 +13,8 @@ async function paddedFixture(page,side){
  return {name:`padded-${side}.png`,mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64')};
 }
 async function cropValues(page){return Promise.all(['cropX','cropY','cropW','cropH'].map(async id=>Number(await page.locator('#'+id).inputValue())));}
+// Symbol detection runs after the content extent; wait until it has applied a frame or found none.
+async function frameSettled(page){await expect(page.locator('dialog.image-dialog')).toHaveAttribute('data-frame',/^(applied|none)$/,{timeout:60000});return page.locator('dialog.image-dialog').getAttribute('data-frame');}
 
 test.beforeEach(async({page})=>{
  await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));
@@ -23,12 +25,13 @@ test.beforeEach(async({page})=>{
 test('crop starts around the symbol and Select all still selects the whole image',async({page})=>{
  await page.locator('#imageFile').setInputFiles(await paddedFixture(page,900));
  await expect(page.locator('#cropApply')).toBeEnabled();
+ expect(await frameSettled(page)).toBe('applied');
+ await expect(page.locator('#cropFrameNotice')).toBeVisible();
  const [x,y,w,h]=await cropValues(page);
- // The 232-pixel fixture is centered at 334..566; the crop keeps a quiet zone without the full margin.
- expect(x).toBeGreaterThan(200);expect(x).toBeLessThan(334);
- expect(y).toBeGreaterThan(200);expect(y).toBeLessThan(334);
- expect(x+w).toBeGreaterThan(566);expect(x+w).toBeLessThan(700);
- expect(y+h).toBeGreaterThan(566);expect(y+h).toBeLessThan(700);
+ // The 232-pixel fixture, a symbol with its four-cell quiet zone, is centered at 334..566; the
+ // detected frame covers exactly that symbol and quiet zone, without the rest of the margin.
+ for(const edge of [x,y])expect(Math.abs(edge-334)).toBeLessThanOrEqual(2);
+ for(const edge of [x+w,y+h])expect(Math.abs(edge-566)).toBeLessThanOrEqual(2);
  await page.locator('#cropAll').click();
  expect(await cropValues(page)).toEqual([0,0,900,900]);
 });
@@ -36,7 +39,47 @@ test('crop starts around the symbol and Select all still selects the whole image
 test('an image filled by the symbol starts with the whole image selected',async({page})=>{
  await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');
  await expect(page.locator('#cropApply')).toBeEnabled();
+ await frameSettled(page);
  expect(await cropValues(page)).toEqual([0,0,232,232]);
+});
+
+test('the detected frame does not replace a selection the user has started changing',async({page})=>{
+ await page.locator('#imageFile').setInputFiles(await paddedFixture(page,900));
+ await expect(page.locator('#cropApply')).toBeEnabled();
+ await page.locator('#cropAll').click();
+ await expect(page.locator('dialog.image-dialog')).toHaveAttribute('data-frame',/^(stopped|applied|none)$/);
+ expect(await cropValues(page)).toEqual([0,0,900,900]);
+});
+
+test('applying while the frame is detected stops detection without restarting the engine worker',async({page})=>{
+ await page.addInitScript(()=>{const Native=window.Worker;window.engineWorkers=0;window.Worker=class extends Native{constructor(url,options){super(url,options);if(String(url).endsWith('/worker.js'))window.engineWorkers++;}};});
+ await page.reload();await expect(page.locator('#imageImport')).toBeEnabled();
+ const before=await page.evaluate(()=>window.engineWorkers);
+ await page.locator('#imageFile').setInputFiles(await paddedFixture(page,2000));
+ await expect(page.locator('dialog.image-dialog')).toHaveAttribute('data-frame','pending',{timeout:60000});
+ await page.locator('#cropApply').click();
+ await expect(page.locator('#cropApply')).not.toBeVisible();
+ await expect(page.locator('#recover')).toBeEnabled({timeout:60000});
+ expect(await page.evaluate(()=>window.engineWorkers)).toBe(before);
+});
+
+test('applying the detected frame does not move Crop and analyze',async({page})=>{
+ await page.locator('#imageFile').setInputFiles(await paddedFixture(page,2000));
+ await expect(page.locator('dialog.image-dialog')).toHaveAttribute('data-frame','pending',{timeout:60000});
+ const before=await page.locator('#cropApply').boundingBox();
+ expect(await frameSettled(page)).toBe('applied');
+ await expect(page.locator('#cropFrameNotice')).toBeVisible();await expect(page.locator('#cropDetected')).toBeVisible();
+ expect(await page.locator('#cropApply').boundingBox()).toEqual(before);
+});
+
+test('Detected frame restores the frame fitted to the symbol',async({page})=>{
+ await page.locator('#imageFile').setInputFiles(await paddedFixture(page,900));
+ expect(await frameSettled(page)).toBe('applied');
+ const detected=await cropValues(page);
+ await page.locator('#cropX').fill('0');await page.locator('#cropX').dispatchEvent('change');
+ expect((await cropValues(page))[0]).toBe(0);
+ await page.locator('#cropDetected').click();
+ expect(await cropValues(page)).toEqual(detected);
 });
 
 test('added margin does not lower the analysis resolution of the initial crop',async({page})=>{
@@ -45,6 +88,7 @@ test('added margin does not lower the analysis resolution of the initial crop',a
  for(const side of [2000,2600]){
   await page.locator('#imageFile').setInputFiles(await paddedFixture(page,side));
   await expect(page.locator('#cropApply')).toBeEnabled();
+  await frameSettled(page);
   await page.locator('#cropApply').click();
   await expect(page.locator('#cropApply')).not.toBeVisible();
   await expect(page.locator('#canvas')).toHaveAttribute('data-image-width',/\d+/);

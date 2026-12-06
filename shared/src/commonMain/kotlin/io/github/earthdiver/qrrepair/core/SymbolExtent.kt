@@ -46,6 +46,52 @@ object SymbolExtent {
     }
 
     /**
+     * Crop around an estimated grid as fractions of the image [left, top, right, bottom]: the outer
+     * module boundary plus a four-module quiet zone, clipped to the image. Independent of the content
+     * extent, so it can tighten a frame whose surround also contains bright or dark background.
+     */
+    fun gridCrop(estimate: InitialGridEstimate, width: Int, height: Int): DoubleArray? {
+        require(width > 0 && height > 0)
+        val last = (16 + 4 * estimate.version).toDouble()
+        val centers = estimate.moduleCenterQuad.asList()
+        if (centers.any { !it.x.isFinite() || !it.y.isFinite() }) return null
+        val outer = GRID_CROP_MARGIN_MODULES
+        val projected = try {
+            val h = Homography.fromCorrespondences(listOf(PointD(0.0, 0.0), PointD(last, 0.0), PointD(last, last),
+                PointD(0.0, last)), centers)
+            listOf(h.map(-outer, -outer), h.map(last + outer, -outer), h.map(last + outer, last + outer), h.map(-outer, last + outer))
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        // Strong perspective can fold extrapolated corners; then widen the center bounds by the mean pitch.
+        val corners = projected?.takeIf { p -> p.all { it.x.isFinite() && it.y.isFinite() } && sameWinding(p, centers) } ?: run {
+            val pitch = centers.indices.sumOf { centers[it].distanceTo(centers[(it + 1) % 4]) } / (4 * last)
+            if (!pitch.isFinite() || pitch <= 0) return null
+            val pad = outer * pitch
+            listOf(PointD(centers.minOf { it.x } - pad, centers.minOf { it.y } - pad),
+                PointD(centers.maxOf { it.x } + pad, centers.maxOf { it.y } + pad))
+        }
+        val left = corners.minOf { it.x }.coerceIn(0.0, width.toDouble())
+        val top = corners.minOf { it.y }.coerceIn(0.0, height.toDouble())
+        val right = corners.maxOf { it.x }.coerceIn(0.0, width.toDouble())
+        val bottom = corners.maxOf { it.y }.coerceIn(0.0, height.toDouble())
+        if (right - left < 1.0 || bottom - top < 1.0) return null
+        return doubleArrayOf(left / width, top / height, right / width, bottom / height)
+    }
+
+    private fun sameWinding(a: List<PointD>, b: List<PointD>): Boolean {
+        fun cross(p: List<PointD>, i: Int): Double {
+            val u = p[(i + 1) % 4] - p[i]; val v = p[(i + 2) % 4] - p[(i + 1) % 4]
+            return u.x * v.y - u.y * v.x
+        }
+        val sign = kotlin.math.sign(cross(b, 0))
+        return sign != 0.0 && (0..3).all { kotlin.math.sign(cross(a, it)) == sign && kotlin.math.sign(cross(b, it)) == sign }
+    }
+
+    /** Half a module to the outer cell edge plus a four-module quiet zone. */
+    private const val GRID_CROP_MARGIN_MODULES = 4.5
+
+    /**
      * Median tone of the outermost pixel ring when at least [UNIFORM_SURROUND] of it lies within
      * [BACKGROUND_DIFFERENCE] of that median; null when the ring crosses symbol content instead.
      */

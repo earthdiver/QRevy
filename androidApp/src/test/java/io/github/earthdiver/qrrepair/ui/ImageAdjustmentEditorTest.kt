@@ -41,6 +41,60 @@ class ImageAdjustmentEditorTest {
         editor.layout(0, 0, width, 800)
     }
 
+    @Test fun rotationMenuEntersAnAbsoluteAngleBelowRightNinety() {
+        val editor = ImageAdjustmentEditor(activity, bitmap(), onCancel = {}, onApply = {})
+        click(editor, R.string.image_rotate)
+        val menu = ShadowPopupMenu.getLatestPopupMenu()
+        assertEquals(listOf(activity.getString(R.string.rotate_left_90), "-5°", "-1°", "-0.1°", "+0.1°", "+1°", "+5°",
+            activity.getString(R.string.rotate_right_90), activity.getString(R.string.rotate_enter_angle)),
+            (0 until menu.menu.size()).map { menu.menu.getItem(it).title.toString() })
+        // A relative step first: the entry shows the resulting absolute angle.
+        shadowOf(menu).onMenuItemClickListener.onMenuItemClick(menu.menu.getItem(7))
+        click(editor, R.string.image_rotate)
+        val again = ShadowPopupMenu.getLatestPopupMenu()
+        shadowOf(again).onMenuItemClickListener.onMenuItemClick(again.menu.getItem(8))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog() as android.app.AlertDialog
+        val input = views(dialog.window!!.decorView).filterIsInstance<android.widget.EditText>().single()
+        assertEquals("90", input.text.toString())
+        for (invalid in listOf("400", "", "-")) {
+            input.setText(invalid)
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+            assertTrue(invalid, dialog.isShowing)
+            assertEquals(activity.getString(R.string.rotate_angle_error), input.error?.toString())
+        }
+        input.setText("-90")
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        assertFalse(dialog.isShowing)
+        assertEquals(-90f, editor.saveState().getFloat("rotation"), 0f)
+        assertEquals(RectF(0f, 0f, 100f, 80f), editor.preview.initialCropRect())
+        editor.dispose()
+    }
+
+    @Test fun rotatedCropKeepsTheSourceResolutionInsteadOfThePreviewSize() {
+        // A small dark square in a large image: the rotated preview is reduced to 1800 pixels, but the
+        // crop around the square is rendered from the source at its own scale.
+        val source = Bitmap.createBitmap(2400, 1200, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+            android.graphics.Canvas(this).drawRect(1100f, 500f, 1300f, 700f, android.graphics.Paint().apply { color = Color.BLACK })
+        }
+        val editor = ImageAdjustmentEditor(activity, source, onCancel = {}, onApply = {}, automaticFrame = null)
+        editor.restoreState(android.os.Bundle().apply { putFloat("rotation", 90f) })
+        val preview = editor.preview.cropRect()
+        val ratio = 2400f / 1800f
+        val cropped = editor.createCrop()
+        try {
+            assertEquals(preview.width() * ratio, cropped.width.toFloat(), 2f)
+            assertEquals(preview.height() * ratio, cropped.height.toFloat(), 2f)
+            // Rotated by +90°, the square stays centered in the crop around it.
+            assertTrue(Color.red(cropped.getPixel(cropped.width / 2, cropped.height / 2)) < 40)
+            assertTrue(Color.red(cropped.getPixel(1, 1)) > 215)
+        } finally {
+            cropped.recycle()
+            editor.dispose()
+        }
+    }
+
     @Test fun cropAndToneEditorsLeaveGridCorrectionToBasicSettings() {
         for (allowCrop in listOf(false, true)) {
             val editor = ImageAdjustmentEditor(activity, bitmap(), allowCrop = allowCrop, onCancel = {}, onApply = {})

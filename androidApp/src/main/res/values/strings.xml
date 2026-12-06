@@ -68,8 +68,13 @@
     <string name="capture_failed">Capture failed: %1$s</string>
     <string name="capture_read_failed">Could not read the captured image.</string>
     <string name="crop_help">Frame the QR code. Drag corners or edges to resize, or drag inside to move.</string>
+    <string name="crop_auto_frame_applied">The crop was fitted to the detected QR code.</string>
+    <string name="crop_detected_frame">Detected frame</string>
     <string name="rotate_left_90">Left 90°</string>
     <string name="rotate_right_90">Right 90°</string>
+    <string name="rotate_enter_angle">Enter angle…</string>
+    <string name="rotate_angle_title">Rotation angle (°)</string>
+    <string name="rotate_angle_error">Enter a number from −360 to 360.</string>
     <string name="retake">Retake</string>
     <string name="crop_and_analyze">Crop and analyze</string>
     <string name="back">Back</string>

@@ -18,11 +18,23 @@ import io.github.earthdiver.qrrepair.AppLanguageManager
 import io.github.earthdiver.qrrepair.R
 import io.github.earthdiver.qrrepair.PrecisionStyle
 import io.github.earthdiver.qrrepair.core.ImageAdjustment
+import io.github.earthdiver.qrrepair.core.LumaImage
+import io.github.earthdiver.qrrepair.core.RecoveryCancellation
+import io.github.earthdiver.qrrepair.core.RecoveryCancelledException
 import io.github.earthdiver.qrrepair.createIndependentCrop
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 /** One shared crop/tone editor for camera imports, file imports, and later tone changes.
- * The caller owns [original]; this view owns composites and temporary rotations. */
+ * The caller owns [original]; this view owns composites and temporary rotations.
+ *
+ * With cropping, the frame starts at the content extent, which also bounds the analysis scale.
+ * [automaticFrame] then runs on a reduced copy in the background; a detected symbol moves the frame
+ * (fractions of the image) unless the user has started changing it. Rotation restarts detection;
+ * applying, a manual change, and disposal stop it. */
 class ImageAdjustmentEditor(
     context: Context,
     private val original: Bitmap,
@@ -32,6 +44,9 @@ class ImageAdjustmentEditor(
     private val applyLabel: Int = R.string.crop_and_analyze,
     private val onCancel: () -> Unit,
     private val onApply: (ImageAdjustment) -> Unit,
+    private val automaticFrame: ((Bitmap, LumaImage, RecoveryCancellation) -> DoubleArray?)? =
+        io.github.earthdiver.qrrepair.InitialGridDetection::cropFrame,
+    private val automaticFrameExecutor: Executor = AUTOMATIC_FRAME_EXECUTOR,
 ) : LinearLayout(context) {
     private val whiteSource = BitmapUtils.onWhiteBackground(original)
     val preview = CropOverlayView(context).apply { cropEnabled = allowCrop; setBitmap(whiteSource, initialCrop(whiteSource)) }
@@ -48,10 +63,16 @@ class ImageAdjustmentEditor(
     private val actions = LinearLayout(context)
     private val tools = LinearLayout(context).apply { isBaselineAligned = false }
     private val compare = action(R.string.image_before) { showingBefore = !showingBefore; refreshPreview() }
-    private val applyButton = action(applyLabel) { onApply(adjustment) }
+    private val applyButton = action(applyLabel) { stopAutomaticFrame(); onApply(adjustment) }
     private val status = TextView(context).apply { visibility = View.GONE; setPadding(dp(12), 0, dp(12), 0) }
     private var itemButton: Button? = null
     private var slider: SeekBar? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    /** Changed on the UI thread; the worker only compares it to decide whether to continue. */
+    private val automaticGeneration = AtomicInteger()
+    @Volatile private var disposed = false
+    private var manualCrop = false
+    private var detectedFrame: RectF? = null
 
     init {
         orientation = VERTICAL
@@ -88,6 +109,11 @@ class ImageAdjustmentEditor(
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         rebuildTools()
         refreshPreview()
+        preview.onUserCrop = {
+            manualCrop = true
+            stopAutomaticFrame()
+        }
+        startAutomaticFrame(rotated)
     }
 
     private fun action(label: Int, block: () -> Unit) = Button(context).apply {
@@ -147,6 +173,9 @@ class ImageAdjustmentEditor(
         if (!editing) {
             if (allowCrop) tools.addView(action(R.string.image_rotate) { rotationMenu(tools.getChildAt(0)) },
                 buttonParams(0, 1f))
+            detectedFrame?.takeIf { allowCrop }?.let { frame ->
+                tools.addView(action(R.string.crop_detected_frame) { preview.showCrop(frame) }, buttonParams(0, 1f))
+            }
             tools.addView(action(R.string.image_invert) {
                 setAdjustment(adjustment.copy(inverted = !adjustment.inverted)); rebuildTools()
             }.apply { isSelected = adjustment.inverted; text = context.getString(R.string.image_invert) + if (adjustment.inverted) " ✓" else "" },
@@ -251,22 +280,29 @@ class ImageAdjustmentEditor(
     }
 
     private fun rotationMenu(anchor: View) {
-        val degrees = listOf(-90f, -1f, -.1f, .1f, 1f, 90f)
+        val degrees = listOf(-90f, -5f, -1f, -.1f, .1f, 1f, 5f, 90f)
         PopupMenu(context, anchor).apply {
             degrees.forEachIndexed { index, value ->
-                val label = when (index) {
-                    0 -> context.getString(R.string.rotate_left_90)
-                    5 -> context.getString(R.string.rotate_right_90)
-                    else -> "${if (value > 0) "+" else ""}$value°"
+                val label = when (value) {
+                    -90f -> context.getString(R.string.rotate_left_90)
+                    90f -> context.getString(R.string.rotate_right_90)
+                    else -> "${if (value > 0) "+" else ""}${RotationAngleDialog.format(value)}°"
                 }
                 menu.add(0, index, index, label)
             }
+            menu.add(0, degrees.size, degrees.size, R.string.rotate_enter_angle)
             setOnMenuItemClickListener { item ->
-                runCatching { rotateTo(rotation + degrees[item.itemId]) }.onFailure(::showError)
+                if (item.itemId == degrees.size) enterRotation()
+                else runCatching { rotateTo(rotation + degrees[item.itemId]) }.onFailure(::showError)
                 true
             }
             show()
         }
+    }
+
+    /** Sets the absolute rotation, like the browser's angle field; the menu steps are relative. */
+    private fun enterRotation() {
+        RotationAngleDialog.show(context, rotation) { value -> runCatching { rotateTo(value) }.onFailure(::showError) }
     }
 
     private fun rotateTo(degrees: Float) {
@@ -277,6 +313,57 @@ class ImageAdjustmentEditor(
         rotation = normalized
         preview.setBitmap(next, initialCrop(next))
         refreshPreview()
+        startAutomaticFrame(next)
+    }
+
+    /** Stops any detection in progress; its result, if it still arrives, is discarded. */
+    private fun stopAutomaticFrame() {
+        automaticGeneration.incrementAndGet()
+    }
+
+    /** Detects the symbol on a reduced copy of [source] and moves the frame to it when found. */
+    private fun startAutomaticFrame(source: Bitmap) {
+        val generation = automaticGeneration.incrementAndGet()
+        manualCrop = false
+        if (detectedFrame != null) {
+            detectedFrame = null
+            status.visibility = View.GONE
+            rebuildTools()
+        }
+        val detect = automaticFrame?.takeIf { allowCrop } ?: return
+        // The editor may recycle [source] on rotation or disposal, so the worker gets its own copy.
+        val reduced = try {
+            BitmapUtils.prepare(source, automaticFrameDimension()).let {
+                if (it.bitmap !== source) it else BitmapUtils.Prepared(source.copy(Bitmap.Config.ARGB_8888, false) ?: return, it.luma)
+            }
+        } catch (_: Exception) { return } catch (_: OutOfMemoryError) { return }
+        val stale = RecoveryCancellation { disposed || automaticGeneration.get() != generation }
+        val width = source.width; val height = source.height
+        try {
+            automaticFrameExecutor.execute {
+                val frame = try {
+                    if (stale.isCancelled()) null else detect(reduced.bitmap, reduced.luma, stale)
+                } catch (_: RecoveryCancelledException) { null } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
+                finally { if (!reduced.bitmap.isRecycled) reduced.bitmap.recycle() }
+                if (frame != null && frame.size == 4 && !stale.isCancelled())
+                    mainHandler.post { applyAutomaticFrame(generation, frame, width, height) }
+            }
+        } catch (_: RejectedExecutionException) {
+            reduced.bitmap.recycle()
+        }
+    }
+
+    private fun applyAutomaticFrame(generation: Int, frame: DoubleArray, width: Int, height: Int) {
+        if (disposed || manualCrop || generation != automaticGeneration.get()) return
+        if (rotated.width != width || rotated.height != height) return
+        // Snap outward to whole pixels so a frame covering the image keeps every edge pixel.
+        val rect = RectF(kotlin.math.floor(frame[0] * width).toFloat(), kotlin.math.floor(frame[1] * height).toFloat(),
+            kotlin.math.ceil(frame[2] * width).toFloat(), kotlin.math.ceil(frame[3] * height).toFloat())
+        if (!preview.showCrop(rect)) return
+        detectedFrame = preview.cropRect()
+        status.text = context.getString(R.string.crop_auto_frame_applied)
+        status.visibility = View.VISIBLE
+        rebuildTools()
     }
 
     private fun refreshPreview() {
@@ -294,12 +381,40 @@ class ImageAdjustmentEditor(
     fun createCrop(): Bitmap {
         val selection = preview.cropRect()
         val basis = preview.initialCropRect()
+        if (rotated !== whiteSource) return createRotatedCrop(selection, basis)
         val cropped = createIndependentCrop(rotated, selection).getOrThrow()
         val scale = BitmapUtils.analysisCropScale(cropped.width.toFloat(), cropped.height.toFloat(), basis.width(), basis.height())
         if (scale >= 1.0) return cropped
         return try {
             BitmapUtils.resample(cropped, (cropped.width * scale).roundToInt().coerceAtLeast(1),
                 (cropped.height * scale).roundToInt().coerceAtLeast(1)).also { if (it !== cropped) cropped.recycle() }
+        } catch (error: Throwable) {
+            cropped.recycle()
+            throw error
+        }
+    }
+
+    /**
+     * The rotated preview is reduced for display, so the selection is rendered from the source at
+     * its own resolution, as without rotation. Frame and basis scale with the preview size ratio.
+     */
+    private fun createRotatedCrop(selection: RectF, basis: RectF): Bitmap {
+        val transform = BitmapUtils.fullRotation(whiteSource, rotation)
+        val sx = transform.width.toFloat() / rotated.width
+        val sy = transform.height.toFloat() / rotated.height
+        // Integer bounds, truncated like createIndependentCrop.
+        val left = (selection.left * sx).toInt().coerceIn(0, transform.width - 1)
+        val top = (selection.top * sy).toInt().coerceIn(0, transform.height - 1)
+        val right = (selection.right * sx).toInt().coerceIn(left + 1, transform.width)
+        val bottom = (selection.bottom * sy).toInt().coerceIn(top + 1, transform.height)
+        val width = right - left
+        val height = bottom - top
+        val cropped = BitmapUtils.renderRegion(whiteSource, transform, left, top, width, height)
+        val scale = BitmapUtils.analysisCropScale(width.toFloat(), height.toFloat(), basis.width() * sx, basis.height() * sy)
+        if (scale >= 1.0) return cropped
+        return try {
+            BitmapUtils.resample(cropped, (width * scale).roundToInt().coerceAtLeast(1),
+                (height * scale).roundToInt().coerceAtLeast(1)).also { if (it !== cropped) cropped.recycle() }
         } catch (error: Throwable) {
             cropped.recycle()
             throw error
@@ -315,6 +430,9 @@ class ImageAdjustmentEditor(
         enable(this)
     }
 
+    /** Test and diagnostic view of the frame applied from detection. */
+    internal fun detectedFrameRect(): RectF? = detectedFrame?.let(::RectF)
+
     fun showError(error: Throwable) {
         status.text = context.getString(R.string.image_adjustment_failed, error.message ?: error.javaClass.simpleName)
         status.visibility = View.VISIBLE
@@ -326,11 +444,17 @@ class ImageAdjustmentEditor(
         putFloatArray("crop", preview.cropRect().let { floatArrayOf(it.left, it.top, it.right, it.bottom) })
         putBoolean("editing", editing); putBoolean("contrastSelected", contrastSelected)
         putBoolean("before", showingBefore)
+        putBoolean("manualCrop", manualCrop)
     }
 
     fun restoreState(state: Bundle) {
         rotateTo(state.getFloat("rotation"))
         state.getFloatArray("crop")?.takeIf { it.size == 4 }?.let { preview.restoreCrop(RectF(it[0], it[1], it[2], it[3])) }
+        // A restored manual selection stays; otherwise the restarted detection may still fit the frame.
+        if (state.getBoolean("manualCrop", true)) {
+            manualCrop = true
+            stopAutomaticFrame()
+        }
         setAdjustment(ImageAdjustment(state.getInt("contrast"), state.getInt("brightness"), state.getBoolean("inverted")))
         editing = state.getBoolean("editing"); contrastSelected = state.getBoolean("contrastSelected", true)
         showingBefore = state.getBoolean("before")
@@ -338,9 +462,26 @@ class ImageAdjustmentEditor(
     }
 
     fun dispose() {
+        disposed = true
+        stopAutomaticFrame()
+        mainHandler.removeCallbacksAndMessages(null)
         if (rotated !== whiteSource && !rotated.isRecycled) rotated.recycle()
         if (whiteSource !== original && !whiteSource.isRecycled) whiteSource.recycle()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        /** One low-priority worker; stale detections stop at their next cancellation check. */
+        val AUTOMATIC_FRAME_EXECUTOR: Executor = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "QRevy-crop-frame").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+        }
+
+        /** The analysis size when memory allows, otherwise the reduced size used for the content extent. */
+        fun automaticFrameDimension(): Int {
+            val runtime = Runtime.getRuntime()
+            val available = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+            return if (available >= 128L * 1024 * 1024) BitmapUtils.MAX_PREPARED_DIMENSION else 1_024
+        }
+    }
 }

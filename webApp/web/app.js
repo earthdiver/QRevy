@@ -525,10 +525,17 @@ $('matrixToImage').onclick=async()=>{
 // Decode like the Android app: halve until the longest side is at most 2600 pixels.
 function boundedSource(img){return resampleImage(img);}
 // Wait for a preceding engine task, such as grid detection for the previous image, before locating.
+function canvasPixels(canvas){const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data,pixels=new Uint32Array(canvas.width*canvas.height);for(let i=0;i<pixels.length;i++)pixels[i]=(rgba[i*4]<<16)|(rgba[i*4+1]<<8)|rgba[i*4+2];return pixels;}
+// Frame around one detected symbol, as fractions of the canvas; stopped when the user takes over the crop.
+// The crop may be applied or closed while waiting for another task; never start detection after that.
+async function detectCropFrame(canvas,current=()=>true){while(recoveryWorker.pending)await recoveryWorker.pending.promise.catch(()=>{});if(!current())return null;return call({action:'cropFrame',width:canvas.width,height:canvas.height,pixels:canvasPixels(canvas)});}
+// Request the stop once: a second stop() terminates the worker, as the second press of Stop does.
+let stoppedCropFrame=null;
+async function stopCropFrame(){const pending=recoveryWorker.pending;if(pending?.action!=='cropFrame')return;if(stoppedCropFrame!==pending.promise){stoppedCropFrame=pending.promise;recoveryWorker.stop();}await pending.promise.catch(()=>{});}
 async function locateSymbol(canvas){while(recoveryWorker.pending)await recoveryWorker.pending.promise.catch(()=>{});const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data,pixels=new Uint32Array(canvas.width*canvas.height);for(let i=0;i<pixels.length;i++)pixels[i]=(rgba[i*4]<<16)|(rgba[i*4+1]<<8)|rgba[i*4+2];return call({action:'symbolExtent',width:canvas.width,height:canvas.height,pixels});}
 async function importImage(file,initial={}){
   if(!file)return;if(file.size>32*1024*1024)throw new Error('画像は32MB以下にしてください');
-  const original=await boundedSource(await loadImageElement(file));const cropped=await cropImage(original,{...initial,locate:locateSymbol});if(!cropped)return;const blob=cropped.blob;if(!blob)throw new Error('画像の変換に失敗しました');const img=await loadImageElement(blob),c={width:img.naturalWidth,height:img.naturalHeight};
+  const original=await boundedSource(await loadImageElement(file));const cropped=await cropImage(original,{...initial,locate:locateSymbol,frame:detectCropFrame,stopFrame:stopCropFrame});if(!cropped)return;const blob=cropped.blob;if(!blob)throw new Error('画像の変換に失敗しました');const img=await loadImageElement(blob),c={width:img.naturalWidth,height:img.naturalHeight};
   await saveChain;overlayFingerprint=0;curve.candidates=[];curve.failed=false;curve.memoryLimited=false;state={id:crypto.randomUUID(),name:'画像からの修復',nameKey:'画像からの修復',matrix:null,source:null,settings:{...defaults,photographicSource:initial.photographicSource??true,brightness:cropped.brightness,contrast:cropped.contrast,toneInvert:cropped.toneInvert,polarityTone:[cropped.brightness,cropped.contrast,cropped.toneInvert],curved:false,assigned:false,quad:[c.width*.1,c.height*.1,c.width*.9,c.height*.1,c.width*.9,c.height*.9,c.width*.1,c.height*.9]},history:[],cursor:-1,image:blob,imageHash:await digest(await blob.arrayBuffer())};
   imageElement=await loadImageElement(blob);result=null;selected=null;selectedCells=[];zoom=1;mode='image';syncSettings();renderResult();setTab('input');
   imagePixelsCache=null;ordinaryResult=null;if($('automaticRepair').checked)await runAutomatic();else {const read=await call({action:'ordinaryRead',...imageRequest()},'QRコードを読み取り');if(read.ordinary){showOrdinaryResult(read.ordinary);autoSave();}else await detect();}$('fitView').onclick();

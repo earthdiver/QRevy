@@ -752,7 +752,7 @@ class PreprocessDialogLayoutTest {
         assertTrue("画像ファイルのクロップ範囲編集Viewがありません", cropView.isShown)
         findExactText(decor, "回転")!!.performClick()
         val rotationMenu = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        assertEquals(6, rotationMenu.menu.size())
+        assertEquals(9, rotationMenu.menu.size())
         org.robolectric.Shadows.shadowOf(rotationMenu).onMenuItemClickListener.onMenuItemClick(rotationMenu.menu.getItem(0))
         val rotated = CropOverlayView::class.java.getDeclaredField("bitmap").apply { isAccessible = true }.get(cropView) as Bitmap
         assertTrue("画像ファイルの90度回転がプレビューへ反映されません", rotated.width == 480 && rotated.height == 640)

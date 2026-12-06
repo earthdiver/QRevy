@@ -45,7 +45,7 @@ The conditions shown with an automatic result stay attached to that result; chan
 
 In Classic, choose **Repair** to open the repair settings. In Modern, use **01 Repair settings**.
 
-1. Rotate and crop the image if needed. The initial crop frames the detected code with a margin, or the whole image if no code is detected. Drag a corner or edge to resize the crop, or drag inside it to move it.
+1. Rotate and crop the image if needed. **Rotate** turns the image by 90° or fine steps, and **Enter angle…** sets the angle directly, from −360° to 360°. The crop first frames the content that stands out from the background, or the whole image. When a single QR code is then detected, the crop moves to it with a four-cell margin and **Detected frame** appears; the app does not move a crop you have started adjusting. Drag a corner or edge to resize the crop, or drag inside it to move it. Reduction for analysis depends only on your final crop and the first content frame, not on the detected frame.
 2. Use **Image adjustment** to change **Contrast** and **Brightness**, or **Invert** to swap black and white. Each item's menu offers numeric entry and reset. Tap **Before** to compare with the original tones; analysis still uses the adjusted image. **Done** closes the slider.
 3. Check **QR Version**, then drag the orange corner handles to the centers of the outermost cells. Version 1 has 21 cells per side, and each higher version adds 4.
 4. Check the cell values in the preview. If damaged areas are read as definite `0` or `1`, adjust the thresholds that separate white, unknown, and black.
@@ -54,7 +54,7 @@ Changing the version clears all cell edits after confirmation.
 
 If only an outline appears, select **QR Version** again, even if the value is already correct, to show the grid. Until a Finder role is assigned, dashed provisional guides appear at all four corners.
 
-For a code photographed at an angle, align the four corners and tap **Rectify selection to a square**. **Remove perspective correction** undoes this, and **Reset rotation** undoes only the rotation.
+For a code photographed at an angle, align the four corners and tap **Rectify selection to a square**. **Remove perspective correction** undoes this, and **Reset rotation** undoes only the rotation. **Detailed settings** rotates the image by 90° or fine steps, and its **Enter angle…** sets the angle directly, from −360° to 360°.
 
 ### Thresholds and unknown cells
 

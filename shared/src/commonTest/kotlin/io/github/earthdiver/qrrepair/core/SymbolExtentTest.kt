@@ -171,4 +171,30 @@ class SymbolExtentTest {
                 assertTrue(actual.distanceTo(expected) < unit * scale * .5, "$label: $actual vs $expected")
         }
     }
+
+    private fun estimate(version: Int, vararg corners: Double) = InitialGridEstimate(version,
+        ImageQuad(PointD(corners[0], corners[1]), PointD(corners[2], corners[3]),
+            PointD(corners[4], corners[5]), PointD(corners[6], corners[7])), InitialGridSource.TWO_FINDER)
+
+    @Test fun gridCropAddsHalfAModuleAndAFourModuleQuietZone() {
+        // Version 1: 21 modules, centers 50..150 at 5 pixels per module.
+        val frame = assertNotNull(SymbolExtent.gridCrop(estimate(1, 50.0, 50.0, 150.0, 50.0, 150.0, 150.0, 50.0, 150.0), 400, 300))
+        val expected = doubleArrayOf(27.5 / 400, 27.5 / 300, 172.5 / 400, 172.5 / 300)
+        for (i in 0..3) assertEquals(expected[i], frame[i], 1e-9)
+    }
+
+    @Test fun gridCropFollowsRotationAndPerspectiveAndStaysInsideTheImage() {
+        // A rotated symbol near the edge: the frame covers every extrapolated corner, clipped to the image.
+        val frame = assertNotNull(SymbolExtent.gridCrop(estimate(2, 60.0, 10.0, 180.0, 40.0, 150.0, 160.0, 30.0, 130.0), 200, 180))
+        assertEquals(0.0, frame[1], 1e-9)
+        assertTrue(frame[0] > 0.0 && frame[0] < 30.0 / 200, frame.toList().toString())
+        assertTrue(frame[2] <= 1.0 && frame[3] <= 1.0)
+        // A strong keystone extrapolates beyond its corners on the wide side, never inside them.
+        val keystone = assertNotNull(SymbolExtent.gridCrop(estimate(3, 90.0, 40.0, 210.0, 40.0, 280.0, 260.0, 20.0, 260.0), 400, 400))
+        assertTrue(keystone[0] * 400 < 20.0 && keystone[2] * 400 > 280.0 && keystone[3] * 400 > 260.0, keystone.toList().toString())
+    }
+
+    @Test fun degenerateGridGivesNoCrop() {
+        assertNull(SymbolExtent.gridCrop(estimate(1, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0), 100, 100))
+    }
 }

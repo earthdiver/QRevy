@@ -53,6 +53,7 @@ class PreRecoveryDetailedSettingsPageTest {
         val utf8 = CheckBox(activity)
         val singleSegment = CheckBox(activity)
         var textExports = 0
+        var angleEntries = 0
         val page = PreRecoveryDetailedSettingsPage(
             context = activity,
             buttonFactory = { label, action -> Button(activity).apply {
@@ -67,7 +68,8 @@ class PreRecoveryDetailedSettingsPageTest {
             allowFixedCorrections = CheckBox(activity),
             formatMismatchLimitControl = formatLimitControl,
             dataEccMismatchLimitControl = dataEccLimitControl,
-            actions = DetailedSettingsPageActions({}, {}, {}, { textExports++ }),
+            actions = DetailedSettingsPageActions(rotateBy = {}, enterRotation = { angleEntries++ }, resetRotation = {},
+                saveDiagnosticInput = {}, saveTextMatrix = { textExports++ }),
             partialBitSearchControl = partialBitControl,
             prioritySearchControl = priorityControl,
         )
@@ -86,5 +88,14 @@ class PreRecoveryDetailedSettingsPageTest {
         assertEquals(activity.getString(R.string.save_pre_recovery_text_matrix), export.text)
         export.performClick()
         assertEquals(1, textExports)
+
+        // Angle entry follows Right 90° and precedes Reset rotation.
+        val rotation = (content.getChildAt(1) as LinearLayout).let { row -> (0 until row.childCount).map { row.getChildAt(it) as Button } }
+        val labels = rotation.map { it.text.toString() }
+        val entry = labels.indexOf(activity.getString(R.string.rotate_enter_angle))
+        assertEquals(labels.indexOf(activity.getString(R.string.rotate_right_90)) + 1, entry)
+        assertEquals(activity.getString(R.string.reset_rotation), labels[entry + 1])
+        rotation[entry].performClick()
+        assertEquals(1, angleEntries)
     }
 }

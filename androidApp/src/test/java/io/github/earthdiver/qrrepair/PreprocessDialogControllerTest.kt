@@ -990,6 +990,25 @@ class PreprocessDialogControllerTest {
     }
 
     @Test
+    fun detailedSettingsAngleEntrySetsTheAbsoluteRotation() = withDialog { dialog, host, _, _ ->
+        click(dialog, "詳細設定")
+        click(dialog, "角度を入力…")
+        shadowOf(Looper.getMainLooper()).idle()
+        val entry = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
+        val input = views(entry.window!!.decorView).filterIsInstance<android.widget.EditText>().single()
+        assertEquals("15", input.text.toString())
+        input.setText("361")
+        entry.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        assertTrue(entry.isShowing)
+        input.setText("-37.5")
+        entry.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(entry.isShowing)
+        click(dialog, "保存")
+        assertEquals(-37.5f, host.saves.last().settings.rotationDegrees)
+    }
+
+    @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun rotationAndResetKeepEditsAndHistoryOnTheSameQrModules() {
         val modules = com.google.zxing.qrcode.encoder.Encoder.encode("ROTATION CHECK",
@@ -1018,7 +1037,7 @@ class PreprocessDialogControllerTest {
                 val overlay = views(dialog.window!!.decorView).filterIsInstance<PreprocessOverlayView>().single()
                 if (rectified) click(dialog, "選択範囲を正方形に射影補正")
                 click(dialog, "詳細設定")
-                for (action in listOf("右90°", "回転リセット", "左90°", "+1°", "-1°", "+0.1°", "-0.1°", "回転リセット")) {
+                for (action in listOf("右90°", "回転リセット", "左90°", "+5°", "-5°", "+1°", "-1°", "+0.1°", "-0.1°", "回転リセット")) {
                     click(dialog, action)
                     assertTrue(overlay.isLogicalGridAssigned())
                     assertEquals(initial.manualFinders.keys, overlay.finderPoints().keys)

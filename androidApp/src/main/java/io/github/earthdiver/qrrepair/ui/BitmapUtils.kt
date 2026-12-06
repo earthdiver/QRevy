@@ -289,13 +289,14 @@ object BitmapUtils {
     }
 
     /** Geometry only: no intermediate bitmap or resampling, including output size limiting. */
-    internal fun imageTransform(source: Bitmap, settings: PreprocessSettings, quietModules: Double = 1.0): ImageTransform {
+    internal fun imageTransform(source: Bitmap, settings: PreprocessSettings, quietModules: Double = 1.0,
+                                maxDimension: Int = MAX_PREPARED_DIMENSION): ImageTransform {
         var width = source.width
         var height = source.height
         var sourceToBase = identity
         if (settings.perspectiveCorrectionQuad == null && settings.legacyImageRotationDegrees == settings.rotationDegrees) {
             val oldLayout = RotationLayout(source, settings.rotationDegrees)
-            val (outWidth, outHeight) = preparedSize(oldLayout.width, oldLayout.height)
+            val (outWidth, outHeight) = preparedSize(oldLayout.width, oldLayout.height, maxDimension)
             val oldRotation = oldLayout.pixelCenterTransform().homography()
             return ImageTransform(outWidth, outHeight, oldRotation, width, height, oldRotation.inverse())
         }
@@ -318,12 +319,49 @@ object BitmapUtils {
         val top = minOf(0.0, width * s, height * c, width * s + height * c)
         val rotatedWidth = kotlin.math.ceil(kotlin.math.abs(width * c) + kotlin.math.abs(height * s)).toInt().coerceAtLeast(1)
         val rotatedHeight = kotlin.math.ceil(kotlin.math.abs(width * s) + kotlin.math.abs(height * c)).toInt().coerceAtLeast(1)
-        val (outWidth, outHeight) = preparedSize(rotatedWidth, rotatedHeight)
+        val (outWidth, outHeight) = preparedSize(rotatedWidth, rotatedHeight, maxDimension)
         val sx = outWidth.toDouble() / rotatedWidth
         val sy = outHeight.toDouble() / rotatedHeight
         val rotation = Homography(c * sx, -s * sx, ((c - s) * .5 - left) * sx - .5,
             s * sy, c * sy, ((s + c) * .5 - top) * sy - .5, 0.0, 0.0)
         return ImageTransform(outWidth, outHeight, compose(rotation, sourceToBase), width, height, rotation.inverse())
+    }
+
+    /**
+     * Geometry of [source] rotated by [degrees] at its own resolution: [rotate] uses the same pixel
+     * centers but reduces the result, so a frame chosen on that preview scales by the size ratio.
+     */
+    internal fun fullRotation(source: Bitmap, degrees: Float): ImageTransform =
+        imageTransform(source, PreprocessSettings(rotationDegrees = degrees), maxDimension = Int.MAX_VALUE)
+
+    /**
+     * Renders the [width]×[height] pixels at ([left], [top]) of [transform]'s image from [source] with
+     * native bilinear filtering. Only that region is allocated, not the whole rotated image; outside
+     * the source is white, as in [rotate].
+     */
+    internal fun renderRegion(source: Bitmap, transform: ImageTransform, left: Int, top: Int, width: Int, height: Int): Bitmap {
+        require(width > 0 && height > 0)
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val h = transform.sourceToImage
+            val matrix = Matrix().apply {
+                setValues(floatArrayOf(h.h11.toFloat(), h.h12.toFloat(), h.h13.toFloat(),
+                    h.h21.toFloat(), h.h22.toFloat(), h.h23.toFloat(), h.h31.toFloat(), h.h32.toFloat(), 1f))
+                // The homography maps pixel centers; Canvas maps pixel edges.
+                preTranslate(-.5f, -.5f)
+                postTranslate(.5f, .5f)
+            }
+            Canvas(out).apply {
+                drawColor(Color.WHITE)
+                translate(-left.toFloat(), -top.toFloat())
+                concat(matrix)
+                drawBitmap(source, 0f, 0f, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            }
+            return out
+        } catch (error: Throwable) {
+            out.recycle()
+            throw error
+        }
     }
 
     private fun renderTransform(source: Bitmap, transform: ImageTransform): Prepared {

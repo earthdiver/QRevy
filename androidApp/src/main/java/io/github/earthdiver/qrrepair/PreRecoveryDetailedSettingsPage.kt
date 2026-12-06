@@ -11,6 +11,8 @@ import android.widget.TextView
 
 internal data class DetailedSettingsPageActions(
     val rotateBy: (Float) -> Unit,
+    /** Opens the absolute angle entry. */
+    val enterRotation: () -> Unit,
     val resetRotation: () -> Unit,
     val saveDiagnosticInput: () -> Unit,
     val saveTextMatrix: () -> Unit,
@@ -40,11 +42,14 @@ internal class PreRecoveryDetailedSettingsPage(
             addView(TextView(context).apply { setText(R.string.image_rotation) })
             addView(scrollRow(arrayOf(
                 buttonFactory(context.getString(R.string.rotate_left_90)) { actions.rotateBy(-90f) },
+                buttonFactory("-5°") { actions.rotateBy(-5f) },
                 buttonFactory("-1°") { actions.rotateBy(-1f) },
                 buttonFactory("-0.1°") { actions.rotateBy(-.1f) },
                 buttonFactory("+0.1°") { actions.rotateBy(.1f) },
                 buttonFactory("+1°") { actions.rotateBy(1f) },
+                buttonFactory("+5°") { actions.rotateBy(5f) },
                 buttonFactory(context.getString(R.string.rotate_right_90)) { actions.rotateBy(90f) },
+                buttonFactory(context.getString(R.string.rotate_enter_angle), actions.enterRotation),
                 buttonFactory(context.getString(R.string.reset_rotation), actions.resetRotation),
             )))
             addSettingsItem(TextView(context).apply { setText(R.string.thresholding) }, 6)

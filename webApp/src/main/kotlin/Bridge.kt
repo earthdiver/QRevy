@@ -179,6 +179,12 @@ object Bridge {
         }
         "ordinaryRead" -> mapOf("ordinary" to ImageRecovery.ordinaryRead(o))
         "symbolExtent" -> SymbolExtent.initialCrop(image(o))?.toList()
+        // Crop frame around a single detected symbol, from the same detection as image import.
+        "cropFrame" -> {
+            val img=image(o);val cancellation=RecoveryCancellation{Interop.stopped(o.obj("stop"))}
+            BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation)
+                ?.let{SymbolExtent.gridCrop(it,img.width,img.height)}?.toList()
+        }
         "detect" -> {
             val img=image(o);val cancellation=RecoveryCancellation{Interop.stopped(o.obj("stop"))}
             val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation)

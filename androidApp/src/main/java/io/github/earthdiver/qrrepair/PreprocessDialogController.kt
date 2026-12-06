@@ -443,6 +443,13 @@ internal class PreprocessDialogController(
             refreshLabels()
             Toast.makeText(activity, ui("回転 ${"%.1f".format(dialogState.rotationDegrees)}°", "Rotation ${"%.1f".format(dialogState.rotationDegrees)}°"), Toast.LENGTH_SHORT).show()
         }
+        fun enterRotation() {
+            io.github.earthdiver.qrrepair.ui.RotationAngleDialog.show(activity, dialogState.rotationDegrees) { target ->
+                // rotationAfter rounds and normalizes, so the difference reproduces the entered angle.
+                val delta = target - dialogState.rotationDegrees
+                if (dialogState.rotationAfter(delta) != dialogState.rotationDegrees) rotateBy(delta)
+            }
+        }
         fun resetRotation() {
             if (dialogState.rotationDegrees == 0f) return
             finderSearchGeneration.incrementAndGet()
@@ -522,6 +529,7 @@ internal class PreprocessDialogController(
             listDecodingControl = searchControls.listDecodingControl,
             actions = DetailedSettingsPageActions(
                 rotateBy = ::rotateBy,
+                enterRotation = ::enterRotation,
                 resetRotation = ::resetRotation,
                 saveTextMatrix = {
                     val matrix = refreshPreRecoveryMatrix()?.second

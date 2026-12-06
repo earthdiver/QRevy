@@ -60,6 +60,19 @@ class CropOverlayView(context: Context) : View(context) {
 
     fun cropRect(): RectF = RectF(crop)
 
+    /** Called when a touch starts changing the selection; automatic frames must not override it. */
+    var onUserCrop: (() -> Unit)? = null
+
+    /** Selects [rect], clipped to the image, without changing the initial crop. */
+    fun showCrop(rect: RectF): Boolean {
+        val source = bitmap ?: return false
+        val next = RectF(rect)
+        if (!next.intersect(0f, 0f, source.width.toFloat(), source.height.toFloat()) || next.width() < 1f || next.height() < 1f) return false
+        crop.set(next)
+        invalidate()
+        return true
+    }
+
     fun restoreCrop(rect: RectF) {
         val source = bitmap ?: return
         require(rect.left >= 0 && rect.top >= 0 && rect.right <= source.width && rect.bottom <= source.height &&
@@ -102,6 +115,7 @@ class CropOverlayView(context: Context) : View(context) {
                 if (dragMode == 0 && crop.contains(x, y)) dragMode = MOVE
                 lastX = x; lastY = y
                 touchDownX = event.x; touchDownY = event.y
+                if (dragMode != 0) onUserCrop?.invoke()
                 return dragMode != 0
             }
             MotionEvent.ACTION_MOVE -> {
