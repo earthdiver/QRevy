@@ -22,25 +22,167 @@ object InitialGridEstimator {
         cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
         trace: GridEstimationTrace? = null): InitialGridEstimate? {
         cancellation.check()
-        // External boundaries are validated in source coordinates; they do not depend on the crop margin.
-        if (detectedBoundaries.isNotEmpty()) nativeEstimate(image, detectedBoundaries, cancellation, trace)?.let { return it }
-        val originalEstimate by lazy { estimateInImage(image, detectedBoundaries, cancellation, trace) }
-        // Several external symbols remain ambiguous; a single symbol window cannot decide between them.
-        if (detectedBoundaries.size <= 1) trace.measure("SYMBOL_WINDOW") {
-            estimateInSymbolWindow(image, cancellation, trace) { originalEstimate }
-        }?.let { return it }
-        return originalEstimate
+        val finders = FinderSearch(image, cancellation, trace)
+        val native = nativeEstimate(image, detectedBoundaries, finders, cancellation, trace)
+        native.estimate?.let { return it }
+        // Raw detections count symbols only after image evidence establishes their identity.
+        val boundaries = if (native.symbols.isNotEmpty()) detectedBoundaries.take(1) else detectedBoundaries
+        val accepts: (InitialGridEstimate) -> Boolean = { estimate ->
+            val supported = native.symbols.isEmpty() || native.symbols.any { it.supports(estimate) }
+            if (!supported) trace?.record("NATIVE_GROUPING", "fallbackRejected source=${estimate.source} version=${estimate.version} corners=${estimate.moduleCenterQuad.asList()}")
+            supported
+        }
+        val originalEstimate by lazy { estimateInImage(image, boundaries, cancellation, trace, finders)?.takeIf(accepts) }
+        val windowed = if (boundaries.size <= 1) trace.measure("SYMBOL_WINDOW") {
+            estimateInSymbolWindow(image, cancellation, trace, accepts) { originalEstimate }
+        } else null
+        return windowed ?: originalEstimate ?: if (native.symbols.isNotEmpty())
+            estimateFromFinders(image, finders, cancellation, trace, accepts) else null
     }
 
-    private fun nativeEstimate(image: LumaImage, detectedBoundaries: List<ImageQuad>,
-        cancellation: RecoveryCancellation, trace: GridEstimationTrace?): InitialGridEstimate? {
-        // Validate every boundary before coalescing: an unverified extra symbol must not
-        // disappear merely because another candidate is strong enough to assign roles.
+    private class FinderSearch(private val image: LumaImage, private val cancellation: RecoveryCancellation,
+        private val trace: GridEstimationTrace?) {
         val inverse by lazy { LumaImage(image.width, image.height, IntArray(image.pixels.size) { 255 - image.pixels[it] }) }
+        val normal by lazy { trace.measure("NORMAL_FINDERS") {
+            FinderDetector(image, cancellation = cancellation).detect(FINDER_CANDIDATES)
+        } }
+        val inverted by lazy { trace.measure("INVERTED_FINDERS") {
+            FinderDetector(inverse, cancellation = cancellation).detect(FINDER_CANDIDATES)
+        } }
+
+        fun around(estimate: InitialGridEstimate, polarity: FinderPolarity): List<FinderCandidate> =
+            trace.measure("NATIVE_LOCAL_FINDERS") {
+                cancellation.check()
+                val last = (16 + 4 * estimate.version).toDouble()
+                val h = Homography.fromCorrespondences(listOf(PointD(0.0, 0.0), PointD(last, 0.0),
+                    PointD(last, last), PointD(0.0, last)), estimate.moduleCenterQuad.asList())
+                val detector = FinderDetector(if (polarity == FinderPolarity.NORMAL) image else inverse,
+                    cancellation = cancellation)
+                // A verified grid supplies bounded search windows, never observed Finder positions.
+                // Scan each physical pattern once for the whole group, not once per boundary.
+                listOf(PointD(3.0, 3.0), PointD(last - 3, 3.0), PointD(3.0, last - 3)).mapNotNull { module ->
+                    val hint = h.map(module.x, module.y)
+                    val pitch = (hint.distanceTo(h.map(module.x + 1, module.y)) +
+                        hint.distanceTo(h.map(module.x, module.y + 1))) / 2
+                    detector.detectNear(hint, maxOf(3.0, 1.5 * pitch))
+                }.distinctBy { it.centerX to it.centerY }
+            }
+    }
+
+    private data class BoundaryFit(val quad: ImageQuad, val pitch: Double, val finders: Map<FinderRole, Int>)
+    private data class SymbolEvidence(val version: Int, val polarity: FinderPolarity, val fits: List<BoundaryFit>) {
+        fun supports(estimate: InitialGridEstimate): Boolean = estimate.version == version &&
+            (estimate.confirmedPolarity == FinderPolarity.UNKNOWN || estimate.confirmedPolarity == polarity) &&
+            fits.all { nearby(it, BoundaryFit(estimate.moduleCenterQuad, it.pitch, emptyMap())) }
+    }
+    private data class NativeAssessment(val estimate: InitialGridEstimate? = null,
+        val symbols: List<SymbolEvidence> = emptyList())
+
+    private fun nativeEstimate(image: LumaImage, boundaries: List<ImageQuad>, finders: FinderSearch,
+        cancellation: RecoveryCancellation, trace: GridEstimationTrace?): NativeAssessment {
+        if (boundaries.isEmpty()) return NativeAssessment()
         val estimates = trace.measure("NATIVE_BOUNDARIES") {
-            detectedBoundaries.map { fromBoundary(image, inverse, it, cancellation) }
+            boundaries.map { fromBoundary(image, finders.inverse, it, cancellation) }
         }
-        return if (estimates.all { it != null }) mergeNativeEstimates(estimates.filterNotNull()) else null
+        val verified = estimates.filterNotNull()
+        trace?.record("NATIVE_CANDIDATES", "count=${boundaries.size} verified=${verified.size}")
+        if (trace != null) boundaries.forEachIndexed { index, quad ->
+            trace.record("NATIVE_CANDIDATE", "index=$index verified=${estimates[index] != null} corners=${quad.asList()}")
+        }
+        if (verified.size == estimates.size) mergeNativeEstimates(verified)?.let { return NativeAssessment(it) }
+        if (boundaries.size < 2) return NativeAssessment()
+        val symbols = trace.measure("NATIVE_GROUPING") {
+            sameSymbolEvidence(boundaries, estimates, finders, cancellation)
+        }
+        trace?.record("NATIVE_GROUPING", "singleSymbol=${symbols.isNotEmpty()} verified=${verified.size} versions=${symbols.map { it.version }.distinct()}")
+        // An unverified boundary is retained unless independent Finder evidence accounts for it.
+        // Candidate multiplicity never adds confidence; select an individually verified grid.
+        return NativeAssessment(if (symbols.isNotEmpty()) selectNativeEstimate(verified.distinct()) else null, symbols)
+    }
+
+    /** All-pairs proximity prevents a chain of overlapping detections from hiding another symbol. */
+    private fun nearby(a: BoundaryFit, b: BoundaryFit): Boolean {
+        val pa = a.quad.asList(); val pb = b.quad.asList()
+        val tolerance = minOf(a.pitch, b.pitch)
+        return tolerance.isFinite() && tolerance > 0 && pa.indices.all { k ->
+            val next = (k + 1) % 4
+            val ea = pa[next] - pa[k]; val eb = pb[next] - pb[k]
+            pa[k].distanceTo(pb[k]) <= tolerance &&
+                (ea.x * eb.x + ea.y * eb.y) > .98 * pa[k].distanceTo(pa[next]) * pb[k].distanceTo(pb[next])
+        }
+    }
+
+    /** Proximity proposes a group; at least two independently observed Finders establish its identity. */
+    private fun sameSymbolEvidence(boundaries: List<ImageQuad>, estimates: List<InitialGridEstimate?>,
+        search: FinderSearch, cancellation: RecoveryCancellation): List<SymbolEvidence> {
+        if (boundaries.any { q ->
+            val p = q.asList()
+            p.any { !it.x.isFinite() || !it.y.isFinite() } || p.indices.any { i ->
+                val a = p[(i + 1) % 4] - p[i]; val b = p[(i + 2) % 4] - p[(i + 1) % 4]
+                a.x * b.y - a.y * b.x <= 0
+            }
+        }) return emptyList()
+        val versions = estimates.filterNotNull().map { it.version }.distinct()
+        val polarities = estimates.filterNotNull().map { it.confirmedPolarity }.filter { it != FinderPolarity.UNKNOWN }.distinct()
+        if (versions.size > 1 || polarities.size > 1) return emptyList()
+        // Reject clearly separate detections before running any additional image analysis.
+        val reference = boundaries.first().asList()
+        val coarsePitch = reference.indices.minOf { reference[it].distanceTo(reference[(it + 1) % 4]) } / 21.0
+        if (boundaries.drop(1).any { q -> (0..3).none { r ->
+            reference.indices.all { k -> reference[k].distanceTo(q.asList()[(k + r) % 4]) <= coarsePitch }
+        } }) return emptyList()
+        val results = mutableListOf<SymbolEvidence>()
+        val anchor = selectNativeEstimate(estimates.filterNotNull().distinct())
+        for (polarity in polarities.ifEmpty { listOf(FinderPolarity.NORMAL, FinderPolarity.INVERTED) }) {
+            val observed = (if (anchor != null) search.around(anchor, polarity)
+                else if (polarity == FinderPolarity.NORMAL) search.normal else search.inverted).filter {
+                it.evidence == FinderEvidence.COMPLETE_CROSS && it.score >= THREE_FINDER_MIN_SCORE && it.moduleSize >= 2.0
+            }
+            if (observed.size < 2) continue
+            for (version in versions.ifEmpty { (1..40).toList() }) {
+                cancellation.check()
+                val n = (17 + 4 * version).toDouble()
+                val options = boundaries.mapIndexed { index, boundary -> (0..3).mapNotNull { rotation ->
+                    val p = boundary.asList()
+                    val h = try { Homography.fromCorrespondences(listOf(PointD(0.0, 0.0), PointD(n, 0.0),
+                        PointD(n, n), PointD(0.0, n)), List(4) { p[(it + rotation) % 4] }) }
+                    catch (_: IllegalArgumentException) { return@mapNotNull null }
+                    val q = ImageQuad(h.map(.5, .5), h.map(n - .5, .5), h.map(n - .5, n - .5), h.map(.5, n - .5))
+                    // A verified orientation cannot be rotated to manufacture agreement.
+                    if (estimates[index]?.moduleCenterQuad?.asList()?.zip(q.asList())?.any { (a, b) -> a.distanceTo(b) > .001 } == true)
+                        return@mapNotNull null
+                    val centers = listOf(FinderRole.TOP_LEFT to PointD(3.5, 3.5),
+                        FinderRole.TOP_RIGHT to PointD(n - 3.5, 3.5), FinderRole.BOTTOM_LEFT to PointD(3.5, n - 3.5))
+                    val matched = mutableMapOf<FinderRole, Int>()
+                    for ((role, module) in centers) {
+                        val center = h.map(module.x, module.y)
+                        val pitch = (center.distanceTo(h.map(module.x + 1, module.y)) + center.distanceTo(h.map(module.x, module.y + 1))) / 2
+                        val matches = observed.indices.filter { i ->
+                            val f = observed[i]
+                            f.moduleSize in .75 * pitch..1.33 * pitch && center.distanceTo(PointD(f.centerX, f.centerY)) <= .75 * pitch
+                        }
+                        if (matches.size == 1) matched[role] = matches.single()
+                    }
+                    if (matched.size < 2 || matched.values.distinct().size != matched.size) return@mapNotNull null
+                    val pitch = q.asList().indices.minOf { k -> q.asList()[k].distanceTo(q.asList()[(k + 1) % 4]) } / (n - 1)
+                    BoundaryFit(q, pitch, matched)
+                } }
+                for (first in options.first()) {
+                    val fits = mutableListOf(first)
+                    for (choices in options.drop(1)) {
+                        val next = choices.firstOrNull { candidate -> nearby(first, candidate) &&
+                            first.finders.count { (role, id) -> candidate.finders[role] == id } >= 2 } ?: break
+                        fits += next
+                    }
+                    if (fits.size != boundaries.size) continue
+                    if (fits.indices.any { i -> (i + 1 until fits.size).any { j -> !nearby(fits[i], fits[j]) } }) continue
+                    if (first.finders.count { (role, id) -> fits.all { it.finders[role] == id } } < 2) continue
+                    if (FinderRole.entries.any { role -> fits.mapNotNull { it.finders[role] }.distinct().size > 1 }) continue
+                    results += SymbolEvidence(version, polarity, fits)
+                }
+            }
+        }
+        return results
     }
 
     /**
@@ -53,6 +195,7 @@ object InitialGridEstimator {
      */
     private fun estimateInSymbolWindow(image: LumaImage,
         cancellation: RecoveryCancellation, trace: GridEstimationTrace?,
+        accepts: (InitialGridEstimate) -> Boolean,
         originalEstimate: () -> InitialGridEstimate?): InitialGridEstimate? {
         cancellation.check()
         val bounds = SymbolExtent.bounds(image) ?: return null
@@ -74,7 +217,7 @@ object InitialGridEstimator {
             val inside = bounds[0] >= margin && bounds[1] >= margin &&
                 bounds[2] + margin < image.width && bounds[3] + margin < image.height
             for (fill in if (inside) fills.take(1) else fills) {
-                estimateInWindow(image, bounds, margin, fill, cancellation, trace)?.let { return it }
+                estimateInWindow(image, bounds, margin, fill, cancellation, trace)?.takeIf(accepts)?.let { return it }
             }
         }
         return null
@@ -105,7 +248,8 @@ object InitialGridEstimator {
 
     /** Periodicity and Finder-based fallbacks after external boundaries, if any, did not validate. */
     private fun estimateInImage(image: LumaImage, detectedBoundaries: List<ImageQuad>,
-        cancellation: RecoveryCancellation, trace: GridEstimationTrace?): InitialGridEstimate? {
+        cancellation: RecoveryCancellation, trace: GridEstimationTrace?,
+        finders: FinderSearch = FinderSearch(image, cancellation, trace)): InitialGridEstimate? {
         cancellation.check()
         val inverse by lazy { LumaImage(image.width, image.height, IntArray(image.pixels.size) { 255 - image.pixels[it] }) }
         fun periodicity(input: LumaImage, estimate: GridPeriodicityEstimate?) = estimate?.let {
@@ -128,22 +272,25 @@ object InitialGridEstimator {
             }
         }
         if (detectedBoundaries.size > 1) return null
-        // One detection per polarity serves both the three-Finder and two-Finder fallbacks.
-        val normalFinders = trace.measure("NORMAL_FINDERS") {
-            FinderDetector(image, cancellation = cancellation).detect(FINDER_CANDIDATES)
-        }
-        val invertedFinders = trace.measure("INVERTED_FINDERS") {
-            FinderDetector(inverse, cancellation = cancellation).detect(FINDER_CANDIDATES)
-        }
-        trace.measure("THREE_FINDERS") {
-            threeFinderEstimate(image, inverse, listOf(normalFinders, invertedFinders), cancellation)
-        }?.let { return it }
-        return mergePolarityEstimates(
-            trace.measure("NORMAL_TWO_FINDERS") { TwoFinderGridEstimator.estimate(image, cancellation, normalFinders) },
-            trace.measure("INVERTED_TWO_FINDERS") { TwoFinderGridEstimator.estimate(inverse, cancellation, invertedFinders) })
+        return estimateFromFinders(image, finders, cancellation, trace)
             ?: if (normal != null && inverted != null) trace.measure("QUIET_ZONE_ALIAS") {
                 PeriodicityStructure.resolveQuietZoneAlias(image, inverse, normal, inverted, cancellation)
             } else null
+    }
+
+    private fun estimateFromFinders(image: LumaImage, finders: FinderSearch,
+        cancellation: RecoveryCancellation, trace: GridEstimationTrace?,
+        accepts: (InitialGridEstimate) -> Boolean = { true }): InitialGridEstimate? {
+        // Detection is shared by grouping and every fallback, including an unsupported periodic grid.
+        val normal = finders.normal
+        val inverted = finders.inverted
+        trace.measure("THREE_FINDERS") {
+            threeFinderEstimate(image, finders.inverse, listOf(normal, inverted), cancellation)
+        }?.takeIf(accepts)?.let { return it }
+        return mergePolarityEstimates(
+            trace.measure("NORMAL_TWO_FINDERS") { TwoFinderGridEstimator.estimate(image, cancellation, normal) },
+            trace.measure("INVERTED_TWO_FINDERS") { TwoFinderGridEstimator.estimate(finders.inverse, cancellation, inverted) })
+            ?.takeIf(accepts)
     }
 
     private const val FINDER_CANDIDATES = 6
@@ -271,6 +418,10 @@ object InitialGridEstimator {
                 if (!pitch.isFinite() || pitch <= 0 || pa[k].distanceTo(pb[k]) > .25 * pitch) return null
             }
         }
+        return selectNativeEstimate(estimates)
+    }
+
+    private fun selectNativeEstimate(estimates: List<InitialGridEstimate>): InitialGridEstimate? {
         // Keep an individually verified candidate, never an untested average. Prefer a
         // candidate that passed the stricter role gate, then the medoid with stable tie-breaking.
         fun distanceSum(e: InitialGridEstimate): Double = estimates.sumOf { other ->

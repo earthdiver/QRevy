@@ -36,8 +36,8 @@ test('controls follow the task and primary cell actions remain reachable by scro
  await page.locator('[data-tab="input"]').click();await expect(page.locator('#prioritySettings')).not.toBeVisible();expect(errors).toEqual([]);
 });
 
-for(const language of ['ja','en'])for(const appearance of ['classic','modern'])test(`narrow editor remains usable in ${language} ${appearance}`,async({page},info)=>{
- await page.addInitScript(({language,appearance})=>{localStorage.setItem('qrevy-language',language);localStorage.setItem('qrevy-appearance',appearance);},{language,appearance});
+for(const language of ['ja','en'])test(`narrow editor remains usable in ${language}`,async({page},info)=>{
+ await page.addInitScript(language=>localStorage.setItem('qrevy-language',language),language);
  await page.setViewportSize({width:320,height:700});await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();await page.locator('[data-tab="edit"]').click();await page.evaluate(()=>scrollTo(0,0));
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
  for(const id of ['undo','redo','restoreCell']){await revealAction(page,'#'+id);const b=await page.locator('#'+id).boundingBox();expect(b.x).toBeGreaterThanOrEqual(0);expect(b.x+b.width).toBeLessThanOrEqual(320);}
@@ -45,9 +45,9 @@ for(const language of ['ja','en'])for(const appearance of ['classic','modern'])t
  await page.setViewportSize({width:640,height:360});await page.locator('#prioritySettings').click();await expect(page.locator('#priorityLimit')).toBeVisible();await page.locator('#closePriority').click();
 });
 
-for(const language of ['ja','en'])for(const appearance of ['classic','modern'])test(`basic settings order and mobile controls in ${language} ${appearance}`,async({page},info)=>{
+for(const language of ['ja','en'])test(`basic settings order and mobile controls in ${language}`,async({page},info)=>{
  await page.setViewportSize({width:320,height:700});
- await page.addInitScript(({language,appearance})=>{localStorage.setItem('qrevy-language',language);localStorage.setItem('qrevy-appearance',appearance);},{language,appearance});
+ await page.addInitScript(language=>localStorage.setItem('qrevy-language',language),language);
  await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();
  await expect(page.locator('#demo,#orientation,#rotate,#clearFinders')).toHaveCount(0);
  await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();

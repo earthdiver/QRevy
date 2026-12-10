@@ -1,8 +1,8 @@
 import {changeRecoverySetting,clickInputAction,continueAfterOrdinaryReading,importRecoveryMatrix,openAppMenu,openWorkspaceMenu,runRecovery} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 
-async function ready(page,language,appearance='classic',automatic=false){
- await page.addInitScript(({language,appearance,automatic})=>{localStorage.setItem('qrevy-language',language);localStorage.setItem('qrevy-appearance',appearance);localStorage.setItem('qrevy-automatic-repair',String(automatic));},{language,appearance,automatic});
+async function ready(page,language,automatic=false){
+ await page.addInitScript(({language,automatic})=>{localStorage.setItem('qrevy-language',language);localStorage.setItem('qrevy-automatic-repair',String(automatic));},{language,automatic});
  await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();
 }
 async function fits(dialog){
@@ -22,20 +22,18 @@ for(const language of ['ja','en']){
  test(`automatic result heading, payload and actions fit narrow and landscape screens in ${language}`,async({page},info)=>{
   const {execute}=await import('../../web/engine/js/engine.js'),payload='Layout text '.repeat(24)+'END';
   const matrix=JSON.parse(execute({action:'demo',text:payload,damage:false})).text;
-  for(const appearance of ['classic','modern']){
-   await ready(page,language,appearance,true);
-   await page.locator('#textFile').setInputFiles({name:'layout.txt',mimeType:'text/plain',buffer:Buffer.from(matrix)});
-   const dialog=page.locator('#automaticDialog');await expect(dialog).toBeVisible({timeout:60000});
-   await expect(page.locator('#automaticMessage')).toContainText(payload);
-   for(const [width,height] of [[320,568],[390,844],[640,360],[1280,800]]){
-    await page.setViewportSize({width,height});await headingIsClear(dialog);
-    expect(await page.locator('#automaticMessage').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
-    await page.locator('#automaticDetailed').scrollIntoViewIfNeeded();await expect(page.locator('#automaticDetailed')).toBeInViewport();
-    await page.locator('#automaticTitle').scrollIntoViewIfNeeded();
-    if(width===320)await dialog.screenshot({path:info.outputPath(`automatic-${language}-${appearance}.png`)});
-   }
-   await page.locator('#automaticClose').click();await expect(dialog).not.toBeVisible();
+  await ready(page,language,true);
+  await page.locator('#textFile').setInputFiles({name:'layout.txt',mimeType:'text/plain',buffer:Buffer.from(matrix)});
+  const dialog=page.locator('#automaticDialog');await expect(dialog).toBeVisible({timeout:60000});
+  await expect(page.locator('#automaticMessage')).toContainText(payload);
+  for(const [width,height] of [[320,568],[390,844],[640,360],[1280,800]]){
+   await page.setViewportSize({width,height});await headingIsClear(dialog);
+   expect(await page.locator('#automaticMessage').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+   await page.locator('#automaticDetailed').scrollIntoViewIfNeeded();await expect(page.locator('#automaticDetailed')).toBeInViewport();
+   await page.locator('#automaticTitle').scrollIntoViewIfNeeded();
+   if(width===320)await dialog.screenshot({path:info.outputPath(`automatic-${language}.png`)});
   }
+  await page.locator('#automaticClose').click();await expect(dialog).not.toBeVisible();
  });
  test(`workspace, help, candidate and image dialog headings remain separate from their actions in ${language}`,async({page})=>{
   await page.setViewportSize({width:320,height:568});await ready(page,language);
@@ -45,7 +43,6 @@ for(const language of ['ja','en']){
   for(const [button,id] of [['versionButton','versionDialog'],['licensesButton','licensesDialog']]){
    await page.locator('#'+button).click();await headingIsClear(page.locator('#'+id));await page.locator(`[data-close="${id}"]`).click();
   }
-  await page.locator('#appearanceButton').click();await headingIsClear(page.locator('#appearanceDialog'));await page.locator('[data-close="appearanceDialog"]').click();
   await page.locator('[data-close="helpDialog"]').click();
   await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await headingIsClear(page.locator('dialog.image-dialog'));await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
   await page.locator('#fineCorners').click();await headingIsClear(page.locator('dialog.image-dialog'));await page.locator('#cornerCancel').click();

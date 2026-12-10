@@ -22,15 +22,16 @@ async function backup(page){
 }
 async function showSessions(page){await openAppMenu(page);await page.locator('#sessionsButton').click();}
 
-test('denied localStorage does not prevent startup or appearance dialog use',async({page})=>{
+test('denied localStorage does not prevent startup or version information',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{Storage.prototype.getItem=()=>{throw new DOMException('Denied','SecurityError');};Storage.prototype.setItem=()=>{throw new DOMException('Denied','SecurityError');};});
  await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  await importRecoveryMatrix(page);await expect(page.locator('#dimensions')).toContainText('V4');
  await expect(page.locator('#recover')).toBeEnabled();
- await page.evaluate(()=>document.getElementById('appearanceButton').click());
- await expect(page.locator('#appearanceDialog')).toBeVisible();await page.locator('#saveAppearance').click();
- await expect(page.locator('#appearanceNoticeText')).toContainText('保存できません');expect(errors).toEqual([]);
+ await openAppMenu(page);await page.locator('#helpButton').click();await page.locator('#versionButton').click();
+ await expect(page.locator('#versionText')).toContainText('QRevy PWA');
+ await expect(page.locator('#versionText')).toContainText(/(?:ビルド|Build) [a-f0-9]{16}/);
+ expect(errors).toEqual([]);
 });
 
 test('backup preserves redo history and cursor both in memory and on disk',async({page})=>{

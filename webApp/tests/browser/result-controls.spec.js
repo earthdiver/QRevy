@@ -145,8 +145,13 @@ test('stale candidate language change preserves its input and disables current-r
  await demo(page);await recover(page);await page.locator('[data-tab="input"]').click();await changeRecoverySetting(page,'#utf8','check');await page.locator('[data-tab="results"]').click();await page.locator('#languageButton').click();await expect(page.locator('#resultStatus')).toContainText('This is the previous repair result. Your current draft changes have not been applied.');await expect(page.locator('#copyPayload')).toBeDisabled();await page.locator('#resultEvidenceTab').click();await expect(page.locator('#explanation')).not.toContainText('修復');await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
 });
 
-test('appearance changes are cancellable and apply on next launch while saved work remains available',async({page})=>{
- await demo(page);await recover(page);const current=await page.locator('body').getAttribute('data-appearance'),next=current==='classic'?'modern':'classic';await openAppMenu(page);await page.locator('#helpButton').click();await page.locator('#appearanceButton').click();await page.locator('#appearanceChoice').selectOption(next);await page.locator('[data-close="appearanceDialog"]').click();await expect(page.locator('body')).toHaveAttribute('data-appearance',current);await page.locator('#appearanceButton').click();await expect(page.locator('#appearanceChoice')).toHaveValue(current);await page.locator('#appearanceChoice').selectOption(next);await page.locator('#saveAppearance').click();await expect(page.locator('#appearanceNotice')).toBeVisible();await expect(page.locator('#appearanceNoticeText')).toHaveText('保存しました。アプリを終了して次回起動したときに反映されます。現在の作業はそのまま続けられます。');await expect(page.locator('body')).toHaveAttribute('data-appearance',current);await page.locator('[data-close="appearanceNotice"]').click();await page.locator('[data-close="helpDialog"]').click();await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');await page.reload();await expect(page.locator('body')).toHaveAttribute('data-appearance',next);await openAppMenu(page);await page.locator('#sessionsButton').click();await page.locator('#sessionList button').first().click();await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
+test('help omits screen style selection and ignores obsolete saved styles',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('qrevy-appearance','modern'));
+ await demo(page);await recover(page);await openAppMenu(page);await page.locator('#helpButton').click();
+ await expect(page.locator('#appearanceButton,#appearanceDialog,#appearanceNotice')).toHaveCount(0);
+ await expect(page.locator('body')).toHaveAttribute('data-appearance','classic');
+ await page.locator('[data-close="helpDialog"]').click();
+ await expect(page.locator('#payload')).toHaveValue('QRevy · Repair with evidence');
 });
 
 test('version and complete license documents open and close without losing the current result',async({page})=>{

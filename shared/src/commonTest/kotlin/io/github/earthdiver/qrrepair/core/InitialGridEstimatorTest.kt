@@ -350,6 +350,107 @@ class InitialGridEstimatorTest {
         assertEquals(3, result.autoAssignedFinders.size)
     }
 
+    @Test fun overlappingDetectionsOfOneDamagedSymbolUseAVerifiedGrid() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val image = render(5, q).let { original ->
+            LumaImage(400, 400, original.pixels.copyOf().also { pixels ->
+                for (y in 240 until 400) for (x in 240 until 400) pixels[y * 400 + x] = 12
+            })
+        }
+        val displaced = q.copy(bottomRight = PointD(330.0, 330.0))
+        val a = assertNotNull(InitialGridEstimator.fromBoundary(image, q))
+        val b = assertNotNull(InitialGridEstimator.fromBoundary(image, displaced))
+        assertNull(InitialGridEstimator.mergeNativeEstimates(listOf(a, b)))
+        val outcomes = listOf(listOf(q, displaced), listOf(displaced, q), listOf(q, q, displaced)).map { boundaries ->
+            val stages = mutableListOf<String>()
+            val result = assertNotNull(InitialGridEstimator.estimate(image, boundaries,
+                trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }))
+            assertEquals(5, result.version)
+            assertTrue(result == a || result == b, "Keep an individually verified candidate")
+            assertTrue(stages.any { it.startsWith("NATIVE_GROUPING singleSymbol=true") })
+            assertEquals(1, stages.count { it == "NATIVE_LOCAL_FINDERS START" })
+            assertEquals(0, stages.count { it == "NORMAL_FINDERS START" })
+            result
+        }
+        assertEquals(outcomes[0], outcomes[1])
+        assertEquals(outcomes[0], outcomes[2])
+    }
+
+    @Test fun duplicateIdentitySurvivesPhysicalRotationAndInversion() {
+        val base = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        for (inverted in listOf(false, true)) {
+            var image = render(5, base).let { if (inverted) LumaImage(400, 400, IntArray(160000) { i -> 255 - it.pixels[i] }) else it }
+            var boundaries = listOf(base, base.copy(bottomRight = PointD(330.0, 330.0)))
+            repeat(4) { rotation ->
+                val result = assertNotNull(InitialGridEstimator.estimate(image, boundaries), "rotation=$rotation inverted=$inverted")
+                assertEquals(5, result.version)
+                assertEquals(if (inverted) FinderPolarity.INVERTED else FinderPolarity.NORMAL, result.confirmedPolarity)
+                assertTrue(boundaries.any { InitialGridEstimator.fromBoundary(image, it) == result })
+                assertEquals(result, InitialGridEstimator.estimate(image, boundaries.reversed()))
+                val pixels = IntArray(160000)
+                for (y in 0 until 400) for (x in 0 until 400) pixels[x * 400 + 399 - y] = image.pixels[y * 400 + x]
+                image = LumaImage(400, 400, pixels)
+                boundaries = boundaries.map { q -> q.asList().map { PointD(399 - it.y, it.x) }.let { ImageQuad(it[0], it[1], it[2], it[3]) } }
+            }
+        }
+    }
+
+    @Test fun cancellationDuringDuplicateVerificationPropagates() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        var stopped = false
+        assertFailsWith<RecoveryCancelledException> {
+            InitialGridEstimator.estimate(render(5, q), listOf(q, q.copy(bottomRight = PointD(330.0, 330.0))),
+                RecoveryCancellation { stopped }, GridEstimationTrace { stage, detail ->
+                    if (stage == "NATIVE_GROUPING" && detail == "START") stopped = true
+                })
+        }
+    }
+
+    @Test fun nearbyUnverifiedDetectionsNeedImageEvidenceBeforeTheyCanBeAccountedFor() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val image = render(5, q)
+        val displaced = shift(q, 5.0)
+        assertNull(InitialGridEstimator.fromBoundary(image, displaced))
+        val expected = assertNotNull(InitialGridEstimator.fromBoundary(image, q))
+        assertEquals(expected, InitialGridEstimator.estimate(image, listOf(displaced, q)))
+        assertEquals(expected, InitialGridEstimator.estimate(image, listOf(q, displaced)))
+    }
+
+    @Test fun aSingleSymbolWithUnverifiedBoundariesCanUseTheWindowFallback() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val image = render(5, q)
+        val boundaries = listOf(shift(q, 5.0), shift(q, 5.25))
+        boundaries.forEach { assertNull(InitialGridEstimator.fromBoundary(image, it)) }
+        val stages = mutableListOf<String>()
+        val result = assertNotNull(InitialGridEstimator.estimate(image, boundaries,
+            trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }), stages.joinToString("\n"))
+        assertEquals(5, result.version)
+        assertTrue(stages.any { it.startsWith("NATIVE_GROUPING singleSymbol=true") })
+        assertTrue("SYMBOL_WINDOW START" in stages)
+    }
+
+    @Test fun twoObservedFindersCanIdentifyDuplicateBoundariesWithoutRequiringAThird() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val image = render(5, q).let { original -> LumaImage(400, 400, original.pixels.copyOf().also { pixels ->
+            for (y in 262..326) for (x in 30..94) pixels[y * 400 + x] = 245
+        }) }
+        val stages = mutableListOf<String>()
+        val result = InitialGridEstimator.estimate(image, listOf(shift(q, 5.0), shift(q, 5.25)),
+            trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" })
+        assertTrue(stages.any { it.startsWith("NATIVE_GROUPING singleSymbol=true") }, stages.joinToString("\n"))
+        assertTrue("SYMBOL_WINDOW START" in stages)
+        assertEquals(5, assertNotNull(result, stages.joinToString("\n")).version)
+    }
+
+    @Test fun overlappingBoundaryChainsDoNotHideUnresolvedDetections() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val stages = mutableListOf<String>()
+        InitialGridEstimator.estimate(render(5, q), listOf(shift(q, -5.0), q, shift(q, 5.0)),
+            trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" })
+        assertTrue(stages.none { it.startsWith("NATIVE_GROUPING singleSymbol=true") })
+        assertTrue("SYMBOL_WINDOW START" !in stages)
+    }
+
     @Test fun multipleNativeSymbolsDoNotSilentlySelectTheFirst() {
         val a = ImageQuad(PointD(20.0, 20.0), PointD(165.0, 20.0), PointD(165.0, 165.0), PointD(20.0, 165.0))
         val b = shift(a, 200.0)

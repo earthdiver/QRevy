@@ -6,6 +6,8 @@ QRevy PWA is the browser version of QRevy for iPhone, Android, and desktop compu
 
 PWA stands for Progressive Web App, a web app that you can install from the browser. See the [User Guide](docs/USER_GUIDE.en.md) for installation and operation.
 
+Open **Menu → Help → Version information** to see the PWA version and build ID. The build ID fingerprints the published files: builds with different contents have different IDs even when the version number is unchanged. It is available offline and does not require Git metadata.
+
 ## Build and run
 
 You need JDK 17 (Java Development Kit), Node.js 22 or later, and a checkout of the complete QRevy repository. The Android SDK is not required. The first build downloads dependencies, so it needs an Internet connection.
