@@ -311,6 +311,19 @@ class GitChangeSelectionTest(unittest.TestCase):
             result, output = self.run_main("--full")
         self.assertEqual(result, 0, output)
 
+    def test_browser_failure_does_not_hide_android_results(self):
+        for name in ("bootstrap-wrapper.sh", "scripts/verify-wrapper.sh",
+                     "scripts/check-shared-boundary.sh", "gradlew"):
+            self.write(name, "#!/bin/sh\nexit 0\n")
+            (self.root / name).chmod(0o755)
+        self.write("scripts/check-web.sh", "#!/bin/sh\nexit 7\n")
+        (self.root / "scripts/check-web.sh").chmod(0o755)
+        result, output = self.run_main("--full")
+        self.assertEqual(result, 1, output)
+        self.assertIn("$ ./gradlew", output)
+        self.assertIn("Failed validation stages:", output)
+        self.assertNotIn("Selected checks passed", output)
+
     def test_failed_whitespace_check_stops_before_bootstrapping_or_running_tests(self):
         self.write(APP + "AppStyle.kt", "trailing whitespace  \n")
         result, output = self.run_main()

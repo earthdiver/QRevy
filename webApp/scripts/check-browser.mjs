@@ -6,6 +6,8 @@ import {availableParallelism,release} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
+import {units,passedUnits} from './browser-units.mjs';
+
 const ttl=12*60*60*1000;
 export function fingerprint(paths,context) {
  const hash=createHash('sha256');
@@ -38,44 +40,62 @@ export function successfulReport(report) {
   report.errors?.length===0 && report.config?.projects?.length===5;
 }
 
-// The lock covers lookup as well as execution. A concurrent invocation runs fresh
-// without publishing a receipt; an interrupted owner leaves a safe cache miss.
-export function validate({directory,key,run,reuse=true,now=Date.now,log=console.log}) {
+// Production callers hold the OS lock across discovery, execution and publication.
+export function validate({directory,key,run,discover,reuse=true,resume=false,now=Date.now,log=console.log}) {
  mkdirSync(directory,{recursive:true});
- const lock=join(directory,'lock'),receipt=join(directory,'success.json');
- try {mkdirSync(lock);} catch(error) {
-  if(error.code!=='EEXIST')throw error;
-  log('Browser cache busy; running fresh.');return run().status;
+ const receipt=join(directory,'success.json'),progress=join(directory,'progress.json');
+ const before=key();
+ let previous;try {previous=JSON.parse(readFileSync(receipt,'utf8'));} catch {}
+ const age=now()-previous?.completed;
+ if(reuse && previous?.key===before && age>=0 && age<ttl && successfulReport(previous.report)) {
+  log(`Browser checks reused: ${previous.report.stats.expected} passed, ${previous.report.stats.skipped} skipped.`);
+  return 0;
  }
- try {
-  const before=key();
-  let previous;try {previous=JSON.parse(readFileSync(receipt,'utf8'));} catch {}
-  const age=now()-previous?.completed;
-  if(reuse && previous?.key===before && age>=0 && age<ttl && successfulReport(previous.report)) {
-   log(`Browser checks reused: ${previous.report.stats.expected} passed, ${previous.report.stats.skipped} skipped (${new Date(previous.completed).toISOString()}).`);
-   return 0;
-  }
-  rmSync(receipt,{force:true});
-  log('Browser inputs changed or no recent success; running all five projects.');
-  const result=run();
-  if(result.status===0 && successfulReport(result.report) && before===key()) {
-   const temporary=join(directory,'success.tmp');
-   writeFileSync(temporary,JSON.stringify({key:before,completed:now(),report:{stats:result.report.stats,
-    errors:[],config:{projects:result.report.config.projects.map(({name})=>({name}))}}}));
-   renameSync(temporary,receipt);
-  }
-  return result.status;
- } finally {rmSync(lock,{recursive:true,force:true});}
+ log(!reuse?'Browser cache: fresh execution requested.':!previous?'Browser cache: no complete receipt.':
+  previous.key!==before?'Browser cache: inputs or environment changed.':'Browser cache: receipt expired.');
+ rmSync(receipt,{force:true});
+ let saved;try {saved=JSON.parse(readFileSync(progress,'utf8'));} catch {}
+ const valid=resume && saved?.key===before && now()-saved.started>=0 && now()-saved.started<ttl;
+ const campaign=valid?saved:{key:before,started:now(),passed:[],failed:false};
+ // Invalidate prior progress before discovery or execution can be interrupted.
+ if(!valid){writeFileSync(progress+'.tmp',JSON.stringify(campaign));renameSync(progress+'.tmp',progress);}
+ const manifest=discover?.();
+ if(discover && (!manifest || manifest.size===0))throw new Error('Browser test discovery failed or returned no tests');
+ const skipped=manifest?[...manifest.keys()].filter(name=>campaign.passed.includes(name)):[];
+ log(`Browser units reused: ${skipped.length}/${manifest?.size??0}.`);
+ const result=manifest && skipped.length===manifest.size?{status:0}:run(skipped);
+ const stable=before===key();
+ if(manifest && stable) {
+  const explainedExit=result.status===0 || (result.status===1 &&
+   (result.report?.stats?.unexpected>0 || result.report?.stats?.flaky>0));
+  campaign.passed=[...new Set([...skipped,...(explainedExit?passedUnits(manifest,result.report):[])])];
+  campaign.failed ||= result.status!==0 || (result.report && (result.report.errors?.length!==0 || result.report.stats?.unexpected>0 || result.report.stats?.flaky>0));
+  writeFileSync(progress+'.tmp',JSON.stringify(campaign));renameSync(progress+'.tmp',progress);
+  if(campaign.failed)log('Browser failure history retained. Resume is diagnostic; a fresh complete run is required to pass.');
+ }
+ // A resumed campaign with failures never produces a whole-run success receipt.
+ const complete=manifest?campaign.passed.length===manifest.size:successfulReport(result.report);
+ if(result.status===0 && complete && stable && !campaign.failed && successfulReport(result.report) && skipped.length===0) {
+  writeFileSync(receipt+'.tmp',JSON.stringify({key:before,completed:now(),report:{stats:result.report.stats,
+   errors:[],config:{projects:result.report.config.projects.map(({name})=>({name}))}}}));
+  renameSync(receipt+'.tmp',receipt);
+ }
+ return result.status || (campaign.failed || !complete || !stable?1:0);
 }
 
 function main() {
  const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
  const directory=join(root,'../build/browser-validation');
  const args=process.argv.slice(2),env=process.env;
- const run=(reportFile)=>{
+ if(process.platform==='linux' && !env.QREVY_BROWSER_LOCK_FD) {
+  return spawnSync('python3',[join(root,'../scripts/browser-validation-lock.py'),process.execPath,
+   fileURLToPath(import.meta.url),...args],{stdio:'inherit'}).status??1;
+ }
+ const stdio=env.QREVY_BROWSER_LOCK_FD?['inherit','inherit','inherit',Number(env.QREVY_BROWSER_LOCK_FD)]:'inherit';
+ const run=(reportFile,extra=[])=>{
   if(reportFile)rmSync(reportFile,{force:true});
-  const child=spawnSync('npm',['run','test:browser','--',...args,...(reportFile?['--reporter=line,json','--forbid-only']:[])],{
-   cwd:root,stdio:'inherit',env:reportFile?{...env,PLAYWRIGHT_JSON_OUTPUT_FILE:reportFile}:env});
+  const child=spawnSync('npm',['run','test:browser','--',...args,...extra,...(reportFile?['--reporter=line,json,./scripts/browser-timing-reporter.mjs','--forbid-only']:[])],{
+   cwd:root,stdio,env:reportFile?{...env,PLAYWRIGHT_JSON_OUTPUT_FILE:reportFile}:env});
   let report;try {if(reportFile)report=JSON.parse(readFileSync(reportFile,'utf8'));} catch {}
   return {status:child.status??1,report};
  };
@@ -93,21 +113,25 @@ function main() {
  const browsers=resolve(env.PLAYWRIGHT_BROWSERS_PATH || join(env.XDG_CACHE_HOME || join(env.HOME,'.cache'),'ms-playwright'));
  const paths=['dist','tests','scripts','playwright.config.js','package.json','package-lock.json','node_modules']
   .map(path=>join(root,path));
- paths.push(join(root,'../AGENTS.md'),join(root,'../scripts/check-web.sh'),process.execPath,...host);
+ paths.push(join(root,'../AGENTS.md'),join(root,'../scripts/check-web.sh'),join(root,'../scripts/browser-validation-lock.py'),process.execPath,...host);
  // Include every installed engine, including Chromium's separate headless shell.
  // Exclude Playwright installation bookkeeping, which npm ci refreshes.
  try {for(const name of readdirSync(browsers).sort())if(!name.startsWith('.'))paths.push(join(browsers,name));}
  catch {return run().status;}
  const context={node:process.version,platform:process.platform,arch:process.arch,kernel:release(),cpus:availableParallelism(),
-  env:Object.entries(env).filter(([key])=>!['QREVY_BROWSER_CACHE','CODEX_TOOL_CALL_ID','CODEX_SESSION_ID',
+  env:Object.entries(env).filter(([key])=>!['QREVY_BROWSER_CACHE','QREVY_BROWSER_LOCK_FD','CODEX_TOOL_CALL_ID','CODEX_SESSION_ID',
    '_','SHLVL','OLDPWD','PS1','PROMPT_COMMAND'].includes(key)).sort(([a],[b])=>a.localeCompare(b))};
  // Resolve fingerprint errors before running: never retry a failed test silently.
  let initial;try {initial=fingerprint(paths,context);} catch(error) {
   console.log(`Browser cache unavailable: ${error.message}`);return run().status;
  }
  let first=true;
- return validate({directory,reuse:env.QREVY_BROWSER_CACHE!=='refresh',key:()=>{if(first){first=false;return initial;}return fingerprint(paths,context);},
-  run:()=>run(join(directory,`report-${process.pid}.json`))});
+ return validate({directory,reuse:env.QREVY_BROWSER_CACHE!=='refresh',resume:env.QREVY_BROWSER_CACHE==='resume',
+  discover:()=>{const result=run(join(directory,`manifest-${process.pid}.json`),['--list']);return result.status===0?units(result.report):null;},key:()=>{if(first){first=false;return initial;}return fingerprint(paths,context);},
+  run:skipped=>{
+   const list=join(directory,`skip-${process.pid}.txt`);writeFileSync(list,skipped.join('\n'));
+   return run(join(directory,`report-${process.pid}.json`),skipped.length?['--test-list-invert',list]:[]);
+  }});
 }
 
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

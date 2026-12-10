@@ -43,6 +43,8 @@ The QR reader in `web/native/` is built from ZXing-C++ 3.1.1 with Emscripten 4.0
 
 From the repository root, `bash scripts/check-web.sh` builds the app and runs its automated tests. Install the test browsers once from `webApp/` with `npx playwright install --with-deps webkit chromium firefox`. Browser tests use half the available CPUs (at least 1, at most 4); set `QREVY_BROWSER_WORKERS` to a positive number or a percentage to change this. For the repository's required checks, see [AGENTS.md](../AGENTS.md).
 
+Browser validation can resume completed project/spec-file units with `QREVY_BROWSER_CACHE=resume bash scripts/check-web.sh`. Inputs and environment must match and receipts expire after 12 hours. A resumed run retains earlier failures; use a fresh complete run to clear them. `--full` and CI always run fresh. Browser JSON reports have companion timing reports under `build/browser-validation/`. Test, navigation, action, assertion, and server budgets are independently configurable; see [AGENTS.md](../AGENTS.md).
+
 ## License and policies
 
 Apache License 2.0. See the repository [license](../LICENSE), [notices](NOTICE.md), and [third-party notices](THIRD_PARTY_NOTICES.md).

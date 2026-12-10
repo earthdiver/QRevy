@@ -41,11 +41,6 @@ test('inputs changed during execution and corrupt receipts trigger fresh executi
  f.check({key:()=>String(version++ )});f.check();assert.equal(f.runs,2);
  writeFileSync(join(f.directory,'success.json'),'invalid');f.check();assert.equal(f.runs,3);
 });
-test('a concurrent invocation cannot reuse or overwrite the owner receipt',t=>{
- const f=fixture(t);f.check();const receipt=readFileSync(join(f.directory,'success.json'),'utf8');
- mkdirSync(join(f.directory,'lock'));f.result={status:9};assert.equal(f.check(),9);assert.equal(f.runs,2);
- assert.equal(readFileSync(join(f.directory,'success.json'),'utf8'),receipt);
-});
 test('CI, filtered runs, overrides and unsupported hosts bypass caching',()=>{
  assert.equal(cacheAllowed([],{},'linux'),true);
  for(const env of [{CI:'true'},{QREVY_BROWSER_CACHE:'off'},{QREVY_QA_FONT:'/font'},
@@ -63,4 +58,67 @@ test('input bytes, file additions/deletions and runtime context invalidate finge
  rmSync(join(input,'added'));assert.equal(fingerprint([input],{runtime:'one'}),initial);
  assert.notEqual(fingerprint([input],{runtime:'two'}),initial);
  rmSync(file);assert.notEqual(fingerprint([input],{runtime:'one'}),initial);
+});
+
+import {units,passedUnits} from '../scripts/browser-units.mjs';
+import {browserTimeouts} from '../scripts/browser-timeouts.mjs';
+function unitReport(status='passed',annotations=[]) {
+ return {...report,suites:[{specs:[{id:'one',file:'one.spec.js',tests:[{projectName:'iphone-webkit',
+  expectedStatus:'passed',status:status==='passed'?'expected':'skipped',annotations,
+  results:[{status,retry:0,errors:[]}]}]}]}]};
+}
+test('units require complete results and explicitly reasoned skips',()=>{
+ const good=unitReport(),manifest=units(good);
+ assert.equal(passedUnits(manifest,good).length,1);
+ assert.equal(passedUnits(manifest,unitReport('skipped')).length,0);
+ assert.equal(passedUnits(manifest,unitReport('skipped',[{type:'skip',description:'Unsupported capability'}])).length,1);
+ for(const status of ['failed','timedOut','interrupted'])assert.equal(passedUnits(manifest,unitReport(status)).length,0);
+ assert.equal(passedUnits(manifest,{...good,errors:[{}]}).length,0);
+ const missing=unitReport();missing.suites[0].specs[0].tests[0].results=[];
+ assert.equal(passedUnits(manifest,missing).length,0);
+ const duplicate=unitReport();duplicate.suites[0].specs.push(duplicate.suites[0].specs[0]);
+ assert.equal(passedUnits(manifest,duplicate).length,0);
+});
+test('resume reuses completed units but retains failures until a fresh run',t=>{
+ const f=fixture(t),good=unitReport(),manifest=units(good);
+ f.result={status:1,report:{...good,stats:{...good.stats,unexpected:1}}};
+ assert.equal(f.check({discover:()=>manifest}),1);
+ assert.equal(f.check({discover:()=>manifest,resume:true}),1);
+ assert.equal(f.runs,1);
+ f.result={status:0,report:good};
+ assert.equal(f.check({discover:()=>manifest,reuse:false}),0);
+ assert.equal(f.runs,2);
+});
+test('input changes and expiry prevent partial reuse',t=>{
+ const f=fixture(t),good=unitReport(),manifest=units(good);
+ f.result={status:1,report:{...good,stats:{...good.stats,unexpected:1}}};f.check({discover:()=>manifest});
+ f.key='changed';f.check({discover:()=>manifest,resume:true});assert.equal(f.runs,2);
+ f.clock=1000000+12*60*60*1000;f.check({discover:()=>manifest,resume:true});assert.equal(f.runs,3);
+});
+test('timeout phases are independently configurable without shrinking defaults',()=>{
+ assert.deepEqual(browserTimeouts({}),{test:120000,navigation:120000,action:20000,expect:20000,server:30000});
+ assert.equal(browserTimeouts({QREVY_TEST_TIMEOUT_MS:'240000'}).test,240000);
+ for(const value of ['0','-1','NaN','1.5',''])assert.throws(()=>browserTimeouts({QREVY_TEST_TIMEOUT_MS:value}));
+});
+
+import TimingReporter from '../scripts/browser-timing-reporter.mjs';
+test('timing separates navigation, assertions and actions using Playwright step titles',()=>{
+ const reporter=new TimingReporter(),test={parent:{project:()=>({name:'webkit'})}};
+ for(const step of [{category:'pw:api',title:'Navigate to "/"',duration:300},
+  {category:'expect',title:'Expect toBeVisible',duration:20},
+  {category:'pw:api',title:'Click',duration:10}])reporter.onStepEnd(test,{},step);
+ assert.deepEqual(reporter.samples.map(sample=>sample.category),['navigation','expectation','action']);
+});
+
+test('an interrupted fresh attempt invalidates previous partial progress',t=>{
+ const f=fixture(t),good=unitReport(),manifest=units(good);
+ f.result={status:1,report:{...good,stats:{...good.stats,unexpected:1}}};f.check({discover:()=>manifest});
+ assert.throws(()=>f.check({reuse:false,discover:()=>{throw new Error('interrupted');}}));
+ f.check({discover:()=>manifest,resume:true});assert.equal(f.runs,2);
+});
+
+test('an unexplained process failure does not certify any completed units',t=>{
+ const f=fixture(t),good=unitReport(),manifest=units(good);
+ f.result={status:1,report:good};f.check({discover:()=>manifest});
+ f.check({discover:()=>manifest,resume:true});assert.equal(f.runs,2);
 });

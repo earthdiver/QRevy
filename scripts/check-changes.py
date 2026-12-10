@@ -177,6 +177,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         if args.quick:
             print("Quick feedback retains the displacement sweep and all 48 default-width cases; only the expanded geometry study is omitted.", flush=True)
             print("Run without --quick, or with --full, for final validation.", flush=True)
+        failures = []
         started = time.monotonic()
         for command in commands:
             print("$ " + shlex.join(command), flush=True)
@@ -188,8 +189,21 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                         environment["QREVY_BROWSER_CACHE"] = "refresh"
                         print("Explicit full validation: rerun all browser tests.", flush=True)
                     subprocess.run(command, cwd=root, check=True, env=environment)
+                except (OSError, subprocess.CalledProcessError) as error:
+                    # Bootstrap and integrity checks are prerequisites. Test stages
+                    # are independent and must not hide each other's failures.
+                    if command[0] not in {"python3", "./scripts/check-web.sh", "./gradlew"}:
+                        raise
+                    failures.append((command, str(error)))
+                    print(f"Stage failed; continuing independent checks: {error}", file=sys.stderr)
                 finally:
                     print(f"Elapsed: {time.monotonic() - command_started:.1f}s ({command[0]})", flush=True)
+        if failures:
+            print("Failed validation stages:", file=sys.stderr)
+            for command, error in failures:
+                print(f"  {shlex.join(command)}: {error}", file=sys.stderr)
+            print(f"Total validation time: {time.monotonic() - started:.1f}s", flush=True)
+            return 1
         if args.dry_run:
             print("Plan only; no checks executed.", flush=True)
         elif args.quick:
