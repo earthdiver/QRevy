@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {assetBuildId} from '../scripts/build-id.mjs';
 
 test('published content identifies builds even when the app version stays the same',()=>{
- const assets=[['version',Buffer.from('0.2.2')],['app.js',Buffer.from('first')]];
+ const assets=[['version',Buffer.from('0.2.3')],['app.js',Buffer.from('first')]];
  const id=assetBuildId(assets);
  assert.match(id,/^[a-f0-9]{16}$/);
  assert.equal(assetBuildId([...assets].reverse()),id);

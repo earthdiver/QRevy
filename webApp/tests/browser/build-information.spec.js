@@ -11,5 +11,5 @@ for(const language of ['ja','en'])test(`version information identifies the loade
  await expect(page.locator('#appearanceButton,#appearanceDialog')).toHaveCount(0);
  await page.locator('#versionButton').click();
  await expect(page.locator('#versionText')).toContainText(`${language==='ja'?'ビルド':'Build'} ${id}`);
- await expect(page.locator('#versionText')).toContainText('0.2.2');
+ await expect(page.locator('#versionText')).toContainText('0.2.3');
 });
