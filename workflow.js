@@ -40,7 +40,8 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
  n=$('versionControl');while(n&&n.id!=='openCellEditor'){const next=n.nextElementSibling;geometry.append(n);n=next;}
  quick.prepend(geometry);geometry.append($('imageQuickActions'));
  const finderHint=make('p','finderHint');finderHint.className='hint';finderHint.dataset.userContent='';$('imageQuickActions').after(finderHint);
- const finder=make('section','finderSettings');geometry.append($('fineCorners'));finder.append(make('h3','','Finderの指定','Finder assignment'),$('imageQuickActions'),finderHint);geometry.after(finder);
+ const finderTitle=make('h3');finderTitle.dataset.nativeKey='finder_manual';finderTitle.dataset.userContent='';finderTitle.textContent=t('finder_manual');
+ const finder=make('section','finderSettings');geometry.append($('fineCorners'));finder.append(finderTitle,$('clearVisibleFinder'),$('imageQuickActions'),finderHint);geometry.after(finder);
  const correction=make('section','gridCorrection');correction.append(make('h3','','格子の補正','Grid correction'));
  const lm=$('refine').closest('.two-col');$('mirrorControl').after($('detect'));$('detect').classList.add('wide');correction.append(lm,$('lmStatus'),$('curved').closest('label'),$('curveStatus'),$('curveChoice'));finder.after(correction);
 
