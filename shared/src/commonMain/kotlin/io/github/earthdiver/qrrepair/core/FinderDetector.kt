@@ -209,9 +209,9 @@ class FinderDetector(
         if (image.width == 0) return emptyList()
         val out = ArrayList<Run>()
         var start = 0
-        var current = classify(0, y)
+        var current = scanClass(0, y, 1, 0)
         for (x in 1 until image.width) {
-            val value = classify(x, y)
+            val value = scanClass(x, y, 1, 0)
             if (value != current) {
                 out += Run(current, start, x - start)
                 start = x
@@ -242,38 +242,38 @@ class FinderDetector(
     }
 
     private fun crossCheckPartialVertical(cx: Int, cy: Int, expectedModule: Double): Pair<Double, Double>? {
-        if (cx !in 0 until image.width || cy !in 0 until image.height || classify(cx, cy) != PixelClass.BLACK) return null
+        if (cx !in 0 until image.width || cy !in 0 until image.height || columnClass(cx, cy) != PixelClass.BLACK) return null
         var top = cy
-        while (top >= 0 && classify(cx, top) == PixelClass.BLACK) top--
+        while (top >= 0 && columnClass(cx, top) == PixelClass.BLACK) top--
         var bottom = cy + 1
-        while (bottom < image.height && classify(cx, bottom) == PixelClass.BLACK) bottom++
+        while (bottom < image.height && columnClass(cx, bottom) == PixelClass.BLACK) bottom++
         val black = bottom - top - 1
         val module = black / 3.0
         if (module < .8 || abs(module - expectedModule) > max(module, expectedModule) * .65) return null
         var whiteBefore = 0
         var y = top
-        while (y >= 0 && classify(cx, y) == PixelClass.WHITE) { whiteBefore++; y-- }
+        while (y >= 0 && columnClass(cx, y) == PixelClass.WHITE) { whiteBefore++; y-- }
         var whiteAfter = 0
         y = bottom
-        while (y < image.height && classify(cx, y) == PixelClass.WHITE) { whiteAfter++; y++ }
+        while (y < image.height && columnClass(cx, y) == PixelClass.WHITE) { whiteAfter++; y++ }
         partialRatioScore(whiteBefore, black, whiteAfter) ?: return null
         return (top + 1 + (black - 1) / 2.0) to module
     }
 
     private fun crossCheckVertical(cx: Int, cy: Int, horizontalTotal: Int): Pair<Double, Double>? {
-        if (cx !in 0 until image.width || cy !in 0 until image.height || classify(cx, cy) != PixelClass.BLACK) return null
+        if (cx !in 0 until image.width || cy !in 0 until image.height || columnClass(cx, cy) != PixelClass.BLACK) return null
         val counts = IntArray(5)
 
         var y = cy
         var upCentral = 0
-        while (y >= 0 && classify(cx, y) == PixelClass.BLACK) { counts[2]++; upCentral++; y-- }
-        while (y >= 0 && classify(cx, y) == PixelClass.WHITE) { counts[1]++; y-- }
-        while (y >= 0 && classify(cx, y) == PixelClass.BLACK) { counts[0]++; y-- }
+        while (y >= 0 && columnClass(cx, y) == PixelClass.BLACK) { counts[2]++; upCentral++; y-- }
+        while (y >= 0 && columnClass(cx, y) == PixelClass.WHITE) { counts[1]++; y-- }
+        while (y >= 0 && columnClass(cx, y) == PixelClass.BLACK) { counts[0]++; y-- }
 
         y = cy + 1
-        while (y < image.height && classify(cx, y) == PixelClass.BLACK) { counts[2]++; y++ }
-        while (y < image.height && classify(cx, y) == PixelClass.WHITE) { counts[3]++; y++ }
-        while (y < image.height && classify(cx, y) == PixelClass.BLACK) { counts[4]++; y++ }
+        while (y < image.height && columnClass(cx, y) == PixelClass.BLACK) { counts[2]++; y++ }
+        while (y < image.height && columnClass(cx, y) == PixelClass.WHITE) { counts[3]++; y++ }
+        while (y < image.height && columnClass(cx, y) == PixelClass.BLACK) { counts[4]++; y++ }
 
         if (counts.any { it == 0 }) return null
         ratioScore(counts) ?: return null
@@ -444,6 +444,43 @@ class FinderDetector(
         x == 0 || x == 6 || y == 0 || y == 6 || (x in 2..4 && y in 2..4)
 
     private fun classify(x: Int, y: Int): PixelClass = classify(image.luma(x, y).toDouble())
+
+    private fun columnClass(x: Int, y: Int): PixelClass = scanClass(x, y, 0, 1)
+
+    /**
+     * Resampling leaves intermediate pixels where a module edge falls inside a pixel. Along a run
+     * scan, a short unknown run between a dark and a light pixel is such an edge, so its pixels are
+     * split at the threshold midpoint instead of breaking the run sequence. Every other unknown
+     * pixel stays unknown.
+     */
+    private fun scanClass(x: Int, y: Int, dx: Int, dy: Int): PixelClass {
+        val luma = image.luma(x, y).toDouble()
+        val own = classify(luma)
+        if (own != PixelClass.UNKNOWN) return own
+        val before = edgeNeighbor(x, y, -dx, -dy)
+        val after = edgeNeighbor(x, y, dx, dy)
+        if (before < 0 || after < 0 || (before and 3) == (after and 3) ||
+            (before shr 2) + (after shr 2) + 1 > MAX_EDGE_PIXELS)
+            return PixelClass.UNKNOWN
+        return if (luma <= (blackThreshold + whiteThreshold) / 2.0) PixelClass.BLACK else PixelClass.WHITE
+    }
+
+    /** The first classified pixel's ordinal plus four times the unknown pixels before it, or -1. */
+    private fun edgeNeighbor(x: Int, y: Int, dx: Int, dy: Int): Int {
+        for (unknown in 0 until MAX_EDGE_PIXELS) {
+            val px = x + dx * (unknown + 1)
+            val py = y + dy * (unknown + 1)
+            if (px !in 0 until image.width || py !in 0 until image.height) return -1
+            val value = classify(px, py)
+            if (value != PixelClass.UNKNOWN) return (unknown shl 2) or value.ordinal
+        }
+        return -1
+    }
+
+    private companion object {
+        /** Width of an intermediate edge produced by resampling, not of a missing module. */
+        const val MAX_EDGE_PIXELS = 2
+    }
 
     private fun classify(luma: Double): PixelClass = when {
         luma <= blackThreshold -> PixelClass.BLACK
