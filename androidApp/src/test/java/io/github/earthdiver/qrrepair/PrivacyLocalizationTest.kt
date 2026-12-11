@@ -66,7 +66,7 @@ class PrivacyLocalizationTest {
                 .substringAfter("## ZXing-C++ bundled conversion code and native runtime notices\n")
             assertTrue(nativeBodies.isNotBlank())
             assertTrue(text.contains(nativeBodies))
-            for (notice in listOf("Copyright (C) 2022 gitlost", "Bjoern Hoehrmann", "Copyright 2016-2024 JetBrains")) {
+            for (notice in listOf("Copyright (C) 2022-2026 gitlost", "Bjoern Hoehrmann", "Copyright 2016-2024 JetBrains")) {
                 assertTrue("Missing notice: $notice", text.contains(notice))
             }
         } finally { controller.pause().stop().destroy() }

@@ -37,7 +37,7 @@ To use the app on other devices, publish the contents of `webApp/dist/` over HTT
 
 ## Bundled QR reader
 
-The QR reader in `web/native/` is built from ZXing-C++ 3.1.1 with Emscripten 4.0.20, and the static build verifies its hashes. To rebuild it, activate Emscripten 4.0.20, run `bash scripts/build-native.sh` from `webApp/`, then review and update `web/native/manifest.json`.
+The QR reader in `web/native/` is built from ZXing-C++ 3.2.2 with Emscripten 4.0.20, and the static build verifies its hashes. To rebuild it, activate Emscripten 4.0.20, run `bash scripts/build-native.sh` from `webApp/`, then review and update `web/native/manifest.json`.
 
 ## Development
 
