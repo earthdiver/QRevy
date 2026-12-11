@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {cacheAllowed,fingerprint,successfulReport,validate} from '../scripts/check-browser.mjs';
+import {cacheAllowed,fingerprint,fingerprintEnvironment,successfulReport,validate} from '../scripts/check-browser.mjs';
 
 const report={stats:{expected:1280,unexpected:0,flaky:0,skipped:15},errors:[],
  config:{projects:['iphone-webkit','android-chromium','desktop-chromium','desktop-firefox','desktop-webkit'].map(name=>({name}))}};
@@ -58,6 +58,20 @@ test('input bytes, file additions/deletions and runtime context invalidate finge
  rmSync(join(input,'added'));assert.equal(fingerprint([input],{runtime:'one'}),initial);
  assert.notEqual(fingerprint([input],{runtime:'two'}),initial);
  rmSync(file);assert.notEqual(fingerprint([input],{runtime:'one'}),initial);
+});
+test('only variables that can affect browser checks enter the fingerprinted environment',()=>{
+ const base={PATH:'/usr/bin',HOME:'/home/user',LANG:'C.UTF-8'};
+ const first=fingerprintEnvironment({...base,TERM:'xterm',PWD:'/one',SHLVL:'1',WSL_INTEROP:'/run/WSL/1_interop',
+  CLAUDECODE:'1',CLAUDE_CODE_SESSION_ID:'one',CLAUDE_PID:'100',AI_AGENT:'agent-1',CODEX_SESSION_ID:'one',
+  API_TIMEOUT_MS:'900000',QREVY_BROWSER_CACHE:'resume',QREVY_BROWSER_LOCK_FD:'3'});
+ assert.deepEqual(first,fingerprintEnvironment(base));
+ assert.deepEqual(fingerprintEnvironment({...base,TERM:'dumb',PWD:'/two',WSL_INTEROP:'/run/WSL/2_interop',
+  CLAUDE_CODE_SESSION_ID:'two',CLAUDE_PID:'200',AI_AGENT:'agent-2',API_TIMEOUT_MS:'1'}),first);
+ for(const changed of [{PATH:'/opt/bin'},{HOME:'/home/other'},{LANG:'ja_JP.UTF-8'},{LC_ALL:'C'},{TZ:'Asia/Tokyo'},
+  {QREVY_TEST_TIMEOUT_MS:'60000'},{PLAYWRIGHT_BROWSERS_PATH:'/browsers'},{NODE_EXTRA_CA_CERTS:'/ca.pem'},
+  {npm_config_registry:'https://registry.invalid/'},{FONTCONFIG_FILE:'/fonts.conf'},{LIBGL_ALWAYS_SOFTWARE:'1'},
+  {XDG_DATA_DIRS:'/usr/share'},{http_proxy:'http://proxy.invalid'},{NO_PROXY:'localhost'}])
+  assert.notDeepEqual(fingerprintEnvironment({...base,...changed}),first,JSON.stringify(changed));
 });
 
 import {units,passedUnits} from '../scripts/browser-units.mjs';
