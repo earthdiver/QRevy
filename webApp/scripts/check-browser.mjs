@@ -29,6 +29,21 @@ export function fingerprint(paths,context) {
  field(context);for(const path of paths)visit(path);return hash.digest('hex');
 }
 
+// Fingerprint only variables that can change how the browser checks run: QRevy test settings,
+// Playwright/Node/npm configuration, tool and browser lookup, locale and time zone, fonts, native
+// libraries, graphics, browser engines and proxies. Terminal, shell and agent session variables
+// describe the caller, so a run started from another shell or agent session remains reusable.
+const environmentNames=new Set(['PATH','HOME','TMPDIR','TZ','LANG','LANGUAGE','DEBUG',
+ 'XDG_CACHE_HOME','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_DATA_DIRS']);
+const environmentPrefixes=['QREVY_','PLAYWRIGHT_','PW_','NODE_','npm_config_','NPM_CONFIG_','LC_','LD_','FONTCONFIG_',
+ 'LIBGL_','MESA_','GALLIUM_','GTK_','GDK_','MOZ_','WEBKIT_','CHROME_'];
+const callerOnly=new Set(['QREVY_BROWSER_CACHE','QREVY_BROWSER_LOCK_FD']);
+export function fingerprintEnvironment(env) {
+ return Object.entries(env).filter(([key])=>!callerOnly.has(key) && (environmentNames.has(key) ||
+  environmentPrefixes.some(prefix=>key.startsWith(prefix)) || /^(http|https|all|no)_proxy$/i.test(key)))
+  .sort(([a],[b])=>a.localeCompare(b));
+}
+
 export function cacheAllowed(args,env,platform=process.platform) {
  return platform==='linux' && args.length===0 && !env.CI && env.QREVY_BROWSER_CACHE!=='off' &&
   !['QREVY_QA_FONT','QREVY_WEBKIT_EXECUTABLE','LD_PRELOAD','LD_LIBRARY_PATH','NODE_OPTIONS'].some(key=>env[key]);
@@ -119,8 +134,7 @@ function main() {
  try {for(const name of readdirSync(browsers).sort())if(!name.startsWith('.'))paths.push(join(browsers,name));}
  catch {return run().status;}
  const context={node:process.version,platform:process.platform,arch:process.arch,kernel:release(),cpus:availableParallelism(),
-  env:Object.entries(env).filter(([key])=>!['QREVY_BROWSER_CACHE','QREVY_BROWSER_LOCK_FD','CODEX_TOOL_CALL_ID','CODEX_SESSION_ID',
-   '_','SHLVL','OLDPWD','PS1','PROMPT_COMMAND'].includes(key)).sort(([a],[b])=>a.localeCompare(b))};
+  env:fingerprintEnvironment(env)};
  // Resolve fingerprint errors before running: never retry a failed test silently.
  let initial;try {initial=fingerprint(paths,context);} catch(error) {
   console.log(`Browser cache unavailable: ${error.message}`);return run().status;
