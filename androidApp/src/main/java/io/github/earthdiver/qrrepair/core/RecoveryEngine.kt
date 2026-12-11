@@ -335,7 +335,9 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
                 exactSpaceBitLimit = run.exactSpaceBitLimit)
             val publisher = RecoveryOutcomePublisher(matrix, manualEdits, conditions, cancellation)
             if (onPartialResult != null) run.onCandidatesChanged = {
-                onPartialResult(publisher.publish(run.candidates.results(), run, discoveryCounter, interruptedSnapshot = true))
+                partialResultSpacing.deliver {
+                    onPartialResult(publisher.publish(run.candidates.results(), run, discoveryCounter, interruptedSnapshot = true))
+                }
             }
             val found = RecoveryPhaseRunner(
                 run = run,

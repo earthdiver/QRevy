@@ -84,6 +84,57 @@ class RecoveryRequestTest {
         assertTrue(SearchIncompleteReason.USER_INTERRUPTED in stopped.searchDiagnostic.incompleteReasons)
     }
 
+    @Test fun snapshotsWaitForFourTimesThePreviousDeliveryDuration() {
+        var now = 0L
+        val spacing = PartialResultSpacing { now }
+        val delivered = mutableListOf<Long>()
+        fun offer() = spacing.deliver { delivered += now; now += 10 }
+        assertTrue(offer())
+        now = 49
+        assertFalse(offer())
+        now = 50
+        assertTrue(offer())
+        now = 99
+        assertFalse(offer())
+        now = 100
+        assertTrue(offer())
+        assertEquals(listOf(0L, 50L, 100L), delivered)
+    }
+
+    @Test fun candidateFloodsDeliverSpacedSnapshotsWithoutChangingCompletion() {
+        // Most cells are unknown, so many valid payloads satisfy the remaining evidence.
+        val qr = Encoder.encode("FLOOD", ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 1))
+        val matrix = QrMatrix(qr.matrix.width).apply {
+            for (y in 0 until dimension) for (x in 0 until dimension) {
+                if ((x * 5 + y * 3) % 5 == 0) set(x, y, if (qr.matrix.get(x, y).toInt() == 1) ModuleValue.ONE
+                    else ModuleValue.ZERO, 1f, ModuleSource.IMAGE)
+                else set(x, y, ModuleValue.ERASED, 0f, ModuleSource.IMAGE)
+            }
+        }
+        val request = RecoveryRequest(listDecodingAdditionalErrors = 0)
+        val engine = RecoveryEngine()
+        fun run(spacing: PartialResultSpacing): Pair<RecoveryOutcome, List<RecoveryOutcome>> {
+            val snapshots = mutableListOf<RecoveryOutcome>()
+            val outcome = engine.recoverWithDiagnostics(matrix.copy(), request, RecoveryExecutionControls(
+                listDecodingBudget = ListDecodingBudget(0), onPartialResult = snapshots::add,
+                partialResultSpacing = spacing))
+            return outcome to snapshots
+        }
+        val (unspaced, every) = run(PartialResultSpacing { 0L })
+        assertTrue("The fixture must find many candidates", unspaced.candidates.size > 10)
+        assertTrue(every.size >= unspaced.candidates.size)
+        assertTrue(unspaced.candidates.any { it.text == "FLOOD" })
+        // Time passes only while a snapshot is delivered, so its spacing never elapses during the search.
+        var now = 0L
+        val (spaced, delivered) = run(PartialResultSpacing { now }.also { spacing ->
+            spacing.deliver { now += 1_000 }
+        })
+        assertTrue(delivered.isEmpty())
+        assertEquals(unspaced.candidates.map { it.correctedInterleaved.toList() },
+            spaced.candidates.map { it.correctedInterleaved.toList() })
+        assertEquals(unspaced.searchDiagnostic, spaced.searchDiagnostic)
+    }
+
     private class Fixture {
         val text = "REQUEST CONTRACT"
         private val qr = Encoder.encode(text, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 2))

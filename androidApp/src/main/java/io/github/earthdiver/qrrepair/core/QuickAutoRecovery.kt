@@ -156,6 +156,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         val retention = RecoveryRetentionBudget(minOf(memory.retainedBytes, 8L * 1024 * 1024),
             maxCandidates = 32, workingLimitBytes = minOf(memory.workingBytes, 16L * 1024 * 1024))
         val accumulator = RecoveryResultAccumulator(retention)
+        val partialSpacing = PartialResultSpacing()
         val counters = AutomaticScanAssumption.entries.associateWith { RecoveryDiscoveryCounter() }
         val allDiscovered = RecoveryDiscoveryCounter()
         var countingIncomplete = false
@@ -256,6 +257,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                             publish(accumulator.includingPending(GeometryAttempt(sample.hypothesis, sample.matrix,
                                 sample.stats, outcome.candidates, outcome.failure, outcome.searchDiagnostic), profile))
                         } },
+                        partialResultSpacing = partialSpacing,
                     ),
                 )
                 if (exactTrial) outcome.candidates.forEach(counters.getValue(assumption)::record)
