@@ -46,4 +46,33 @@ class RecoveryExecutionControls(
     val onPriorityProgress: ((done: Int, total: Int) -> Unit)? = null,
     /** Validated retained candidates, published before further search; not a completed result. */
     val onPartialResult: ((RecoveryOutcome) -> Unit)? = null,
+    /** Share one instance across related trials so their snapshots are spaced together. */
+    val partialResultSpacing: PartialResultSpacing = PartialResultSpacing(),
 )
+
+/**
+ * Spaces interruption snapshots by their measured cost.
+ *
+ * Building and presenting a snapshot takes time proportional to the retained candidates, so a search
+ * that keeps finding candidates would otherwise spend most of its time on snapshots. The first
+ * snapshot is delivered at once; each later one waits until [SPACING] times the previous delivery's
+ * duration has elapsed, and a change inside that wait is included in the next delivered snapshot.
+ */
+class PartialResultSpacing(private val clockNanos: () -> Long = { System.nanoTime() }) {
+    private var nextDeliveryNanos: Long? = null
+
+    /** Runs [deliver] unless the previous delivery's spacing has not elapsed; returns whether it ran. */
+    fun deliver(deliver: () -> Unit): Boolean {
+        val started = clockNanos()
+        if (nextDeliveryNanos?.let { started < it } == true) return false
+        deliver()
+        val finished = clockNanos()
+        nextDeliveryNanos = finished + (finished - started).coerceAtLeast(0L) * SPACING
+        return true
+    }
+
+    private companion object {
+        /** Snapshots take at most about one fifth of the elapsed search time. */
+        const val SPACING = 4L
+    }
+}

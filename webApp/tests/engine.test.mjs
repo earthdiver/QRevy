@@ -462,6 +462,20 @@ test('recovery publishes only validated interruption checkpoints and leaves norm
  }finally{delete globalThis.qrevyCheckpoint;}
 });
 
+test('candidate floods space slow interruption checkpoints without changing the completed result',()=>{
+ // Most cells are unknown, so many valid payloads satisfy the remaining evidence.
+ const rows=run({action:'demo',damage:false,text:'FLOOD'}).text.split('\n');
+ const matrix=run({action:'parse',text:rows.map((row,y)=>[...row].map((c,x)=>(x*5+y*3)%5===0?c:'?').join('')).join('\n')});
+ let checkpoints=0;
+ globalThis.qrevyCheckpoint=()=>{checkpoints++;const until=Date.now()+200;while(Date.now()<until){}};
+ try{
+  const result=recover(matrix);
+  assert.ok(result.candidates.length>10);assert.ok(result.candidates.some(c=>c.text==='FLOOD'));
+  // Every new candidate would otherwise publish its own 200 ms checkpoint.
+  assert.ok(checkpoints>=1&&checkpoints<result.candidates.length/2,`${checkpoints} checkpoints for ${result.candidates.length} candidates`);
+ }finally{delete globalThis.qrevyCheckpoint;}
+});
+
 test('automatic search allowance excludes presenting retained candidates',()=>{
  const matrix=run({action:'demo',damage:false,text:'Checkpoint allowance'});let checkpoints=0;
  globalThis.qrevyCheckpoint=()=>{checkpoints++;const until=Date.now()+1200;while(Date.now()<until){}};

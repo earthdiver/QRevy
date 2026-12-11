@@ -211,6 +211,7 @@ class AutoRecoveryEngine(
             check = { cancellation.check() },
         )
         val finders = settings.manualFinders.entries.take(maxFinders).map { (_, point) -> confirmedFinderCandidate(settings, point) }
+        val partialSpacing = PartialResultSpacing()
         var completed = 0
         var interrupted = false
         for ((index, hypothesis) in hypotheses.withIndex()) {
@@ -251,6 +252,7 @@ class AutoRecoveryEngine(
                                 outcome.candidates, outcome.failure, outcome.searchDiagnostic), profile)
                                 .copy(discoveredCandidates = outcome.discoveredCandidates))
                         } },
+                        partialResultSpacing = partialSpacing,
                     ),
                 )
                 GeometryAttempt(hypothesis, matrix, stats, outcome.candidates, outcome.failure, outcome.searchDiagnostic)
