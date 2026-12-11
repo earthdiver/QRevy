@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const root=new URL('../web/native/',import.meta.url);
 const manifest=JSON.parse(await readFile(new URL('manifest.json',root),'utf8'));
-assert.equal(manifest.zxingCppVersion,'3.1.1');
+assert.equal(manifest.zxingCppVersion,'3.2.2');
 for(const [name,expected] of Object.entries(manifest.files)){
  assert.match(name,/^[A-Za-z0-9_.-]+$/);
  assert.equal(createHash('sha256').update(await readFile(new URL(name,root))).digest('hex'),expected,`Review native asset ${name}`);

@@ -3,7 +3,7 @@
 | Component | Version | License | Role |
 | --- | --- | --- | --- |
 | QRevy | Repository sources | Apache-2.0 | Recovery engine and QRR validation |
-| ZXing-C++ | 3.1.1 | Apache-2.0; bundled components retain their licenses | Ordinary QR reading and boundary detection (WebAssembly) |
+| ZXing-C++ | 3.2.2 | Apache-2.0; bundled components retain their licenses | Ordinary QR reading and boundary detection (WebAssembly) |
 | Emscripten runtime | 4.0.20 | MIT / NCSA; libc and libc++ retain their licenses | WebAssembly runtime glue |
 | ZXing core | 3.5.4 | Apache-2.0 | QR structure, payload codecs, ordinary-reading and verified-geometry fallback |
 | Kotlin standard library | 2.4.21 | Apache-2.0 | Compiled runtime |

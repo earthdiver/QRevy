@@ -37,7 +37,7 @@ npm run dev
 
 ## 同梱のQRリーダー
 
-`web/native/`のQRリーダーは、ZXing-C++ 3.1.1をEmscripten 4.0.20でビルドしたもので、静的ビルド時にハッシュを検証します。再ビルドするには、Emscripten 4.0.20を有効にして`webApp/`で`bash scripts/build-native.sh`を実行し、`web/native/manifest.json`を確認・更新します。
+`web/native/`のQRリーダーは、ZXing-C++ 3.2.2をEmscripten 4.0.20でビルドしたもので、静的ビルド時にハッシュを検証します。再ビルドするには、Emscripten 4.0.20を有効にして`webApp/`で`bash scripts/build-native.sh`を実行し、`web/native/manifest.json`を確認・更新します。
 
 ## 開発
 
