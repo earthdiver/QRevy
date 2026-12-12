@@ -41,6 +41,37 @@ test('bundled native reader provides geometry to the browser estimator',async()=
  assert.deepEqual(detect([],4097,1),{boundaries:[],decoded:null});
 });
 
+test('bundled native reader locates and reads a QR whose finder ring is bridged by one dark cell',async()=>{
+ const detect=await loadNativeScanner({wasmBinary:await readFile(new URL('../web/native/boundary.wasm',import.meta.url))});
+ const text='https://example.invalid/bridged-ring';
+ const matrix=JSON.parse(execute({action:'demo',text,damage:false})).text.split('\n');
+ const n=matrix.length,quiet=4,pitch=8,side=(n+2*quiet)*pitch,width=Math.ceil(side*1.5),center=width/2;
+ const angle=17*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle),samples=4;
+ const toImage=(u,v)=>[cos*(u-side/2)-sin*(v-side/2)+center,sin*(u-side/2)+cos*(v-side/2)+center];
+ const near=quiet*pitch,far=(quiet+n)*pitch,expected=[toImage(near,near),toImage(far,near),toImage(far,far),toImage(near,far)];
+ for(const finder of [0,1,2]){
+  // One dark cell in the white ring's outer corner joins the ring's dark neighbours diagonally.
+  const bridgeX=finder===1?n-2:1,bridgeY=finder===2?n-2:1;
+  const dark=(x,y)=>x>=0&&y>=0&&x<n&&y<n&&(x===bridgeX&&y===bridgeY||matrix[y][x]==='1');
+  const pixels=new Uint32Array(width*width);
+  for(let py=0;py<width;py++)for(let px=0;px<width;px++){
+   let sum=0;
+   for(let sy=0;sy<samples;sy++)for(let sx=0;sx<samples;sx++){
+    const x=px+(sx+.5)/samples-center,y=py+(sy+.5)/samples-center;
+    const u=cos*x+sin*y+side/2,v=-sin*x+cos*y+side/2;
+    if(!dark(Math.floor(u/pitch)-quiet,Math.floor(v/pitch)-quiet))sum+=255;
+   }
+   const g=Math.round(sum/(samples*samples));pixels[py*width+px]=g<<16|g<<8|g;
+  }
+  const scan=detect(pixels,width,width);
+  assert.equal(scan.decoded?.text,text,`finder ${finder}`);
+  assert.equal(scan.boundaries.length,8,`finder ${finder}`);
+  for(let i=0;i<4;i++){
+   const error=Math.hypot(scan.boundaries[2*i]-expected[i][0],scan.boundaries[2*i+1]-expected[i][1]);
+   assert.ok(error<=1.5*pitch,`finder ${finder} corner ${i} is ${error.toFixed(1)} px from the symbol corner`);
+  }
+ }
+});
 
 test('ordinary native text preserves Unicode, whitespace, and URLs without creating repair candidates',async()=>{
  const scan=await loadNativeScanner({wasmBinary:await readFile(new URL('../web/native/boundary.wasm',import.meta.url))});

@@ -156,6 +156,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         val retention = RecoveryRetentionBudget(minOf(memory.retainedBytes, 8L * 1024 * 1024),
             maxCandidates = 32, workingLimitBytes = minOf(memory.workingBytes, 16L * 1024 * 1024))
         val accumulator = RecoveryResultAccumulator(retention)
+        val partialSpacing = PartialResultSpacing()
         val counters = AutomaticScanAssumption.entries.associateWith { RecoveryDiscoveryCounter() }
         val allDiscovered = RecoveryDiscoveryCounter()
         var countingIncomplete = false
@@ -205,6 +206,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             for (assumption in assumptions) {
                 if (budget.stopped()) return null
                 if (listExtension == 2 && listBudget.exhausted) return null
+                partialSpacing.deliverWithheld()
                 if (policy == RecoveryExecutionPolicy.AUTOMATIC_BASIC && assumption == AutomaticScanAssumption.NONE &&
                     needsExactFormatTrial(sample.matrix, settings.formatConstraint)) {
                     trial(sample, RecoveryExecutionPolicy.AUTOMATIC_EXACT,
@@ -256,6 +258,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                             publish(accumulator.includingPending(GeometryAttempt(sample.hypothesis, sample.matrix,
                                 sample.stats, outcome.candidates, outcome.failure, outcome.searchDiagnostic), profile))
                         } },
+                        partialResultSpacing = partialSpacing,
                     ),
                 )
                 if (exactTrial) outcome.candidates.forEach(counters.getValue(assumption)::record)
@@ -268,6 +271,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 val attempt = GeometryAttempt(sample.hypothesis, sample.matrix, sample.stats,
                     outcome.candidates, outcome.failure, outcome.searchDiagnostic)
                 accumulator.add(attempt, profile)
+                // The trial's own snapshots end with it; present a withheld change from the accumulated results.
+                if (onPartialResult != null) partialSpacing.continueWith { onPartialResult(accumulator.interruptedSnapshot()) }
                 val trialStopped = stop()
                 if (trialStopped && budget.stopIsTimeLimit()) timeLimited = true
                 val reportable = canReport(outcome)

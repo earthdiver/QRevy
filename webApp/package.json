@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:engine": "../gradlew -p . generateJavaScript --console=plain",
-    "build": "node scripts/build.mjs",
-    "test": "node --test tests/build-id.test.mjs tests/engine.test.mjs tests/inspection.test.mjs tests/storage.test.mjs tests/server.test.mjs tests/codeword-overlay.test.mjs tests/recovery-worker.test.mjs tests/workspace-history.test.mjs tests/browser-workers.test.mjs tests/browser-cache.test.mjs tests/image-resampling.test.mjs",
+    "build:engine": "python3 ../scripts/browser-validation-lock.py ../gradlew -p . generateJavaScript --console=plain",
+    "build": "python3 ../scripts/browser-validation-lock.py node scripts/build.mjs",
+    "test": "node --test tests/build-id.test.mjs tests/engine.test.mjs tests/inspection.test.mjs tests/storage.test.mjs tests/server.test.mjs tests/codeword-overlay.test.mjs tests/recovery-worker.test.mjs tests/workspace-history.test.mjs tests/browser-workers.test.mjs tests/browser-cache.test.mjs tests/browser-stalls.test.mjs tests/image-resampling.test.mjs",
     "dev": "node scripts/serve.mjs",
-    "test:browser": "playwright test",
+    "test:browser": "python3 ../scripts/browser-validation-lock.py playwright test",
     "test:jvm": "../gradlew -p . test --console=plain"
   },
   "devDependencies": {

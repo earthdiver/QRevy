@@ -8,15 +8,15 @@ This project uses the following third-party components.
 
 ## Runtime dependencies included in the Android application
 
-### ZXing-C++ Android 3.1.1
+### ZXing-C++ Android 3.2.2
 
-- Artifact: `io.github.zxing-cpp:android:3.1.1`
+- Artifact: `io.github.zxing-cpp:android:3.2.2`
 - License: Apache License 2.0
-- Upstream: https://github.com/zxing-cpp/zxing-cpp/tree/v3.1.1
+- Upstream: https://github.com/zxing-cpp/zxing-cpp/tree/v3.2.2
 - Used offline for ordinary QR reading and candidate QR boundaries; native decoded text is not accepted as evidence for a repair candidate.
 - Android wrapper copyright: 2021 Axel Waggershauser; core contributors retain their upstream copyrights.
 - Packaged native ABIs: arm64-v8a, armeabi-v7a, x86, x86_64.
-- Published dependencies: CameraX core 1.5.2 and Kotlin stdlib 2.3.20, resolved to this app's existing newer versions.
+- Published dependencies: CameraX core 1.6.2 and Kotlin stdlib 2.4.20, resolved to this app's existing newer versions.
 - The published AAR includes JNI consumer keep rules. Its reader-only build disables barcode writers.
 - Apache License 2.0 is available in the app's license screen and at `licenses/Apache-2.0.txt`.
 
@@ -149,7 +149,7 @@ The recovery approach was informed by Robert Xiao's write-up “MMA CTF 2015 - Q
 ## ZXing-C++ bundled conversion code and native runtime notices
 
 ZXing-C++ bundled libzueci
-Copyright (C) 2022 gitlost
+Copyright (C) 2022-2026 gitlost
 SPDX-License-Identifier: BSD-3-Clause
 
 Redistribution and use in source and binary forms, with or without

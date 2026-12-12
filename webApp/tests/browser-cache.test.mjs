@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {cacheAllowed,fingerprint,successfulReport,validate} from '../scripts/check-browser.mjs';
+import {cacheAllowed,fingerprint,fingerprintEnvironment,hostInputs,successfulReport,validate,wslDriverNames} from '../scripts/check-browser.mjs';
 
 const report={stats:{expected:1280,unexpected:0,flaky:0,skipped:15},errors:[],
  config:{projects:['iphone-webkit','android-chromium','desktop-chromium','desktop-firefox','desktop-webkit'].map(name=>({name}))}};
@@ -18,7 +18,8 @@ test('only identical, recent, complete successes can be reused',t=>{
  const f=fixture(t);assert.equal(f.check(),0);assert.equal(f.check(),0);assert.equal(f.runs,1);
  f.key='changed';f.check();assert.equal(f.runs,2);
  f.clock=999999;f.check();assert.equal(f.runs,3);
- f.clock=999999+12*60*60*1000;f.check();assert.equal(f.runs,4);
+ f.clock=999999+24*60*60*1000-1;f.check();assert.equal(f.runs,3);
+ f.clock=999999+24*60*60*1000;f.check();assert.equal(f.runs,4);
  f.check({reuse:false});assert.equal(f.runs,5);
 });
 test('failure, cancellation, flaky, empty, incomplete and malformed reports cannot publish success',t=>{
@@ -59,6 +60,20 @@ test('input bytes, file additions/deletions and runtime context invalidate finge
  assert.notEqual(fingerprint([input],{runtime:'two'}),initial);
  rmSync(file);assert.notEqual(fingerprint([input],{runtime:'one'}),initial);
 });
+test('only variables that can affect browser checks enter the fingerprinted environment',()=>{
+ const base={PATH:'/usr/bin',HOME:'/home/user',LANG:'C.UTF-8'};
+ const first=fingerprintEnvironment({...base,TERM:'xterm',PWD:'/one',SHLVL:'1',WSL_INTEROP:'/run/WSL/1_interop',
+  CLAUDECODE:'1',CLAUDE_CODE_SESSION_ID:'one',CLAUDE_PID:'100',AI_AGENT:'agent-1',CODEX_SESSION_ID:'one',
+  API_TIMEOUT_MS:'900000',QREVY_BROWSER_CACHE:'resume',QREVY_LOCK_TOKEN:'0123'});
+ assert.deepEqual(first,fingerprintEnvironment(base));
+ assert.deepEqual(fingerprintEnvironment({...base,TERM:'dumb',PWD:'/two',WSL_INTEROP:'/run/WSL/2_interop',
+  CLAUDE_CODE_SESSION_ID:'two',CLAUDE_PID:'200',AI_AGENT:'agent-2',API_TIMEOUT_MS:'1'}),first);
+ for(const changed of [{PATH:'/opt/bin'},{HOME:'/home/other'},{LANG:'ja_JP.UTF-8'},{LC_ALL:'C'},{TZ:'Asia/Tokyo'},
+  {QREVY_TEST_TIMEOUT_MS:'60000'},{PLAYWRIGHT_BROWSERS_PATH:'/browsers'},{NODE_EXTRA_CA_CERTS:'/ca.pem'},
+  {npm_config_registry:'https://registry.invalid/'},{FONTCONFIG_FILE:'/fonts.conf'},{LIBGL_ALWAYS_SOFTWARE:'1'},{JSC_useJIT:'false'},
+  {XDG_DATA_DIRS:'/usr/share'},{http_proxy:'http://proxy.invalid'},{NO_PROXY:'localhost'}])
+  assert.notDeepEqual(fingerprintEnvironment({...base,...changed}),first,JSON.stringify(changed));
+});
 
 import {units,passedUnits} from '../scripts/browser-units.mjs';
 import {browserTimeouts} from '../scripts/browser-timeouts.mjs';
@@ -93,7 +108,7 @@ test('input changes and expiry prevent partial reuse',t=>{
  const f=fixture(t),good=unitReport(),manifest=units(good);
  f.result={status:1,report:{...good,stats:{...good.stats,unexpected:1}}};f.check({discover:()=>manifest});
  f.key='changed';f.check({discover:()=>manifest,resume:true});assert.equal(f.runs,2);
- f.clock=1000000+12*60*60*1000;f.check({discover:()=>manifest,resume:true});assert.equal(f.runs,3);
+ f.clock=1000000+24*60*60*1000;f.check({discover:()=>manifest,resume:true});assert.equal(f.runs,3);
 });
 test('timeout phases are independently configurable without shrinking defaults',()=>{
  assert.deepEqual(browserTimeouts({}),{test:120000,navigation:120000,action:20000,expect:20000,server:30000});
@@ -121,4 +136,24 @@ test('an unexplained process failure does not certify any completed units',t=>{
  const f=fixture(t),good=unitReport(),manifest=units(good);
  f.result={status:1,report:good};f.check({discover:()=>manifest});
  f.check({discover:()=>manifest,resume:true});assert.equal(f.runs,2);
+});
+test('WSL host inputs cover package state and WSL components but not the boot identity',()=>{
+ const wsl=new Set(['/var/lib/dpkg/status','/etc/os-release','/etc/ld.so.cache','/home/user/.fonts',
+  '/usr/lib/wsl/lib','/mnt/wslg/versions.txt','/proc/sys/kernel/random/boot_id']);
+ for(const kernel of ['6.18.58.1-microsoft-standard-WSL2','4.4.0-19041-Microsoft'])
+  assert.deepEqual(hostInputs('/home/user',path=>wsl.has(path),kernel),['/var/lib/dpkg/status','/etc/os-release',
+   '/etc/ld.so.cache','/home/user/.fonts','/usr/lib/wsl/lib','/mnt/wslg/versions.txt']);
+ assert.deepEqual(hostInputs('/home/user',path=>path!=='/usr/lib/wsl/lib' && path!=='/mnt/wslg/versions.txt' && wsl.has(path),
+  '6.18.58.1-microsoft-standard-WSL2'),['/var/lib/dpkg/status','/etc/os-release','/etc/ld.so.cache','/home/user/.fonts']);
+ assert.equal(hostInputs('/home/user',path=>path!=='/var/lib/dpkg/status' && wsl.has(path),'6.18.58.1-microsoft-standard-WSL2'),null);
+});
+test('ordinary Linux host inputs require the boot identity',()=>{
+ const linux=new Set(['/proc/sys/kernel/random/boot_id','/var/lib/dpkg/status','/etc/os-release','/etc/fonts']);
+ assert.deepEqual(hostInputs('/home/user',path=>linux.has(path),'6.12.0-1-amd64'),
+  ['/proc/sys/kernel/random/boot_id','/var/lib/dpkg/status','/etc/os-release','/etc/fonts']);
+ assert.equal(hostInputs('/home/user',path=>path!=='/proc/sys/kernel/random/boot_id' && linux.has(path),'6.12.0-1-amd64'),null);
+});
+test('WSL driver updates change the driver names while other hosts report none',()=>{
+ assert.deepEqual(wslDriverNames(()=>['gpu.inf_amd64_2','audio.inf_amd64_1']),['audio.inf_amd64_1','gpu.inf_amd64_2']);
+ assert.deepEqual(wslDriverNames(()=>{throw new Error('missing');}),[]);
 });

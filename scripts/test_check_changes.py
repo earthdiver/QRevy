@@ -33,6 +33,24 @@ class CheckSelectionTest(unittest.TestCase):
         self.assertTrue(all(command[:3] == ["git", "diff", "--check"] or
                             command[:4] == ["git", "diff", "--cached", "--check"] for command in commands))
 
+    def test_agent_instructions_run_script_tests_without_builds(self):
+        script_tests = ["python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"]
+        for paths in (["AGENTS.md"], ["AGENTS.md", "README.md"]):
+            with self.subTest(paths=paths):
+                scope, commands = self.plan(paths)
+                self.assertEqual(scope, "policy")
+                self.assertEqual(commands[-1], script_tests)
+                self.assertFalse(any(command[0] in {"./bootstrap-wrapper.sh", "./gradlew", "./scripts/check-web.sh"}
+                                     for command in commands))
+        scope, commands = self.plan(["AGENTS.md", APP + "MainActivity.kt"])
+        self.assertEqual(scope, "app+policy")
+        self.assertIn(script_tests, commands)
+        self.assertIn("-Pqr.testScope=app", commands[-1])
+        self.assertNotIn(["./scripts/check-web.sh"], commands)
+        scope, commands = self.plan(["AGENTS.md", CORE])
+        self.assertEqual(scope, "full")
+        self.assertEqual(commands.count(script_tests), 1)
+
     def test_ui_sessions_and_localized_resources_keep_android_checks(self):
         paths = [APP + "AppStyle.kt", APP + "MainActivity.kt", APP + "ui/QrEditorView.kt",
                  APP + "session/RecoverySessionStore.kt", TEST + "session/RecoverySessionStorageTest.kt",
@@ -58,7 +76,7 @@ class CheckSelectionTest(unittest.TestCase):
 
     def test_shared_build_policy_and_unknown_paths_require_full_checks(self):
         paths = [CORE, SHARED,
-                 "gradle/libs.versions.toml", "scripts/check-changes.py", "AGENTS.md",
+                 "gradle/libs.versions.toml", "scripts/check-changes.py",
                  ".github/workflows/android.yml", "docs/examples/new-fixture.png",
                  "NOTICE.md", "webApp/new.md", "webApp/newArea/input.txt",
                  APP + "newArea/Unknown.kt", "unknown-file", "shared/src/iosMain/New.kt"]

@@ -24,7 +24,7 @@ npm run build
 npm run dev
 ```
 
-Then open <http://127.0.0.1:4173> in a browser.
+Then open <http://127.0.0.1:4173> in a browser. `npm run build:engine`, `npm run build`, `npm run test:browser`, and `scripts/check-web.sh` require Python 3 and share one lock per checkout: while one runs, another stops without changing files.
 
 ## Host the app
 
@@ -37,13 +37,13 @@ To use the app on other devices, publish the contents of `webApp/dist/` over HTT
 
 ## Bundled QR reader
 
-The QR reader in `web/native/` is built from ZXing-C++ 3.1.1 with Emscripten 4.0.20, and the static build verifies its hashes. To rebuild it, activate Emscripten 4.0.20, run `bash scripts/build-native.sh` from `webApp/`, then review and update `web/native/manifest.json`.
+The QR reader in `web/native/` is built from ZXing-C++ 3.2.2 with Emscripten 4.0.20, and the static build verifies its hashes. To rebuild it, activate Emscripten 4.0.20, run `bash scripts/build-native.sh` from `webApp/`, then review and update `web/native/manifest.json`.
 
 ## Development
 
 From the repository root, `bash scripts/check-web.sh` builds the app and runs its automated tests. Install the test browsers once from `webApp/` with `npx playwright install --with-deps webkit chromium firefox`. Browser tests use half the available CPUs (at least 1, at most 4); set `QREVY_BROWSER_WORKERS` to a positive number or a percentage to change this. For the repository's required checks, see [AGENTS.md](../AGENTS.md).
 
-Browser validation can resume completed project/spec-file units with `QREVY_BROWSER_CACHE=resume bash scripts/check-web.sh`. Inputs and environment must match and receipts expire after 12 hours. A resumed run retains earlier failures; use a fresh complete run to clear them. `--full` and CI always run fresh. Browser JSON reports have companion timing reports under `build/browser-validation/`. Test, navigation, action, assertion, and server budgets are independently configurable; see [AGENTS.md](../AGENTS.md).
+Browser validation can resume completed project/spec-file units with `QREVY_BROWSER_CACHE=resume bash scripts/check-web.sh`. Inputs and environment must match and receipts expire after 24 hours. A resumed run retains earlier failures; use a fresh complete run to clear them. `--full` and CI always run fresh. Browser JSON reports have companion timing reports under `build/browser-validation/`. Test, navigation, action, assertion, and server budgets are independently configurable; see [AGENTS.md](../AGENTS.md).
 
 ## License and policies
 

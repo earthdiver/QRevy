@@ -3,6 +3,7 @@ package io.github.earthdiver.qrrepair.core
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -138,6 +139,48 @@ class FinderDetectorRegressionTest {
         val finder = FinderDetector(LumaImage(size, size, pixels)).detect(maxCandidates = 2).firstOrNull()
         assertTrue(finder != null, "finder core should seed detection even when its outer ring is missing")
         assertTrue(PointD(finder!!.centerX, finder.centerY).distanceTo(PointD(84.5, 84.5)) < 3.0)
+    }
+
+    @Test
+    fun resampledFinderEdgesStillFormACompleteCross() {
+        // A non-integer pitch places module edges inside pixels, which then fall between the thresholds.
+        val image = resampledFinderImage(ringLuma = 255)
+        val finder = FinderDetector(image, blackThresholdOverride = 63, whiteThresholdOverride = 192)
+            .detectNear(PointD(31.5, 31.5))
+        assertTrue(finder != null, "a resampled finder must be detected")
+        assertEquals(FinderEvidence.COMPLETE_CROSS, finder!!.evidence)
+        assertTrue(PointD(finder.centerX, finder.centerY).distanceTo(PointD(31.8, 31.8)) < 1.0,
+            "complete finder center drifted to (${finder.centerX}, ${finder.centerY})")
+    }
+
+    @Test
+    fun unknownFinderRingIsNotTreatedAsAnEdge() {
+        val image = resampledFinderImage(ringLuma = 128)
+        val finder = FinderDetector(image, blackThresholdOverride = 63, whiteThresholdOverride = 192)
+            .detectNear(PointD(31.5, 31.5))
+        assertTrue(finder == null || finder.evidence != FinderEvidence.COMPLETE_CROSS,
+            "an unknown white ring must not complete the 1:1:3:1:1 cross")
+    }
+
+    /** Area-samples a 7.95-pixel finder with a 4-pixel margin; [ringLuma] fills its white ring. */
+    private fun resampledFinderImage(ringLuma: Int): LumaImage {
+        val size = 72
+        val pitch = 7.95
+        val samples = 8
+        val pixels = IntArray(size * size) { index ->
+            var luma = 0.0
+            for (sy in 0 until samples) for (sx in 0 until samples) {
+                val mx = floor((index % size + (sx + .5) / samples - 4.0) / pitch).toInt()
+                val my = floor((index / size + (sy + .5) / samples - 4.0) / pitch).toInt()
+                luma += when {
+                    mx !in 0..6 || my !in 0..6 -> 255.0
+                    mx == 0 || mx == 6 || my == 0 || my == 6 || (mx in 2..4 && my in 2..4) -> 0.0
+                    else -> ringLuma.toDouble()
+                }
+            }
+            (luma / (samples * samples)).roundToInt()
+        }
+        return LumaImage(size, size, pixels)
     }
 
     private fun pureFinderImage(scale: Int, background: Int = 255): LumaImage {

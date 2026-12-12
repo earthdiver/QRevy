@@ -326,7 +326,8 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
             val effectivePartialLimit = if (executionPolicy == RecoveryExecutionPolicy.DETAILED) partialBitSearchLimit else 0
             val run = RecoveryRunState(matrix, retentionBudget, RecoveryCancellation {
                 cancellation.check()
-                stopRequested()
+                // A requested stop returns every retained candidate, so no snapshot is needed then.
+                stopRequested().also { stop -> if (!stop) partialResultSpacing.deliverWithheld() }
             }, effectivePartialLimit, listDecodingBudget, listDecodingAdditionalErrors, discoveryCounter, knownBitErrorLimit, knownBitErrorBudget,
                 exactFormatProof = executionPolicy == RecoveryExecutionPolicy.AUTOMATIC_EXACT,
                 exactSpaceBitLimit = executionPolicy.exactSpaceBitLimit(effectivePartialLimit))
@@ -334,19 +335,25 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
                 formatConstraint, maxFormatMismatches, maxKnownDataEccMismatches, effectivePartialLimit, listDecodingAdditionalErrors, knownBitErrorLimit, assumeUtf8ByteSegments,
                 exactSpaceBitLimit = run.exactSpaceBitLimit)
             val publisher = RecoveryOutcomePublisher(matrix, manualEdits, conditions, cancellation)
-            if (onPartialResult != null) run.onCandidatesChanged = {
-                onPartialResult(publisher.publish(run.candidates.results(), run, discoveryCounter, interruptedSnapshot = true))
+            val snapshot = onPartialResult?.let { publish -> {
+                publish(publisher.publish(run.candidates.results(), run, discoveryCounter, interruptedSnapshot = true))
+            } }
+            if (snapshot != null) run.onCandidatesChanged = { partialResultSpacing.deliver(snapshot) }
+            val found = try {
+                RecoveryPhaseRunner(
+                    run = run,
+                    maxKnownDataEccMismatches = options.maxKnownDataEccMismatches,
+                    cancellation = cancellation,
+                    stopRequested = stopRequested,
+                    searchPhase = { recoverRun(run, matrix, options, onPriorityProgress) },
+                    finish = { finish(run, it) },
+                    executionPolicy = executionPolicy,
+                    stopIsTimeLimit = stopIsTimeLimit,
+                ).execute()
+            } finally {
+                // The completed outcome supersedes this trial's snapshots; callers hand over a withheld change.
+                snapshot?.let(partialResultSpacing::release)
             }
-            val found = RecoveryPhaseRunner(
-                run = run,
-                maxKnownDataEccMismatches = options.maxKnownDataEccMismatches,
-                cancellation = cancellation,
-                stopRequested = stopRequested,
-                searchPhase = { recoverRun(run, matrix, options, onPriorityProgress) },
-                finish = { finish(run, it) },
-                executionPolicy = executionPolicy,
-                stopIsTimeLimit = stopIsTimeLimit,
-            ).execute()
             publisher.publish(found, run, discoveryCounter)
         }
     }
