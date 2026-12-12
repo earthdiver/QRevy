@@ -24,7 +24,7 @@ npm run build
 npm run dev
 ```
 
-ブラウザーで<http://127.0.0.1:4173>を開きます。
+ブラウザーで<http://127.0.0.1:4173>を開きます。`npm run build:engine`・`npm run build`・`npm run test:browser`・`scripts/check-web.sh`はPython 3が必要で、チェックアウトごとに1つのロックを共有します。いずれかの実行中に別のものを起動すると、ファイルを変更せずに終了します。
 
 ## 配信する
 
@@ -43,7 +43,7 @@ npm run dev
 
 リポジトリのルートで`bash scripts/check-web.sh`を実行すると、アプリをビルドして自動テストを実行します。テスト用ブラウザーは、`webApp/`で`npx playwright install --with-deps webkit chromium firefox`を一度実行してインストールします。ブラウザーテストは利用可能なCPU数の半分（最小1、最大4）で並列実行します。変更するには`QREVY_BROWSER_WORKERS`に正の整数またはパーセント値を指定します。リポジトリで必要な検証は[AGENTS.md](../AGENTS.md)を参照してください。
 
-`QREVY_BROWSER_CACHE=resume bash scripts/check-web.sh`で、完了済みのブラウザー構成・テストファイル単位を再利用して検証を再開できます。入力と実行環境が一致する場合に限り、有効期限は12時間です。再開後も以前の失敗は残り、解消の確認には新しい全件実行が必要です。`--full`とCIでは常に全件を実行します。`build/browser-validation/`のブラウザーJSONレポートに処理時間のレポートが併設されます。テスト全体・画面遷移・操作・検証待ち・サーバー起動の制限時間は個別に設定できます。詳細は[AGENTS.md](../AGENTS.md)を参照してください。
+`QREVY_BROWSER_CACHE=resume bash scripts/check-web.sh`で、完了済みのブラウザー構成・テストファイル単位を再利用して検証を再開できます。入力と実行環境が一致する場合に限り、有効期限は24時間です。再開後も以前の失敗は残り、解消の確認には新しい全件実行が必要です。`--full`とCIでは常に全件を実行します。`build/browser-validation/`のブラウザーJSONレポートに処理時間のレポートが併設されます。テスト全体・画面遷移・操作・検証待ち・サーバー起動の制限時間は個別に設定できます。詳細は[AGENTS.md](../AGENTS.md)を参照してください。
 
 ## ライセンスと方針
 

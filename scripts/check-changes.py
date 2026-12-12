@@ -37,6 +37,7 @@ ANDROID_ONLY_FILES = frozenset((
 ))
 SCOPE_REASONS = {
     "docs": "documentation; review content, links, and paired translations",
+    "policy": "agent instructions; whitespace and script regression tests",
     "app": "Android UI/session coverage, lint, and debug build",
     "android": "all Android unit tests, lint, and debug build; no browser checks",
     "web": "browser JVM tests, engine/static build, Node tests, and all browser projects; no Android checks",
@@ -47,9 +48,12 @@ SCOPE_REASONS = {
 
 
 def scope_for(path: str) -> str:
-    # Check policy files before the documentation rule. New source areas and
+    # Check special files before the documentation rule. New source areas and
     # test fixtures default to full validation until their dependencies are reviewed.
-    if path in {"AGENTS.md", "NOTICE.md"} or path in WEB_SHARED_PATHS or path in WEB_OVERRIDE_ORIGINALS:
+    # Agent instructions describe checks that the scripts enforce; script changes stay full.
+    if path == "AGENTS.md":
+        return "policy"
+    if path == "NOTICE.md" or path in WEB_SHARED_PATHS or path in WEB_OVERRIDE_ORIGINALS:
         return "full"
     if path.startswith(("androidApp/src/main/java/com/google/zxing/qrcode/decoder/",
                         "androidApp/src/main/java/com/google/zxing/qrcode/detector/")):
@@ -123,7 +127,10 @@ def commands_for(paths: list[str], base: str, full: bool, platform: str, *, quic
         ["git", "diff", "--cached", "--check", "--"],
         ["git", "diff", "--check", "--"],
     ]
-    if scopes == {"docs"}:
+    script_tests = ["python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"]
+    if scopes <= {"docs", "policy"}:
+        if "policy" in scopes:
+            return "policy", commands + [script_tests]
         return "docs", commands
 
     is_full = "full" in scopes
@@ -131,8 +138,8 @@ def commands_for(paths: list[str], base: str, full: bool, platform: str, *, quic
     android = is_full or bool(scopes & {"app", "android"})
     commands += [["./bootstrap-wrapper.sh"], ["./scripts/verify-wrapper.sh"],
                  ["./scripts/check-shared-boundary.sh"]]
-    if is_full:
-        commands.append(["python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"])
+    if is_full or "policy" in scopes:
+        commands.append(script_tests)
     gradle = ["./gradlew"]
     if shared:
         gradle.append(":shared:jvmTest")

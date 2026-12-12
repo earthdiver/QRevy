@@ -2,13 +2,13 @@
 import {createHash} from 'node:crypto';
 import {closeSync,existsSync,lstatSync,mkdirSync,openSync,readFileSync,readSync,readdirSync,readlinkSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
-import {availableParallelism,release} from 'node:os';
+import {availableParallelism,release,version} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 import {units,passedUnits} from './browser-units.mjs';
 
-const ttl=12*60*60*1000;
+const ttl=24*60*60*1000;
 export function fingerprint(paths,context) {
  const hash=createHash('sha256');
  const buffer=Buffer.alloc(1024*1024);
@@ -37,7 +37,7 @@ const environmentNames=new Set(['PATH','HOME','TMPDIR','TZ','LANG','LANGUAGE','D
  'XDG_CACHE_HOME','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_DATA_DIRS']);
 const environmentPrefixes=['QREVY_','PLAYWRIGHT_','PW_','NODE_','npm_config_','NPM_CONFIG_','LC_','LD_','FONTCONFIG_',
  'LIBGL_','MESA_','GALLIUM_','GTK_','GDK_','MOZ_','WEBKIT_','JSC_','CHROME_'];
-const callerOnly=new Set(['QREVY_BROWSER_CACHE','QREVY_BROWSER_LOCK_FD']);
+const callerOnly=new Set(['QREVY_BROWSER_CACHE','QREVY_LOCK_TOKEN']);
 export function fingerprintEnvironment(env) {
  return Object.entries(env).filter(([key])=>!callerOnly.has(key) && (environmentNames.has(key) ||
   environmentPrefixes.some(prefix=>key.startsWith(prefix)) || /^(http|https|all|no)_proxy$/i.test(key)))
@@ -47,6 +47,24 @@ export function fingerprintEnvironment(env) {
 export function cacheAllowed(args,env,platform=process.platform) {
  return platform==='linux' && args.length===0 && !env.CI && env.QREVY_BROWSER_CACHE!=='off' &&
   !['QREVY_QA_FONT','QREVY_WEBKIT_EXECUTABLE','LD_PRELOAD','LD_LIBRARY_PATH','NODE_OPTIONS'].some(key=>env[key]);
+}
+
+// Package-manager state covers installed native libraries and fonts. Elsewhere on Linux, the boot
+// identity conservatively covers drivers and modules installed outside it. WSL injects GPU libraries
+// and WSLg components that are hashed directly, so a WSL reboot alone keeps reuse. WSL kernels name
+// Microsoft in their release; others count as ordinary Linux. Returns null on unsupported hosts.
+export function hostInputs(home,exists=existsSync,kernel=release()) {
+ const required=['/var/lib/dpkg/status','/etc/os-release'];
+ if(!/microsoft/i.test(kernel))required.unshift('/proc/sys/kernel/random/boot_id');
+ if(!required.every(path=>exists(path)))return null;
+ return [...required,...['/etc/ld.so.cache','/etc/fonts','/usr/share/fonts','/usr/local/share/fonts',
+  join(home,'.fonts'),join(home,'.local/share/fonts'),join(home,'.config/fontconfig'),
+  '/usr/lib/wsl/lib','/mnt/wslg/versions.txt'].filter(path=>exists(path))];
+}
+
+// The WSL driver store is too large to hash; its versioned directory names identify driver updates.
+export function wslDriverNames(read=readdirSync) {
+ try {return read('/usr/lib/wsl/drivers').sort();} catch {return [];}
 }
 
 export function successfulReport(report) {
@@ -102,11 +120,11 @@ function main() {
  const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
  const directory=join(root,'../build/browser-validation');
  const args=process.argv.slice(2),env=process.env;
- if(process.platform==='linux' && !env.QREVY_BROWSER_LOCK_FD) {
-  return spawnSync('python3',[join(root,'../scripts/browser-validation-lock.py'),process.execPath,
-   fileURLToPath(import.meta.url),...args],{stdio:'inherit'}).status??1;
- }
- const stdio=env.QREVY_BROWSER_LOCK_FD?['inherit','inherit','inherit',Number(env.QREVY_BROWSER_LOCK_FD)]:'inherit';
+ // Receipts, progress and reports are written only under this checkout's lock.
+ const lock=join(root,'../scripts/browser-validation-lock.py');
+ if(spawnSync('python3',[lock,'--held'],{stdio:'inherit'}).status!==0)
+  return spawnSync('python3',[lock,process.execPath,fileURLToPath(import.meta.url),...args],{stdio:'inherit'}).status??1;
+ const stdio='inherit';
  const run=(reportFile,extra=[])=>{
   if(reportFile)rmSync(reportFile,{force:true});
   const child=spawnSync('npm',['run','test:browser','--',...args,...extra,...(reportFile?['--reporter=line,json,./scripts/browser-timing-reporter.mjs','--forbid-only']:[])],{
@@ -118,22 +136,19 @@ function main() {
   if(args.length===0)rmSync(join(directory,'success.json'),{force:true});
   return run().status;
  }
- // Package-manager state covers installed native libraries/fonts. Unsupported
- // hosts and custom executable/font/library overrides always run fresh.
- const host=['/proc/sys/kernel/random/boot_id','/var/lib/dpkg/status','/etc/os-release'];
- if(!host.every(existsSync))return run().status;
- for(const path of ['/etc/ld.so.cache','/etc/fonts','/usr/share/fonts','/usr/local/share/fonts',
-  join(env.HOME,'.fonts'),join(env.HOME,'.local/share/fonts'),join(env.HOME,'.config/fontconfig')])
-  if(existsSync(path))host.push(path);
+ // Unsupported hosts and custom executable/font/library overrides always run fresh.
+ const host=hostInputs(env.HOME);
+ if(!host)return run().status;
  const browsers=resolve(env.PLAYWRIGHT_BROWSERS_PATH || join(env.XDG_CACHE_HOME || join(env.HOME,'.cache'),'ms-playwright'));
  const paths=['dist','tests','scripts','playwright.config.js','package.json','package-lock.json','node_modules']
   .map(path=>join(root,path));
- paths.push(join(root,'../AGENTS.md'),join(root,'../scripts/check-web.sh'),join(root,'../scripts/browser-validation-lock.py'),process.execPath,...host);
+ paths.push(join(root,'../scripts/check-web.sh'),join(root,'../scripts/browser-validation-lock.py'),process.execPath,...host);
  // Include every installed engine, including Chromium's separate headless shell.
  // Exclude Playwright installation bookkeeping, which npm ci refreshes.
  try {for(const name of readdirSync(browsers).sort())if(!name.startsWith('.'))paths.push(join(browsers,name));}
  catch {return run().status;}
- const context={node:process.version,platform:process.platform,arch:process.arch,kernel:release(),cpus:availableParallelism(),
+ const context={node:process.version,platform:process.platform,arch:process.arch,kernel:release(),kernelBuild:version(),
+  cpus:availableParallelism(),wslDrivers:wslDriverNames(),
   env:fingerprintEnvironment(env)};
  // Resolve fingerprint errors before running: never retry a failed test silently.
  let initial;try {initial=fingerprint(paths,context);} catch(error) {
