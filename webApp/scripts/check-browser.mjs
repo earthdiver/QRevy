@@ -7,6 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 import {units,passedUnits} from './browser-units.mjs';
+import {withStallRetries} from './browser-stalls.mjs';
 
 const ttl=24*60*60*1000;
 export function fingerprint(paths,context) {
@@ -109,7 +110,7 @@ export function validate({directory,key,run,discover,reuse=true,resume=false,now
  // A resumed campaign with failures never produces a whole-run success receipt.
  const complete=manifest?campaign.passed.length===manifest.size:successfulReport(result.report);
  if(result.status===0 && complete && stable && !campaign.failed && successfulReport(result.report) && skipped.length===0) {
-  writeFileSync(receipt+'.tmp',JSON.stringify({key:before,completed:now(),report:{stats:result.report.stats,
+  writeFileSync(receipt+'.tmp',JSON.stringify({key:before,completed:now(),stallRetries:result.report.stallRetries??[],report:{stats:result.report.stats,
    errors:[],config:{projects:result.report.config.projects.map(({name})=>({name}))}}}));
   renameSync(receipt+'.tmp',receipt);
  }
@@ -132,13 +133,18 @@ function main() {
   let report;try {if(reportFile)report=JSON.parse(readFileSync(reportFile,'utf8'));} catch {}
   return {status:child.status??1,report};
  };
+ // Complete runs retry WebKit navigation stalls individually; filtered runs report failures as they are.
+ const retrying=result=>args.length===0?withStallRetries(result,stall=>run(join(directory,`retry-${process.pid}.json`),
+  [`--project=${stall.project}`,`${stall.path}:${stall.line}`])):result;
+ const fresh=()=>args.length===0?retrying(run(join(directory,`report-${process.pid}.json`))).status:run().status;
+ mkdirSync(directory,{recursive:true});
  if(!cacheAllowed(args,env)) {
   if(args.length===0)rmSync(join(directory,'success.json'),{force:true});
-  return run().status;
+  return fresh();
  }
  // Unsupported hosts and custom executable/font/library overrides always run fresh.
  const host=hostInputs(env.HOME);
- if(!host)return run().status;
+ if(!host)return fresh();
  const browsers=resolve(env.PLAYWRIGHT_BROWSERS_PATH || join(env.XDG_CACHE_HOME || join(env.HOME,'.cache'),'ms-playwright'));
  const paths=['dist','tests','scripts','playwright.config.js','package.json','package-lock.json','node_modules']
   .map(path=>join(root,path));
@@ -146,20 +152,20 @@ function main() {
  // Include every installed engine, including Chromium's separate headless shell.
  // Exclude Playwright installation bookkeeping, which npm ci refreshes.
  try {for(const name of readdirSync(browsers).sort())if(!name.startsWith('.'))paths.push(join(browsers,name));}
- catch {return run().status;}
+ catch {return fresh();}
  const context={node:process.version,platform:process.platform,arch:process.arch,kernel:release(),kernelBuild:version(),
   cpus:availableParallelism(),wslDrivers:wslDriverNames(),
   env:fingerprintEnvironment(env)};
  // Resolve fingerprint errors before running: never retry a failed test silently.
  let initial;try {initial=fingerprint(paths,context);} catch(error) {
-  console.log(`Browser cache unavailable: ${error.message}`);return run().status;
+  console.log(`Browser cache unavailable: ${error.message}`);return fresh();
  }
  let first=true;
  return validate({directory,reuse:env.QREVY_BROWSER_CACHE!=='refresh',resume:env.QREVY_BROWSER_CACHE==='resume',
   discover:()=>{const result=run(join(directory,`manifest-${process.pid}.json`),['--list']);return result.status===0?units(result.report):null;},key:()=>{if(first){first=false;return initial;}return fingerprint(paths,context);},
   run:skipped=>{
    const list=join(directory,`skip-${process.pid}.txt`);writeFileSync(list,skipped.join('\n'));
-   return run(join(directory,`report-${process.pid}.json`),skipped.length?['--test-list-invert',list]:[]);
+   return retrying(run(join(directory,`report-${process.pid}.json`),skipped.length?['--test-list-invert',list]:[]));
   }});
 }
 
