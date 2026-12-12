@@ -28,6 +28,7 @@ internal class RecoveryWorkflow(private val engine: RecoveryEngine,
         discoveryCounter: RecoveryDiscoveryCounter = RecoveryDiscoveryCounter(),
         onProgress: (RecoveryProgress) -> Unit = {},
         onPartialResult: ((AutoRecoveryResult) -> Unit)? = null,
+        partialResultSpacing: PartialResultSpacing = PartialResultSpacing(),
     ): AutoRecoveryResult {
         require(settings.preRecoveryPrioritySearch.size <= settings.prioritySearchLimit) { "Priority marks exceed the configured limit" }
         val sampleGrid = sampler(image) { cancellation.check() }
@@ -45,6 +46,7 @@ internal class RecoveryWorkflow(private val engine: RecoveryEngine,
                     image, profile = profile, retentionBudget = retentionBudget, resultAccumulator = accumulator,
                     cancellation = cancellation, sampleGrid = sampleGrid,
                     onPartialResult = onPartialResult,
+                    partialResultSpacing = partialResultSpacing,
                     stopRequested = stopRequested,
                     onPriorityProgress = onPriorityProgress,
                     listDecodingBudget = listDecodingBudget, knownBitErrorBudget = knownBitErrorBudget,

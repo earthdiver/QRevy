@@ -116,6 +116,37 @@ class RecoveryWorkflowTest {
         assertTrue(partials.any { partial -> partial.entries.any { it.candidate.text == "DISCOVERY" } })
     }
 
+    @Test fun aSnapshotWithheldInOneProfileIsDeliveredFromTheAccumulatedResultsInTheNext() {
+        val qr = com.google.zxing.qrcode.encoder.Encoder.encode("WITHHELD", com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L)
+        val d = qr.matrix.width
+        val width = (d + 8) * 8
+        val pixels = IntArray(width * width) { i ->
+            val x = i % width / 8 - 4
+            val y = i / width / 8 - 4
+            if (x in 0 until d && y in 0 until d && qr.matrix.get(x, y).toInt() == 1) 0 else 255
+        }
+        val start = 35.5
+        val end = start + (d - 1) * 8
+        val input = settings.copy(version = (d - 17) / 4,
+            formatConstraint = QrFormatConstraint(com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L, qr.maskPattern),
+            manualQuad = ImageQuad(PointD(start, start), PointD(end, start), PointD(end, end), PointD(start, end)))
+        // A first delivery makes the next one wait; time then passes only when the second profile starts.
+        var now = 0L
+        val spacing = PartialResultSpacing { now }.also { it.deliver { now += 1_000 } }
+        val partials = mutableListOf<AutoRecoveryResult>()
+        val result = RecoveryWorkflow(RecoveryEngine()).run(LumaImage(width, width, pixels), input,
+            RecoveryRetentionBudget(), onPartialResult = partials::add, partialResultSpacing = spacing,
+            onProgress = { if (it.variantIndex == 1) now = 10_000 })
+        assertEquals(2, result.attemptedGeometries)
+        assertTrue(result.entries.any { it.candidate.text == "WITHHELD" })
+        assertTrue("The withheld discovery must still be delivered", partials.isNotEmpty())
+        val first = partials.first()
+        assertTrue(first.interrupted)
+        // The first profile's completed attempt, not a stale copy of its running trial.
+        assertEquals(1, first.attemptedGeometries)
+        assertTrue(first.entries.any { it.candidate.text == "WITHHELD" })
+    }
+
     @Test fun repeatedRepairReusesReadingsButAppliesCurrentAssumptionsAndFixedEdits() {
         val qr = com.google.zxing.qrcode.encoder.Encoder.encode("CACHE", com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L)
         val d = qr.matrix.width

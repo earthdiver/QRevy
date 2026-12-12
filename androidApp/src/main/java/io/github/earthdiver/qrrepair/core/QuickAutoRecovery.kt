@@ -206,6 +206,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             for (assumption in assumptions) {
                 if (budget.stopped()) return null
                 if (listExtension == 2 && listBudget.exhausted) return null
+                partialSpacing.deliverWithheld()
                 if (policy == RecoveryExecutionPolicy.AUTOMATIC_BASIC && assumption == AutomaticScanAssumption.NONE &&
                     needsExactFormatTrial(sample.matrix, settings.formatConstraint)) {
                     trial(sample, RecoveryExecutionPolicy.AUTOMATIC_EXACT,
@@ -270,6 +271,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 val attempt = GeometryAttempt(sample.hypothesis, sample.matrix, sample.stats,
                     outcome.candidates, outcome.failure, outcome.searchDiagnostic)
                 accumulator.add(attempt, profile)
+                // The trial's own snapshots end with it; present a withheld change from the accumulated results.
+                if (onPartialResult != null) partialSpacing.continueWith { onPartialResult(accumulator.interruptedSnapshot()) }
                 val trialStopped = stop()
                 if (trialStopped && budget.stopIsTimeLimit()) timeLimited = true
                 val reportable = canReport(outcome)

@@ -56,19 +56,49 @@ class RecoveryExecutionControls(
  * Building and presenting a snapshot takes time proportional to the retained candidates, so a search
  * that keeps finding candidates would otherwise spend most of its time on snapshots. The first
  * snapshot is delivered at once; each later one waits until [SPACING] times the previous delivery's
- * duration has elapsed, and a change inside that wait is included in the next delivered snapshot.
+ * duration has elapsed. A change inside that wait is withheld, not dropped: the search delivers it
+ * at its next safe point after the wait, even if it finds nothing else.
+ *
+ * A snapshot source presents the state of one running trial. When that trial ends, its caller
+ * hands a withheld change over to a source that presents the state which absorbed the trial.
  */
 class PartialResultSpacing(private val clockNanos: () -> Long = { System.nanoTime() }) {
     private var nextDeliveryNanos: Long? = null
+    private var withheld = false
+    private var source: (() -> Unit)? = null
 
-    /** Runs [deliver] unless the previous delivery's spacing has not elapsed; returns whether it ran. */
-    fun deliver(deliver: () -> Unit): Boolean {
+    /**
+     * Records a change that [snapshot] presents and delivers it unless the previous delivery's
+     * spacing has not elapsed; returns whether it was delivered now.
+     */
+    fun deliver(snapshot: () -> Unit): Boolean {
+        source = snapshot
+        withheld = true
+        return deliverWithheld()
+    }
+
+    /** Delivers a withheld change once its spacing has elapsed; call at safe points of the search. */
+    fun deliverWithheld(): Boolean {
+        if (!withheld) return false
+        val snapshot = source ?: return false
         val started = clockNanos()
         if (nextDeliveryNanos?.let { started < it } == true) return false
-        deliver()
+        // Clear first: building the snapshot may reach another safe point.
+        withheld = false
+        snapshot()
         val finished = clockNanos()
         nextDeliveryNanos = finished + (finished - started).coerceAtLeast(0L) * SPACING
         return true
+    }
+
+    /** Stops using [snapshot], whose trial has ended; a withheld change waits for [continueWith]. */
+    fun release(snapshot: () -> Unit) {
+        if (source === snapshot) source = null
+    }
+
+    /** Presents a withheld change with [snapshot] from now on, without recording a change. */
+    fun continueWith(snapshot: () -> Unit) {
+        source = snapshot
     }
 
     private companion object {
