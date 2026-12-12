@@ -36,7 +36,7 @@ export function fingerprint(paths,context) {
 const environmentNames=new Set(['PATH','HOME','TMPDIR','TZ','LANG','LANGUAGE','DEBUG',
  'XDG_CACHE_HOME','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_DATA_DIRS']);
 const environmentPrefixes=['QREVY_','PLAYWRIGHT_','PW_','NODE_','npm_config_','NPM_CONFIG_','LC_','LD_','FONTCONFIG_',
- 'LIBGL_','MESA_','GALLIUM_','GTK_','GDK_','MOZ_','WEBKIT_','CHROME_'];
+ 'LIBGL_','MESA_','GALLIUM_','GTK_','GDK_','MOZ_','WEBKIT_','JSC_','CHROME_'];
 const callerOnly=new Set(['QREVY_BROWSER_CACHE','QREVY_BROWSER_LOCK_FD']);
 export function fingerprintEnvironment(env) {
  return Object.entries(env).filter(([key])=>!callerOnly.has(key) && (environmentNames.has(key) ||
