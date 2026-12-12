@@ -69,7 +69,7 @@ test('only variables that can affect browser checks enter the fingerprinted envi
   CLAUDE_CODE_SESSION_ID:'two',CLAUDE_PID:'200',AI_AGENT:'agent-2',API_TIMEOUT_MS:'1'}),first);
  for(const changed of [{PATH:'/opt/bin'},{HOME:'/home/other'},{LANG:'ja_JP.UTF-8'},{LC_ALL:'C'},{TZ:'Asia/Tokyo'},
   {QREVY_TEST_TIMEOUT_MS:'60000'},{PLAYWRIGHT_BROWSERS_PATH:'/browsers'},{NODE_EXTRA_CA_CERTS:'/ca.pem'},
-  {npm_config_registry:'https://registry.invalid/'},{FONTCONFIG_FILE:'/fonts.conf'},{LIBGL_ALWAYS_SOFTWARE:'1'},
+  {npm_config_registry:'https://registry.invalid/'},{FONTCONFIG_FILE:'/fonts.conf'},{LIBGL_ALWAYS_SOFTWARE:'1'},{JSC_useJIT:'false'},
   {XDG_DATA_DIRS:'/usr/share'},{http_proxy:'http://proxy.invalid'},{NO_PROXY:'localhost'}])
   assert.notDeepEqual(fingerprintEnvironment({...base,...changed}),first,JSON.stringify(changed));
 });
