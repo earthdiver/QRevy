@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -18,7 +19,8 @@ class BrowserValidationTest(unittest.TestCase):
         (self.root / "scripts").mkdir()
         (self.root / "webApp").mkdir()
         (self.root / "bin").mkdir()
-        shutil.copyfile(Path(__file__).with_name("check-web.sh"), self.root / "scripts/check-web.sh")
+        for name in ("check-web.sh", "browser-validation-lock.py"):
+            shutil.copyfile(Path(__file__).with_name(name), self.root / "scripts" / name)
         self.log = self.root / "commands.jsonl"
         stub = f"#!{sys.executable}\n" + '''import json, os, pathlib, sys
 command = [pathlib.Path(sys.argv[0]).name, *sys.argv[1:]]
@@ -36,7 +38,7 @@ sys.exit(9 if command == json.loads(os.environ.get("CHECK_WEB_FAIL", "null")) el
                "CHECK_WEB_LOG": str(self.log), "CHECK_WEB_FAIL": json.dumps(fail)}
         result = subprocess.run(["sh", str(self.root / "scripts/check-web.sh"), *args],
                                 cwd=self.root, env=env, capture_output=True, text=True)
-        records = [json.loads(line) for line in self.log.read_text().splitlines()]
+        records = [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
         self.assertTrue(all(record["cwd"] == str(self.root / "webApp") for record in records))
         return result, [record["command"] for record in records]
 
@@ -50,6 +52,36 @@ sys.exit(9 if command == json.loads(os.environ.get("CHECK_WEB_FAIL", "null")) el
             ["npm", "test"],
             ["node", "scripts/check-browser.mjs", "--workers=1", "--project=desktop-chromium", "file with spaces.spec.js"],
         ])
+
+    def test_every_stage_runs_under_the_checkout_lock(self):
+        held = f"#!/bin/sh\npython3 {self.root / 'scripts/browser-validation-lock.py'} --held || exit 8\n"
+        for name in ("bin/npm", "bin/node", "gradlew"):
+            (self.root / name).write_text(held)
+        result = subprocess.run(["sh", str(self.root / "scripts/check-web.sh")], cwd=self.root,
+                                env={**os.environ, "PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"]},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_concurrent_validation_stops_before_changing_dependencies_or_outputs(self):
+        ready = self.root / "ready"
+        owner = subprocess.Popen([sys.executable, str(self.root / "scripts/browser-validation-lock.py"),
+                                  sys.executable, "-c",
+                                  "import os,pathlib,time;pathlib.Path(%r).write_text(str(os.getpid()));"
+                                  "time.sleep(60)" % str(ready)])
+        # The supervisor stops its child, which runs in a separate session, before it exits.
+        self.addCleanup(lambda: (owner.terminate(), owner.wait(timeout=15)))
+        deadline = time.monotonic() + 10
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertTrue(ready.exists())
+        result, commands = self.run_checks()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("running in this checkout", result.stderr)
+        self.assertEqual(commands, [])
+        owner.terminate()
+        owner.wait(timeout=15)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(ready.read_text()), 0)
 
     def test_failed_stage_stops_validation_before_consuming_stale_outputs(self):
         for failure in (["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
