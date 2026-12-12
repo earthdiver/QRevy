@@ -50,7 +50,7 @@ ZXing upstream NOTICE (release `zxing-3.5.4`):
 
 A copy of Apache License 2.0 is included at `licenses/Apache-2.0.txt`.
 
-### Kotlin / Kotlin Multiplatform 2.4.21
+### Kotlin / Kotlin Multiplatform 2.5.0
 
 - Component: Kotlin standard/native runtime and Kotlin Multiplatform framework output used by `shared`
 - License: Apache License 2.0
@@ -127,7 +127,7 @@ Robolectric has transitive test dependencies with their own license obligations.
 
 ### Gradle Wrapper/bootstrap
 
-Gradle-generated wrapper scripts and wrapper components are licensed under Apache License 2.0. The repository pins Gradle 9.9.2 and verifies the official distribution SHA-256 before bootstrapping.
+Gradle-generated wrapper scripts and wrapper components are licensed under Apache License 2.0. The repository pins Gradle 9.9.3 and verifies the official distribution SHA-256 before bootstrapping.
 
 ### Synthetic example verifier
 
