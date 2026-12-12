@@ -1,0 +1,96 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {maxStallRetries,navigationStalls,withStallRetries} from '../scripts/browser-stalls.mjs';
+import {passedUnits,units} from '../scripts/browser-units.mjs';
+import {validate} from '../scripts/check-browser.mjs';
+
+const projects=['iphone-webkit','android-chromium','desktop-chromium','desktop-firefox','desktop-webkit'];
+const stallErrors=[{message:'Test timeout of 120000ms exceeded.'},
+ {message:'Error: page.goto: Test timeout of 120000ms exceeded.\nCall log:\n  - navigating to "http://127.0.0.1:4175/", waiting until "load"\n'}];
+const passed={status:'expected',results:[{status:'passed',retry:0,errors:[]}]};
+const stalled={status:'unexpected',results:[{status:'timedOut',retry:0,errors:stallErrors}]};
+
+// A report with one test per (file, project); outcome(file, project) overrides individual tests.
+function report(files,outcome=()=>passed,selected=projects) {
+ const specs=files.map((file,index)=>({id:`id-${file}`,file,line:10+index,title:`works ${index}`,
+  tests:selected.map(projectName=>({projectName,expectedStatus:'passed',annotations:[],...structuredClone(outcome(file,projectName))}))}));
+ const all=specs.flatMap(spec=>spec.tests);
+ return {config:{rootDir:'/repo/webApp/tests/browser',projects:projects.map(name=>({name}))},errors:[],
+  stats:{expected:all.filter(t=>t.status==='expected').length,unexpected:all.filter(t=>t.status==='unexpected').length,flaky:0,skipped:0},
+  suites:[{specs}]};
+}
+const files=['a.spec.js','b.spec.js'];
+const failing=(...cases)=>(file,project)=>cases.some(([f,p])=>f===file && p===project)?stalled:passed;
+
+test('only WebKit page.goto timeouts waiting for load are navigation stalls',()=>{
+ const stalls=navigationStalls(report(files,failing(['a.spec.js','desktop-webkit'],['b.spec.js','iphone-webkit'])));
+ assert.deepEqual(stalls.map(({project,file,path})=>[project,file,path]),
+  [['desktop-webkit','a.spec.js','/repo/webApp/tests/browser/a.spec.js'],['iphone-webkit','b.spec.js','/repo/webApp/tests/browser/b.spec.js']]);
+ const timeoutOnly={status:'unexpected',results:[{status:'timedOut',retry:0,errors:[{message:'Error: page.goto: Timeout 120000ms exceeded.\nCall log:\n  - navigating to "http://127.0.0.1:4175/", waiting until "load"'}]}]};
+ assert.equal(navigationStalls(report(files,(f,p)=>f==='a.spec.js' && p==='iphone-webkit'?timeoutOnly:passed)).length,1);
+ const assertion={status:'unexpected',results:[{status:'failed',retry:0,errors:[{message:'Error: expect(locator).toHaveAttribute(expected) failed'}]}]};
+ const clickTimeout={status:'unexpected',results:[{status:'timedOut',retry:0,errors:[{message:'Test timeout of 120000ms exceeded.'},
+  {message:'Error: locator.click: Test timeout of 120000ms exceeded.'}]}]};
+ for(const [name,other] of [['Chromium stall',failing(['a.spec.js','android-chromium'])],
+  ['WebKit assertion',(f,p)=>f==='a.spec.js' && p==='desktop-webkit'?assertion:passed],
+  ['WebKit click timeout',(f,p)=>f==='a.spec.js' && p==='desktop-webkit'?clickTimeout:passed],
+  ['stall beside another failure',(f,p)=>p==='desktop-webkit'?(f==='a.spec.js'?stalled:assertion):passed]])
+  assert.equal(navigationStalls(report(files,other)),null,name);
+});
+
+test('stalls beyond the retry limit, global errors and flaky results are not retried',()=>{
+ const many=Array.from({length:maxStallRetries+1},(_,index)=>`s${index}.spec.js`);
+ assert.equal(navigationStalls(report(many,(f,p)=>p==='desktop-webkit'?stalled:passed)),null);
+ assert.equal(navigationStalls(report(many.slice(0,maxStallRetries),(f,p)=>p==='desktop-webkit'?stalled:passed)).length,maxStallRetries);
+ const failed=report(files,failing(['a.spec.js','desktop-webkit']));
+ assert.equal(navigationStalls({...failed,errors:[{message:'worker crashed'}]}),null);
+ assert.equal(navigationStalls({...failed,stats:{...failed.stats,flaky:1}}),null);
+ assert.equal(navigationStalls(report(files)),null);
+});
+
+test('passing individual retries certify the run and are recorded',()=>{
+ const original=report(files,failing(['a.spec.js','desktop-webkit']));
+ const calls=[],messages=[];
+ const result=withStallRetries({status:1,report:original},stall=>{
+  calls.push([stall.project,`${stall.path}:${stall.line}`]);
+  return {status:0,report:report(['a.spec.js'],undefined,['desktop-webkit'])};
+ },message=>messages.push(message));
+ assert.deepEqual(calls,[['desktop-webkit','/repo/webApp/tests/browser/a.spec.js:10']]);
+ assert.equal(result.status,0);
+ assert.deepEqual(result.report.stats,{...original.stats,expected:original.stats.expected+1,unexpected:0});
+ assert.deepEqual(result.report.stallRetries,[{project:'desktop-webkit',file:'a.spec.js',line:10,title:'works 0'}]);
+ const manifest=units(report(files));
+ assert.equal(passedUnits(manifest,result.report).length,manifest.size);
+ assert.equal(passedUnits(manifest,original).length,manifest.size-1);
+ assert.ok(messages.some(message=>message.includes('WebKit bug 325840')));
+});
+
+test('a failed or incomplete retry keeps the original failure',()=>{
+ const original={status:1,report:report(files,failing(['a.spec.js','desktop-webkit'],['b.spec.js','iphone-webkit']))};
+ const retryReports=[
+  {status:1,report:report(['a.spec.js'],()=>stalled,['desktop-webkit'])},
+  {status:0,report:report(['other.spec.js'],undefined,['desktop-webkit'])},
+  {status:0,report:{...report(['a.spec.js'],undefined,['desktop-webkit']),errors:[{message:'global'}]}},
+  {status:0}];
+ for(const retry of retryReports) {
+  let calls=0;
+  assert.equal(withStallRetries(original,()=>{calls++;return retry;},()=>{}),original);
+  assert.equal(calls,1);
+ }
+ const unrelated={status:1,report:report(files,failing(['a.spec.js','desktop-chromium']))};
+ assert.equal(withStallRetries(unrelated,()=>assert.fail('must not retry'),()=>{}),unrelated);
+});
+
+test('a run certified by retries publishes a receipt that lists them',t=>{
+ const directory=mkdtempSync(join(tmpdir(),'qrevy-browser-stalls-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const original=report(files,failing(['b.spec.js','iphone-webkit']));
+ const retried=withStallRetries({status:1,report:original},()=>({status:0,report:report(['b.spec.js'],undefined,['iphone-webkit'])}),()=>{});
+ const manifest=units(report(files));
+ assert.equal(validate({directory,key:()=>'key',now:()=>1000,log:()=>{},discover:()=>manifest,run:()=>retried}),0);
+ const receipt=JSON.parse(readFileSync(join(directory,'success.json'),'utf8'));
+ assert.deepEqual(receipt.stallRetries,[{project:'iphone-webkit',file:'b.spec.js',line:11,title:'works 1'}]);
+});
