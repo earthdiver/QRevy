@@ -49,10 +49,10 @@ if [ ! -f LICENSE ] || [ ! -f THIRD_PARTY_NOTICES.md ] || [ ! -f PRIVACY.md ]; t
   blocker 'LICENSE, THIRD_PARTY_NOTICES.md, and PRIVACY.md must be present.'
 fi
 
-EXPECTED_DIST='971fcd7150ca4ba04852c0b2ca0d2d0ab9468e14b03473eab19528809914c76b'
+EXPECTED_DIST='4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b'
 EXPECTED_WRAPPER='621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8'
 if ! grep -q "distributionSha256Sum=$EXPECTED_DIST" gradle/wrapper/gradle-wrapper.properties; then
-  blocker 'Gradle 9.9.2 distribution SHA-256 pin is missing or changed.'
+  blocker 'Gradle 9.9.3 distribution SHA-256 pin is missing or changed.'
 fi
 if ! grep -q "WRAPPER_JAR_SHA256=\"$EXPECTED_WRAPPER\"" bootstrap-wrapper.sh; then
   blocker 'Gradle wrapper-JAR SHA-256 verification is missing or changed.'
