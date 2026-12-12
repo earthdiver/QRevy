@@ -6,8 +6,8 @@ const testPort=process.env.QREVY_TEST_PORT||'4175';
 const baseURL=`http://127.0.0.1:${testPort}`;
 const webkitLaunch=process.env.QREVY_WEBKIT_EXECUTABLE?{executablePath:process.env.QREVY_WEBKIT_EXECUTABLE}:{};
 export default defineConfig({
- // Concurrent local runs already use distinct server ports; isolate their
- // downloads and traces too so one run cannot delete another run's artifacts.
+ // The checkout lock serializes runs in one checkout; concurrent worktrees need
+ // distinct server ports. Keep artifacts per port so no run clears another's.
  outputDir:`../build/browser-tests/${testPort}`,
  webServer:{command:'npm run dev',url:baseURL,env:{PORT:testPort,HOST:'127.0.0.1'},reuseExistingServer:false,timeout:budgets.server},
  testDir:'tests/browser',timeout:budgets.test,expect:{timeout:budgets.expect},workers:browserWorkers(),

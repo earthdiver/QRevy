@@ -84,6 +84,114 @@ class RecoveryRequestTest {
         assertTrue(SearchIncompleteReason.USER_INTERRUPTED in stopped.searchDiagnostic.incompleteReasons)
     }
 
+    @Test fun snapshotsWaitForFourTimesThePreviousDeliveryDuration() {
+        var now = 0L
+        val spacing = PartialResultSpacing { now }
+        val delivered = mutableListOf<Long>()
+        fun offer() = spacing.deliver { delivered += now; now += 10 }
+        assertTrue(offer())
+        now = 49
+        assertFalse(offer())
+        now = 50
+        assertTrue(offer())
+        now = 99
+        assertFalse(offer())
+        now = 100
+        assertTrue(offer())
+        assertEquals(listOf(0L, 50L, 100L), delivered)
+    }
+
+    @Test fun aWithheldSnapshotIsDeliveredAtTheFirstSafePointAfterItsSpacing() {
+        var now = 0L
+        val spacing = PartialResultSpacing { now }
+        val delivered = mutableListOf<String>()
+        assertTrue(spacing.deliver { delivered += "first"; now += 10 })
+        now = 20
+        assertFalse(spacing.deliver { delivered += "second" })
+        assertFalse(spacing.deliverWithheld())
+        now = 50
+        assertTrue(spacing.deliverWithheld())
+        // Nothing is withheld after a delivery, so later safe points do not repeat it.
+        now = 1_000
+        assertFalse(spacing.deliverWithheld())
+        assertEquals(listOf("first", "second"), delivered)
+    }
+
+    @Test fun aWithheldChangeOutlivesItsTrialThroughTheSourceThatAbsorbedIt() {
+        var now = 0L
+        val spacing = PartialResultSpacing { now }
+        val delivered = mutableListOf<String>()
+        spacing.deliver { delivered += "trial"; now += 10 }
+        val ended: () -> Unit = { delivered += "ended trial" }
+        now = 20
+        assertFalse(spacing.deliver(ended))
+        spacing.release(ended)
+        now = 100
+        assertFalse("An ended trial must not present its stale state", spacing.deliverWithheld())
+        spacing.continueWith { delivered += "accumulated" }
+        assertTrue(spacing.deliverWithheld())
+        // Handing over a source does not itself record a change.
+        spacing.continueWith { delivered += "unchanged" }
+        now = 1_000
+        assertFalse(spacing.deliverWithheld())
+        // Releasing a source that is no longer current keeps the current one.
+        spacing.release(ended)
+        assertTrue(spacing.deliver { delivered += "next" })
+        assertEquals(listOf("trial", "accumulated", "next"), delivered)
+    }
+
+    @Test fun candidateFloodsDeliverSpacedSnapshotsWithoutChangingCompletion() {
+        val matrix = floodMatrix()
+        val (unspaced, every) = recoverFlood(matrix, PartialResultSpacing { 0L })
+        assertTrue("The fixture must find many candidates", unspaced.candidates.size > 10)
+        assertTrue(every.size >= unspaced.candidates.size)
+        assertTrue(unspaced.candidates.any { it.text == "FLOOD" })
+        // Time passes only while a snapshot is delivered, so its spacing never elapses during the search.
+        var now = 0L
+        val (spaced, delivered) = recoverFlood(matrix, PartialResultSpacing { now }.also { spacing ->
+            spacing.deliver { now += 1_000 }
+        })
+        assertTrue(delivered.isEmpty())
+        assertEquals(unspaced.candidates.map { it.correctedInterleaved.toList() },
+            spaced.candidates.map { it.correctedInterleaved.toList() })
+        assertEquals(unspaced.searchDiagnostic, spaced.searchDiagnostic)
+    }
+
+    @Test fun candidatesWithheldBySpacingReachALaterSnapshotWithoutFurtherDiscoveries() {
+        // Every clock reading advances time, so a withheld change falls due after some safe points.
+        // A slow presentation makes the spacing withhold changes found shortly after a delivery.
+        var now = 0L
+        val (outcome, snapshots) = recoverFlood(floodMatrix(), PartialResultSpacing { now++ }) { now += 60 }
+        fun selectable(outcome: RecoveryOutcome) =
+            outcome.candidates.filter { it.isSelectableRecovery }.map { it.correctedInterleaved.toList() }.toSet()
+        val completed = selectable(outcome)
+        assertTrue("The fixture must find many candidates", completed.size > 10)
+        assertTrue("Spacing must still withhold some snapshots", snapshots.size < completed.size)
+        assertTrue("The last snapshot must hold every completed candidate",
+            selectable(snapshots.last()).containsAll(completed))
+    }
+
+    /** Most cells are unknown, so many valid payloads satisfy the remaining evidence. */
+    private fun floodMatrix(): QrMatrix {
+        val qr = Encoder.encode("FLOOD", ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 1))
+        return QrMatrix(qr.matrix.width).apply {
+            for (y in 0 until dimension) for (x in 0 until dimension) {
+                if ((x * 5 + y * 3) % 5 == 0) set(x, y, if (qr.matrix.get(x, y).toInt() == 1) ModuleValue.ONE
+                    else ModuleValue.ZERO, 1f, ModuleSource.IMAGE)
+                else set(x, y, ModuleValue.ERASED, 0f, ModuleSource.IMAGE)
+            }
+        }
+    }
+
+    private fun recoverFlood(matrix: QrMatrix, spacing: PartialResultSpacing,
+        present: () -> Unit = {}): Pair<RecoveryOutcome, List<RecoveryOutcome>> {
+        val snapshots = mutableListOf<RecoveryOutcome>()
+        val outcome = RecoveryEngine().recoverWithDiagnostics(matrix.copy(), RecoveryRequest(listDecodingAdditionalErrors = 0),
+            RecoveryExecutionControls(listDecodingBudget = ListDecodingBudget(0),
+                onPartialResult = { snapshots += it; present() }, partialResultSpacing = spacing))
+        return outcome to snapshots
+    }
+
     private class Fixture {
         val text = "REQUEST CONTRACT"
         private val qr = Encoder.encode(text, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 2))
