@@ -13,6 +13,27 @@ async function paddedFixture(page,side){
  return {name:`padded-${side}.png`,mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64')};
 }
 async function cropValues(page){return Promise.all(['cropX','cropY','cropW','cropH'].map(async id=>Number(await page.locator('#'+id).inputValue())));}
+// Record every data-frame change in the page with the position of Crop and analyze at that moment, so a
+// short detection state cannot pass unseen between expectation polls. With applyOnPending, Crop and
+// analyze is clicked as soon as detection starts, while it is certainly still running.
+async function recordFrames(page,applyOnPending=false){
+ await page.evaluate(applyOnPending=>{
+  const apply=()=>document.querySelector('#cropApply');
+  window.cropApplyBox=()=>{const r=apply().getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+  window.frameStates=[];
+  new MutationObserver(records=>{
+   const changes=records.filter(record=>record.target.matches('dialog.image-dialog'));
+   changes.forEach((record,index)=>{
+    const value=index+1<changes.length?changes[index+1].oldValue:record.target.dataset.frame;
+    // Rewriting the current value is not a state change.
+    if(value===(window.frameStates.at(-1)?.value??null))return;
+    window.frameStates.push({value,box:window.cropApplyBox()});
+    if(value==='pending' && applyOnPending)apply().click();
+   });
+  }).observe(document,{subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['data-frame']});
+ },applyOnPending);
+}
+async function frameStates(page){return page.evaluate(()=>window.frameStates);}
 // Symbol detection runs after the content extent; wait until it has applied a frame or found none.
 async function frameSettled(page){await expect(page.locator('dialog.image-dialog')).toHaveAttribute('data-frame',/^(applied|none)$/,{timeout:60000});return page.locator('dialog.image-dialog').getAttribute('data-frame');}
 
@@ -55,21 +76,24 @@ test('applying while the frame is detected stops detection without restarting th
  await page.addInitScript(()=>{const Native=window.Worker;window.engineWorkers=0;window.Worker=class extends Native{constructor(url,options){super(url,options);if(String(url).endsWith('/worker.js'))window.engineWorkers++;}};});
  await page.reload();await expect(page.locator('#imageImport')).toBeEnabled();
  const before=await page.evaluate(()=>window.engineWorkers);
- await page.locator('#imageFile').setInputFiles(await paddedFixture(page,2000));
- await expect(page.locator('dialog.image-dialog')).toHaveAttribute('data-frame','pending',{timeout:60000});
- await page.locator('#cropApply').click();
- await expect(page.locator('#cropApply')).not.toBeVisible();
+ const image=await paddedFixture(page,2000);
+ await recordFrames(page,true);
+ await page.locator('#imageFile').setInputFiles(image);
+ await expect(page.locator('#cropApply')).not.toBeVisible({timeout:60000});
  await expect(page.locator('#recover')).toBeEnabled({timeout:60000});
+ expect((await frameStates(page)).map(state=>state.value)).toEqual(['pending','stopped']);
  expect(await page.evaluate(()=>window.engineWorkers)).toBe(before);
 });
 
 test('applying the detected frame does not move Crop and analyze',async({page})=>{
- await page.locator('#imageFile').setInputFiles(await paddedFixture(page,2000));
- await expect(page.locator('dialog.image-dialog')).toHaveAttribute('data-frame','pending',{timeout:60000});
- const before=await page.locator('#cropApply').boundingBox();
+ const image=await paddedFixture(page,2000);
+ await recordFrames(page);
+ await page.locator('#imageFile').setInputFiles(image);
  expect(await frameSettled(page)).toBe('applied');
  await expect(page.locator('#cropFrameNotice')).toBeVisible();await expect(page.locator('#cropDetected')).toBeVisible();
- expect(await page.locator('#cropApply').boundingBox()).toEqual(before);
+ const states=await frameStates(page);
+ expect(states.map(state=>state.value)).toEqual(['pending','applied']);
+ expect(await page.evaluate(()=>window.cropApplyBox())).toEqual(states[0].box);
 });
 
 test('Detected frame restores the frame fitted to the symbol',async({page})=>{
