@@ -46,7 +46,7 @@ Copyright 2010 Cedric Beust cedric@beust.com
 
 A copy of Apache License 2.0 is included at licenses/Apache-2.0.txt.
 
-### Kotlin / Kotlin Multiplatform 2.4.21
+### Kotlin / Kotlin Multiplatform 2.5.0
 
 - Component: Kotlin standard/native runtime and Kotlin Multiplatform framework output used by shared
 - License: Apache License 2.0
