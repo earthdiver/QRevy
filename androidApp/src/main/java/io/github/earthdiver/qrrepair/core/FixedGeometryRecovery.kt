@@ -127,6 +127,8 @@ class AutoRecoveryEngine(
         onProgress: ((done: Int, total: Int, message: String) -> Unit)? = null,
         onPartialResult: ((AutoRecoveryResult) -> Unit)? = null,
         sampleGrid: ((GridGeometry, SamplingProfile) -> Pair<QrMatrix, MatrixSampler.SamplingStats>)? = null,
+        /** Share with [resultAccumulator] across profiles so a withheld snapshot survives the profile change. */
+        partialResultSpacing: PartialResultSpacing = PartialResultSpacing(),
     ): AutoRecoveryResult {
         cancellation.check()
         require(maxFinders >= 0) { "maxFinders must be non-negative" }
@@ -211,7 +213,6 @@ class AutoRecoveryEngine(
             check = { cancellation.check() },
         )
         val finders = settings.manualFinders.entries.take(maxFinders).map { (_, point) -> confirmedFinderCandidate(settings, point) }
-        val partialSpacing = PartialResultSpacing()
         var completed = 0
         var interrupted = false
         for ((index, hypothesis) in hypotheses.withIndex()) {
@@ -226,6 +227,7 @@ class AutoRecoveryEngine(
                 "指定QR格子 / V${hypothesis.geometry.version} を試行中",
                 "Trying selected QR grid / V${hypothesis.geometry.version}",
             ))
+            partialResultSpacing.deliverWithheld()
             runCatching {
                 cancellation.check()
                 val (matrix, stats) = sampleGrid?.invoke(hypothesis.geometry, profile)
@@ -252,7 +254,7 @@ class AutoRecoveryEngine(
                                 outcome.candidates, outcome.failure, outcome.searchDiagnostic), profile)
                                 .copy(discoveredCandidates = outcome.discoveredCandidates))
                         } },
-                        partialResultSpacing = partialSpacing,
+                        partialResultSpacing = partialResultSpacing,
                     ),
                 )
                 GeometryAttempt(hypothesis, matrix, stats, outcome.candidates, outcome.failure, outcome.searchDiagnostic)
@@ -262,6 +264,10 @@ class AutoRecoveryEngine(
             }.getOrNull()?.let {
                 completed++
                 resultAccumulator.add(it, profile)
+            }
+            // The trial's own snapshots end with it; present a withheld change from the accumulated results.
+            if (onPartialResult != null) partialResultSpacing.continueWith {
+                onPartialResult(resultAccumulator.interruptedSnapshot().copy(discoveredCandidates = discoveryCounter.snapshot))
             }
         }
         if (curvedDetector?.contourMemoryLimited == true) resultAccumulator.markIncomplete(SearchIncompleteReason.WORKING_MEMORY_LIMIT)
