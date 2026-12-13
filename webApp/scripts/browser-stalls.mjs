@@ -37,8 +37,15 @@ export function navigationStalls(report) {
  const failed=tests(report).filter(({test})=>test.status==='unexpected');
  if(failed.length===0 || failed.length>maxStallRetries || failed.length!==report.stats.unexpected ||
   !failed.every(({test})=>isStall(test)))return null;
- return failed.map(({spec,test})=>({id:spec.id,project:test.projectName,file:spec.file,line:spec.line,
+ return failed.map(({spec,test})=>({project:test.projectName,file:spec.file,line:spec.line,column:spec.column,
   title:spec.title,path:join(report.config.rootDir,spec.file)}));
+}
+
+// A report names each spec after the test of its first selected project, so an individual retry of
+// a later project carries a different spec id. Match the declaration and project instead.
+function sameTest(spec,test,stall) {
+ return spec.file===stall.file && spec.line===stall.line && spec.column===stall.column &&
+  spec.title===stall.title && test.projectName===stall.project;
 }
 
 /** Find the retried test in a passing individual run; every test it selected must pass. */
@@ -46,7 +53,7 @@ function retriedTest(report,stall) {
  if(!report || report.errors?.length!==0 || report.stats?.unexpected!==0 || report.stats?.flaky!==0)return null;
  const selected=tests(report);
  if(selected.length===0 || !selected.every(({test})=>test.status==='expected' || test.status==='skipped'))return null;
- const match=selected.find(({spec,test})=>spec.id===stall.id && test.projectName===stall.project);
+ const match=selected.find(({spec,test})=>sameTest(spec,test,stall));
  const result=match?.test.results;
  return match && match.test.status==='expected' && result?.length===1 && result[0].status==='passed' &&
   result[0].retry===0 && !result[0].errors?.length ? match.test : null;
@@ -67,12 +74,12 @@ export function withStallRetries(result,rerun,log=console.log) {
   const retry=rerun(stall),test=retry.status===0?retriedTest(retry.report,stall):null;
   log(`  ${test?'passed':'failed'} on retry: [${stall.project}] › ${stall.file}:${stall.line} › ${stall.title}`);
   if(!test)return result;
-  replacements.set(`${stall.project}\n${stall.id}`,test);
+  replacements.set(stall,test);
  }
  const report=structuredClone(result.report);
  for(const {spec,test} of tests(report)) {
-  const replacement=replacements.get(`${test.projectName}\n${spec.id}`);
-  if(replacement)spec.tests[spec.tests.indexOf(test)]=structuredClone(replacement);
+  const stall=[...replacements.keys()].find(stall=>sameTest(spec,test,stall));
+  if(stall)spec.tests[spec.tests.indexOf(test)]=structuredClone(replacements.get(stall));
  }
  report.stats={...report.stats,expected:report.stats.expected+stalls.length,unexpected:report.stats.unexpected-stalls.length};
  report.stallRetries=stalls.map(({project,file,line,title})=>({project,file,line,title}));
