@@ -249,4 +249,22 @@ class TwoFinderGridEstimatorTest {
     @Test fun uniformImageIsRejected() {
         assertNull(TwoFinderGridEstimator.estimate(LumaImage(140, 140, IntArray(19600) { 190 })))
     }
+
+    @Test fun diagnosticsNameTheDecidingCheckWithoutChangingTheEstimate() {
+        fun diagnosed(image: LumaImage): String {
+            val lines = mutableListOf<String>()
+            val result = TwoFinderGridEstimator.estimate(image, diagnose = { lines += it })
+            assertEquals(TwoFinderGridEstimator.estimate(image), result)
+            return lines.single()
+        }
+        val accepted = diagnosed(fixture(4).image)
+        assertTrue(Regex(" verified=[1-9]\\d* accepted=(TIMING|ALIGNMENT) version=4$").containsMatchIn(accepted), accepted)
+        val versionOne = diagnosed(fixture(1, alignment = false).image)
+        assertTrue("VERSION_1=" in versionOne, versionOne)
+        val withoutAlignment = diagnosed(fixture(4, alignment = false, timing = "unknown").image)
+        assertTrue(Regex("rejected timingRoute=TIMING .* alignmentRoute=ALIGNMENT_OR_INTACT_FINDERS")
+            .containsMatchIn(withoutAlignment), withoutAlignment)
+        val uniform = diagnosed(LumaImage(140, 140, IntArray(19600) { 190 }))
+        assertTrue(uniform.endsWith("rejected reason=FINDER usableFinders=0 required=2"), uniform)
+    }
 }
