@@ -13,10 +13,14 @@ const stallErrors=[{message:'Test timeout of 120000ms exceeded.'},
 const passed={status:'expected',results:[{status:'passed',retry:0,errors:[]}]};
 const stalled={status:'unexpected',results:[{status:'timedOut',retry:0,errors:stallErrors}]};
 
+// Each listed file declares its test at a fixed line, whichever files a report selects.
+const declared={'a.spec.js':0,'b.spec.js':1};
 // A report with one test per (file, project); outcome(file, project) overrides individual tests.
+// Like Playwright, a spec id comes from the test of the first selected project, so an individual
+// retry of a later project reports a different spec id for the same declaration.
 function report(files,outcome=()=>passed,selected=projects) {
- const specs=files.map((file,index)=>({id:`id-${file}`,file,line:10+index,title:`works ${index}`,
-  tests:selected.map(projectName=>({projectName,expectedStatus:'passed',annotations:[],...structuredClone(outcome(file,projectName))}))}));
+ const specs=files.map((file,index)=>{const n=declared[file]??index;return {id:`id-${file}-${selected[0]}`,file,line:10+n,column:3,title:`works ${n}`,
+  tests:selected.map(projectName=>({projectName,expectedStatus:'passed',annotations:[],...structuredClone(outcome(file,projectName))}))};});
  const all=specs.flatMap(spec=>spec.tests);
  return {config:{rootDir:'/repo/webApp/tests/browser',projects:projects.map(name=>({name}))},errors:[],
   stats:{expected:all.filter(t=>t.status==='expected').length,unexpected:all.filter(t=>t.status==='unexpected').length,flaky:0,skipped:0},
@@ -51,7 +55,7 @@ test('stalls beyond the retry limit, global errors and flaky results are not ret
  assert.equal(navigationStalls(report(files)),null);
 });
 
-test('passing individual retries certify the run and are recorded',()=>{
+test('passing individual retries of any project certify the run and are recorded',()=>{
  const original=report(files,failing(['a.spec.js','desktop-webkit']));
  const calls=[],messages=[];
  const result=withStallRetries({status:1,report:original},stall=>{
@@ -73,6 +77,8 @@ test('a failed or incomplete retry keeps the original failure',()=>{
  const retryReports=[
   {status:1,report:report(['a.spec.js'],()=>stalled,['desktop-webkit'])},
   {status:0,report:report(['other.spec.js'],undefined,['desktop-webkit'])},
+  {status:0,report:report(['a.spec.js'],undefined,['iphone-webkit'])},
+  {status:0,report:(retried=>{retried.suites[0].specs[0].column=4;return retried;})(report(['a.spec.js'],undefined,['desktop-webkit']))},
   {status:0,report:{...report(['a.spec.js'],undefined,['desktop-webkit']),errors:[{message:'global'}]}},
   {status:0}];
  for(const retry of retryReports) {
