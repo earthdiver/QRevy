@@ -451,6 +451,67 @@ class InitialGridEstimatorTest {
         assertTrue("SYMBOL_WINDOW START" !in stages)
     }
 
+    /** Runs with diagnostics and checks that the same estimate is returned without them. */
+    private fun traced(image: LumaImage, boundaries: List<ImageQuad>): Pair<InitialGridEstimate?, List<String>> {
+        val stages = mutableListOf<String>()
+        val result = InitialGridEstimator.estimate(image, boundaries,
+            trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" })
+        assertEquals(InitialGridEstimator.estimate(image, boundaries), result, "Diagnostics must not change the estimate")
+        return result to stages
+    }
+
+    private fun nativeRejection(stages: List<String>, index: Int = 0): String =
+        stages.single { it.startsWith("NATIVE_CANDIDATE index=$index ") }.substringAfter(" rejected=", "")
+
+    @Test fun rejectedNativeBoundariesReportTheFailedCheck() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val (verified, accepted) = traced(render(5, q), listOf(q))
+        assertEquals(5, assertNotNull(verified).version)
+        assertEquals("", nativeRejection(accepted))
+        val (_, displaced) = traced(render(5, q), listOf(shift(q, 5.0)))
+        assertTrue(Regex("^(FINDER|TIMING|FINDER_AND_TIMING) polarity=(NORMAL|INVERTED) version=\\d+ rotation=\\d " +
+            "finder=[0-9.]+ timing=[0-9.]+ separator=[0-9.]+ limit=0.2 other=(NORMAL|INVERTED):\\w+$")
+            .matches(nativeRejection(displaced)), nativeRejection(displaced))
+        val cropped = ImageQuad(PointD(-3.0, -1.0), PointD(81.0, -1.0), PointD(81.0, 83.0), PointD(-3.0, 83.0))
+        val outside = nativeRejection(traced(render(1, cropped, size = 82), listOf(cropped)).second)
+        assertTrue(outside.startsWith("OUTSIDE_IMAGE"), outside)
+        val flat = LumaImage(400, 400, IntArray(160000) { i -> if (i % 400 < 40) 0 else 130 })
+        val threshold = nativeRejection(traced(flat, listOf(perspective)).second)
+        assertTrue(threshold.startsWith("THRESHOLD"), threshold)
+        val p = perspective.asList()
+        val geometry = nativeRejection(traced(render(3, perspective), listOf(ImageQuad(p[0], p[3], p[2], p[1]))).second)
+        assertTrue(Regex("^GEOMETRY polarity=NORMAL notConvex other=INVERTED:GEOMETRY$").matches(geometry), geometry)
+    }
+
+    @Test fun ungroupedNativeBoundariesReportWhyFinderFallbacksAreSkipped() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val (_, chain) = traced(render(5, q), listOf(shift(q, -5.0), q, shift(q, 5.0)))
+        assertTrue(chain.any { Regex("^NATIVE_GROUPING singleSymbol=false .* rejected=NO_CONSISTENT_FIT").containsMatchIn(it) },
+            chain.joinToString("\n"))
+        val a = ImageQuad(PointD(20.0, 20.0), PointD(165.0, 20.0), PointD(165.0, 165.0), PointD(20.0, 165.0))
+        val b = shift(a, 200.0)
+        val ia = render(3, a); val ib = render(3, b)
+        val (_, separate) = traced(LumaImage(400, 400, IntArray(160000) { minOf(ia.pixels[it], ib.pixels[it]) }), listOf(a, b))
+        assertTrue(separate.any { it.startsWith("NATIVE_GROUPING singleSymbol=false") && it.endsWith(" rejected=SEPARATE_DETECTIONS") },
+            separate.joinToString("\n"))
+        assertTrue("FINDER_FALLBACKS skipped reason=MULTIPLE_UNGROUPED_BOUNDARIES count=2" in separate, separate.joinToString("\n"))
+    }
+
+    @Test fun finderFallbacksAndWindowsReportTheirOutcome() {
+        val random = kotlin.random.Random(42)
+        val (noise, stages) = traced(LumaImage(64, 64, IntArray(64 * 64) { random.nextInt(256) }), emptyList())
+        assertNull(noise)
+        for (prefix in listOf("PERIODICITY_CHECK normal=", "THREE_FINDER_CHECK polarity=NORMAL ",
+            "THREE_FINDER_CHECK polarity=INVERTED ", "TWO_FINDER_CHECK polarity=NORMAL ", "TWO_FINDER_CHECK polarity=INVERTED "))
+            assertTrue(stages.any { it.startsWith(prefix) }, prefix)
+        assertTrue(stages.any { Regex("^WINDOW_CHECK margin=\\d+ fill=\\d+ rejected reason=NO_GRID$").matches(it) }, stages.joinToString("\n"))
+        val (image, _) = labelledSymbol(0)
+        val (grid, accepted) = traced(image, emptyList())
+        assertEquals(InitialGridSource.THREE_FINDER, assertNotNull(grid).source)
+        assertTrue(accepted.any { Regex("^THREE_FINDER_CHECK polarity=NORMAL .* accepted=[1-9]").containsMatchIn(it) }, accepted.joinToString("\n"))
+        assertTrue(accepted.any { Regex("^WINDOW_CHECK .* accepted source=THREE_FINDER version=6$").containsMatchIn(it) }, accepted.joinToString("\n"))
+    }
+
     @Test fun multipleNativeSymbolsDoNotSilentlySelectTheFirst() {
         val a = ImageQuad(PointD(20.0, 20.0), PointD(165.0, 20.0), PointD(165.0, 165.0), PointD(20.0, 165.0))
         val b = shift(a, 200.0)

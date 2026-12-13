@@ -7,37 +7,61 @@ import kotlin.math.round
 
 /** Similarity grids from observed Finders; missing Finder roles are never assigned. */
 internal object TwoFinderGridEstimator {
-    /** [detected] reuses an earlier [FinderDetector] pass over the same [image]. */
+    /**
+     * [detected] reuses an earlier [FinderDetector] pass over the same [image]. [diagnose] receives one
+     * summary of skipped hypotheses and the deciding check; it never changes the estimate.
+     */
     fun estimate(image: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
-        detected: List<FinderCandidate>? = null): InitialGridEstimate? {
+        detected: List<FinderCandidate>? = null, diagnose: ((String) -> Unit)? = null): InitialGridEstimate? {
         // A Finder seen only around its core (for example with part of its ring torn away) can be the
         // second of a pair; scan direction alone can move a damaged Finder between the two evidence kinds.
-        val finders = (detected ?: FinderDetector(image, cancellation = cancellation).detect(6)).filter {
+        val candidates = detected ?: FinderDetector(image, cancellation = cancellation).detect(6)
+        val finders = candidates.filter {
             it.moduleSize >= 2.0 && (complete(it) ||
                 it.evidence == FinderEvidence.PARTIAL_CORE && it.score >= PARTIAL_FINDER_MIN_SCORE)
         }
-        if (finders.size < 2) return null
+        val skipped = diagnose?.let { GridRejectionTally() }
+        var hypotheses = 0
+        fun report(result: String) = diagnose?.invoke("detected=${candidates.size} usable=${finders.size} " +
+            "hypotheses=$hypotheses skipped=${requireNotNull(skipped).summary()} $result")
+        if (finders.size < 2) {
+            report("rejected reason=FINDER usableFinders=${finders.size} required=2")
+            return null
+        }
         data class Choice(val fit: FittedGeometry, val error: Double, val alignmentValid: Boolean,
             val timing: TimingEvidence, val separatorsValid: Boolean, val findersIntact: Boolean)
         val choices = mutableListOf<Choice>()
         for (fit in GeometryFitter.twoFinderHypotheses(finders)) {
             cancellation.check()
+            hypotheses++
             val g = fit.geometry
             // V1 has only five timing cells per axis and no alignment: insufficient independent evidence.
-            if (g.version < 2) continue
+            if (g.version < 2) {
+                skipped?.count("VERSION_1")
+                continue
+            }
             val observed = fit.finderIndices.map { finders[it] }
             fun axisError(angle: Double): Double {
                 val d = angle - g.angleRad
                 return abs(d - round(d / (PI / 2)) * (PI / 2))
             }
-            if (observed.any { abs(it.moduleSize / g.modulePitch - 1.0) > .08 || axisError(it.angleRad) > .10 }) continue
-            if (g.moduleCenterQuad().asList().any { !image.inBounds(it.x, it.y) }) continue
+            if (observed.any { abs(it.moduleSize / g.modulePitch - 1.0) > .08 || axisError(it.angleRad) > .10 }) {
+                skipped?.count("FINDER_SIZE_OR_AXIS")
+                continue
+            }
+            if (g.moduleCenterQuad().asList().any { !image.inBounds(it.x, it.y) }) {
+                skipped?.count("OUTSIDE_IMAGE")
+                continue
+            }
             fun mismatch(x: Double, y: Double, black: Boolean): Int {
                 val p = g.moduleToImage(x, y)
                 val value = image.sampleMean(p.x, p.y, 0.0) ?: return 1
                 return if ((value <= image.threshold) == black) 0 else 1
             }
-            if (fit.finderIndices.none { complete(finders[it]) }) continue
+            if (fit.finderIndices.none { complete(finders[it]) }) {
+                skipped?.count("NO_COMPLETE_FINDER")
+                continue
+            }
             var finderErrors = 0
             // A partly observed Finder never confirms roles or supports the alignment-only proposal.
             var intact = fit.finderIndices.all { complete(finders[it]) }
@@ -59,7 +83,10 @@ internal object TwoFinderGridEstimator {
                 if (centered > DAMAGED_FINDER_ERRORS &&
                     localFinderErrors(image, g, role, finders[index]) > DAMAGED_FINDER_ERRORS) findersUsable = false
             }
-            if (!findersUsable) continue
+            if (!findersUsable) {
+                skipped?.count("FINDER_TEMPLATE")
+                continue
+            }
             // The lower-right alignment pattern is present in Model 2 versions 2..40.
             // It provides independent image evidence for the inferred extent and logical orientation.
             val center = (g.dimension - 7).toDouble()
@@ -75,6 +102,7 @@ internal object TwoFinderGridEstimator {
         // Otherwise rejecting the runner-up could make an ambiguous role appear certain.
         val timingOrder = choices.sortedBy { it.timing.error }
         val timed = timingOrder.firstOrNull()
+        val timingGap = timed?.let { t -> timingOrder.getOrNull(1)?.let { it.timing.error - t.timing.error } }
         if (timed != null && timed.timing.sufficient && timed.separatorsValid &&
             timingOrder.drop(1).all { it.timing.error - timed.timing.error >= .12 }) {
             val g = timed.fit.geometry
@@ -84,20 +112,41 @@ internal object TwoFinderGridEstimator {
                     val f = finders[index]
                     PointD(f.centerX, f.centerY)
                 }
+                report("verified=${choices.size} accepted=TIMING version=${g.version}")
                 return InitialGridEstimate(g.version, g.moduleCenterQuad(), InitialGridSource.TWO_FINDER, roles)
             }
             // An adjacent pair includes the corner Finder from which both timing lines start. The
             // line toward the missing Finder also rejects the mirrored side, so timing can replace a
             // damaged alignment pattern and tolerate a partly damaged Finder ring. Roles stay
             // unconfirmed: this provisional grid does not establish the logical orientation.
-            if (FinderRole.TOP_LEFT in observedRoles)
+            if (FinderRole.TOP_LEFT in observedRoles) {
+                report("verified=${choices.size} accepted=TIMING version=${g.version}")
                 return InitialGridEstimate(g.version, g.moduleCenterQuad(), InitialGridSource.TWO_FINDER)
+            }
+        }
+        // Diagnostics only: the check that stopped the timing route for the best timing hypothesis.
+        val timingRoute = if (diagnose == null) "" else when {
+            timed == null -> "none"
+            !timed.timing.sufficient -> "TIMING error=${diagnosticNumber(timed.timing.error)} version=${timed.fit.geometry.version}"
+            !timed.separatorsValid -> "SEPARATOR version=${timed.fit.geometry.version}"
+            timingGap != null && timingGap < .12 -> "AMBIGUOUS gap=${diagnosticNumber(timingGap)} limit=0.12"
+            else -> "ROLES observed=${timed.fit.roleToFinderIndex.keys.sorted()}"
         }
         // Retain the alignment-supported provisional grid when timing cannot settle the roles.
         val ordered = choices.filter { it.alignmentValid }.sortedBy { it.error }
-        val best = ordered.firstOrNull() ?: return null
+        val best = ordered.firstOrNull() ?: run {
+            report("verified=${choices.size} rejected timingRoute=$timingRoute alignmentRoute=" +
+                if (choices.isEmpty()) "none" else "ALIGNMENT_OR_INTACT_FINDERS")
+            return null
+        }
         // Do not choose arbitrarily between symbols, versions or logical orientations.
-        if (ordered.drop(1).any { it.error - best.error < .05 }) return null
+        ordered.drop(1).firstOrNull { it.error - best.error < .05 }?.let { runnerUp ->
+            report("verified=${choices.size} rejected timingRoute=$timingRoute alignmentRoute=AMBIGUOUS " +
+                "versions=${best.fit.geometry.version}/${runnerUp.fit.geometry.version} " +
+                "gap=${diagnosticNumber(runnerUp.error - best.error)} limit=0.05")
+            return null
+        }
+        report("verified=${choices.size} accepted=ALIGNMENT version=${best.fit.geometry.version}")
         return InitialGridEstimate(best.fit.geometry.version, best.fit.geometry.moduleCenterQuad(), InitialGridSource.TWO_FINDER)
     }
 

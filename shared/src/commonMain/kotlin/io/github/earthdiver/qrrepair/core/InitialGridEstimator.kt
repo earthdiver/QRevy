@@ -81,20 +81,31 @@ object InitialGridEstimator {
     private fun nativeEstimate(image: LumaImage, boundaries: List<ImageQuad>, finders: FinderSearch,
         cancellation: RecoveryCancellation, trace: GridEstimationTrace?): NativeAssessment {
         if (boundaries.isEmpty()) return NativeAssessment()
+        val rejections = arrayOfNulls<GridRejection>(boundaries.size)
         val estimates = trace.measure("NATIVE_BOUNDARIES") {
-            boundaries.map { fromBoundary(image, finders.inverse, it, cancellation) }
+            boundaries.mapIndexed { index, quad ->
+                fromBoundary(image, finders.inverse, quad, cancellation,
+                    reject = trace?.let { { r: GridRejection -> rejections[index] = r } })
+            }
         }
         val verified = estimates.filterNotNull()
         trace?.record("NATIVE_CANDIDATES", "count=${boundaries.size} verified=${verified.size}")
         if (trace != null) boundaries.forEachIndexed { index, quad ->
-            trace.record("NATIVE_CANDIDATE", "index=$index verified=${estimates[index] != null} corners=${quad.asList()}")
+            trace.record("NATIVE_CANDIDATE", "index=$index verified=${estimates[index] != null} corners=${quad.asList()}" +
+                (rejections[index]?.let { " rejected=${it.describe()}" } ?: ""))
         }
-        if (verified.size == estimates.size) mergeNativeEstimates(verified)?.let { return NativeAssessment(it) }
+        if (verified.size == estimates.size) {
+            mergeNativeEstimates(verified)?.let { return NativeAssessment(it) }
+            trace?.record("NATIVE_MERGE", "rejected reason=DISAGREEMENT versions=${verified.map { it.version }}")
+        }
         if (boundaries.size < 2) return NativeAssessment()
+        var groupingRejection: String? = null
         val symbols = trace.measure("NATIVE_GROUPING") {
-            sameSymbolEvidence(boundaries, estimates, finders, cancellation)
+            sameSymbolEvidence(boundaries, estimates, finders, cancellation,
+                trace?.let { { reason: String -> groupingRejection = reason } })
         }
-        trace?.record("NATIVE_GROUPING", "singleSymbol=${symbols.isNotEmpty()} verified=${verified.size} versions=${symbols.map { it.version }.distinct()}")
+        trace?.record("NATIVE_GROUPING", "singleSymbol=${symbols.isNotEmpty()} verified=${verified.size} versions=${symbols.map { it.version }.distinct()}" +
+            (groupingRejection?.takeIf { symbols.isEmpty() }?.let { " rejected=$it" } ?: ""))
         // An unverified boundary is retained unless independent Finder evidence accounts for it.
         // Candidate multiplicity never adds confidence; select an individually verified grid.
         return NativeAssessment(if (symbols.isNotEmpty()) selectNativeEstimate(verified.distinct()) else null, symbols)
@@ -114,30 +125,43 @@ object InitialGridEstimator {
 
     /** Proximity proposes a group; at least two independently observed Finders establish its identity. */
     private fun sameSymbolEvidence(boundaries: List<ImageQuad>, estimates: List<InitialGridEstimate?>,
-        search: FinderSearch, cancellation: RecoveryCancellation): List<SymbolEvidence> {
+        search: FinderSearch, cancellation: RecoveryCancellation,
+        reject: ((String) -> Unit)? = null): List<SymbolEvidence> {
         if (boundaries.any { q ->
             val p = q.asList()
             p.any { !it.x.isFinite() || !it.y.isFinite() } || p.indices.any { i ->
                 val a = p[(i + 1) % 4] - p[i]; val b = p[(i + 2) % 4] - p[(i + 1) % 4]
                 a.x * b.y - a.y * b.x <= 0
             }
-        }) return emptyList()
+        }) {
+            reject?.invoke("GEOMETRY")
+            return emptyList()
+        }
         val versions = estimates.filterNotNull().map { it.version }.distinct()
         val polarities = estimates.filterNotNull().map { it.confirmedPolarity }.filter { it != FinderPolarity.UNKNOWN }.distinct()
-        if (versions.size > 1 || polarities.size > 1) return emptyList()
+        if (versions.size > 1 || polarities.size > 1) {
+            reject?.invoke(if (versions.size > 1) "VERSION_CONFLICT versions=$versions" else "POLARITY_CONFLICT")
+            return emptyList()
+        }
         // Reject clearly separate detections before running any additional image analysis.
         val reference = boundaries.first().asList()
         val coarsePitch = reference.indices.minOf { reference[it].distanceTo(reference[(it + 1) % 4]) } / 21.0
         if (boundaries.drop(1).any { q -> (0..3).none { r ->
             reference.indices.all { k -> reference[k].distanceTo(q.asList()[(k + r) % 4]) <= coarsePitch }
-        } }) return emptyList()
+        } }) {
+            reject?.invoke("SEPARATE_DETECTIONS")
+            return emptyList()
+        }
         val results = mutableListOf<SymbolEvidence>()
+        // Diagnostics only: the most observed complete Finders in any polarity.
+        var mostFinders = 0
         val anchor = selectNativeEstimate(estimates.filterNotNull().distinct())
         for (polarity in polarities.ifEmpty { listOf(FinderPolarity.NORMAL, FinderPolarity.INVERTED) }) {
             val observed = (if (anchor != null) search.around(anchor, polarity)
                 else if (polarity == FinderPolarity.NORMAL) search.normal else search.inverted).filter {
                 it.evidence == FinderEvidence.COMPLETE_CROSS && it.score >= THREE_FINDER_MIN_SCORE && it.moduleSize >= 2.0
             }
+            mostFinders = maxOf(mostFinders, observed.size)
             if (observed.size < 2) continue
             for (version in versions.ifEmpty { (1..40).toList() }) {
                 cancellation.check()
@@ -182,6 +206,8 @@ object InitialGridEstimator {
                 }
             }
         }
+        if (results.isEmpty()) reject?.invoke(if (mostFinders < 2) "FINDER observedCompleteFinders=$mostFinders required=2"
+            else "NO_CONSISTENT_FIT observedCompleteFinders=$mostFinders")
         return results
     }
 
@@ -198,7 +224,10 @@ object InitialGridEstimator {
         accepts: (InitialGridEstimate) -> Boolean,
         originalEstimate: () -> InitialGridEstimate?): InitialGridEstimate? {
         cancellation.check()
-        val bounds = SymbolExtent.bounds(image) ?: return null
+        val bounds = SymbolExtent.bounds(image) ?: run {
+            trace?.record("WINDOW_CHECK", "rejected reason=NO_CONTENT")
+            return null
+        }
         // A light surround is the usual quiet zone; a dark one may belong to a light-on-dark symbol, and
         // content reaching the image edge leaves either possible.
         val surround = SymbolExtent.surroundTone(image)
@@ -217,7 +246,13 @@ object InitialGridEstimator {
             val inside = bounds[0] >= margin && bounds[1] >= margin &&
                 bounds[2] + margin < image.width && bounds[3] + margin < image.height
             for (fill in if (inside) fills.take(1) else fills) {
-                estimateInWindow(image, bounds, margin, fill, cancellation, trace)?.takeIf(accepts)?.let { return it }
+                estimateInWindow(image, bounds, margin, fill, cancellation, trace)?.let { estimate ->
+                    if (accepts(estimate)) {
+                        trace?.record("WINDOW_CHECK", "margin=$margin fill=$fill accepted source=${estimate.source} version=${estimate.version}")
+                        return estimate
+                    }
+                    trace?.record("WINDOW_CHECK", "margin=$margin fill=$fill rejected reason=NATIVE_EVIDENCE_MISMATCH version=${estimate.version}")
+                }
             }
         }
         return null
@@ -232,14 +267,21 @@ object InitialGridEstimator {
         val x0 = maxOf(0, left); val x1 = minOf(image.width, left + width)
         for (y in maxOf(0, top) until minOf(image.height, top + height))
             image.pixels.copyInto(pixels, (y - top) * width + (x0 - left), y * image.width + x0, y * image.width + x1)
-        val windowed = estimateInImage(LumaImage(width, height, pixels), emptyList(), cancellation, trace) ?: return null
+        trace?.record("WINDOW_CHECK", "margin=$margin fill=$fill window=${width}x$height START")
+        val windowed = estimateInImage(LumaImage(width, height, pixels), emptyList(), cancellation, trace) ?: run {
+            trace?.record("WINDOW_CHECK", "margin=$margin fill=$fill rejected reason=NO_GRID")
+            return null
+        }
         fun back(p: PointD) = PointD(p.x + left, p.y + top)
         val quad = windowed.moduleCenterQuad.asList().map(::back)
         val dimension = 17 + 4 * windowed.version
         val pitch = (quad[0].distanceTo(quad[1]) + quad[0].distanceTo(quad[3])) / (2.0 * (dimension - 1))
         // The symbol must come from the original pixels, not from the added uniform border.
         if (quad.any { it.x < -1.5 * pitch || it.y < -1.5 * pitch ||
-                it.x > image.width - 1 + 1.5 * pitch || it.y > image.height - 1 + 1.5 * pitch }) return null
+                it.x > image.width - 1 + 1.5 * pitch || it.y > image.height - 1 + 1.5 * pitch }) {
+            trace?.record("WINDOW_CHECK", "margin=$margin fill=$fill rejected reason=OUTSIDE_IMAGE version=${windowed.version}")
+            return null
+        }
         return windowed.copy(moduleCenterQuad = ImageQuad(quad[0], quad[1], quad[2], quad[3]),
             autoAssignedFinders = windowed.autoAssignedFinders.mapValues { back(it.value) })
     }
@@ -259,19 +301,34 @@ object InitialGridEstimator {
         val inverted = trace.measure("INVERTED_PERIODICITY") { GridPeriodicityEstimator.estimate(inverse, cancellation, trace) }
         val normalPeriodicity = periodicity(image, normal)
         val invertedPeriodicity = periodicity(inverse, inverted)
+        if (trace != null) {
+            fun describe(estimate: GridPeriodicityEstimate?, accepted: InitialGridEstimate?) = when {
+                estimate == null -> "none"
+                accepted == null -> "v${estimate.version}:rejected=UNIFORM_PERIMETER_WITHOUT_TIMING"
+                else -> "v${estimate.version}"
+            }
+            trace.record("PERIODICITY_CHECK", "normal=${describe(normal, normalPeriodicity)} " +
+                "inverted=${describe(inverted, invertedPeriodicity)}")
+        }
         if (normalPeriodicity != null || invertedPeriodicity != null) {
             val merged = mergePolarityEstimates(normalPeriodicity, invertedPeriodicity)
-            if (merged != null || normalPeriodicity == null || invertedPeriodicity == null || detectedBoundaries.size > 1)
+            if (merged != null || normalPeriodicity == null || invertedPeriodicity == null || detectedBoundaries.size > 1) {
+                if (merged == null) trace?.record("PERIODICITY_CHECK", "rejected reason=" +
+                    if (normalPeriodicity != null && invertedPeriodicity != null) "POLARITY_DISAGREEMENT" else "MERGE")
                 return merged
+            }
             // An inverted quiet zone can look like a larger periodic grid. Resolve only with
             // independently verified QR structure; unresolved conflicts still stop the fallback.
             return trace.measure("POLARITY_CHECK") {
                 resolvePeriodicityConflict(image, inverse, normalPeriodicity, invertedPeriodicity, cancellation)
                     ?: PeriodicityStructure.resolveQuietZoneAlias(image, inverse,
                         requireNotNull(normal), requireNotNull(inverted), cancellation)
-            }
+            }.also { if (it == null) trace?.record("PERIODICITY_CHECK", "rejected reason=POLARITY_CONFLICT_UNRESOLVED") }
         }
-        if (detectedBoundaries.size > 1) return null
+        if (detectedBoundaries.size > 1) {
+            trace?.record("FINDER_FALLBACKS", "skipped reason=MULTIPLE_UNGROUPED_BOUNDARIES count=${detectedBoundaries.size}")
+            return null
+        }
         return estimateFromFinders(image, finders, cancellation, trace)
             ?: if (normal != null && inverted != null) trace.measure("QUIET_ZONE_ALIAS") {
                 PeriodicityStructure.resolveQuietZoneAlias(image, inverse, normal, inverted, cancellation)
@@ -285,12 +342,20 @@ object InitialGridEstimator {
         val normal = finders.normal
         val inverted = finders.inverted
         trace.measure("THREE_FINDERS") {
-            threeFinderEstimate(image, finders.inverse, listOf(normal, inverted), cancellation)
+            threeFinderEstimate(image, finders.inverse, listOf(normal, inverted), cancellation, trace)
         }?.takeIf(accepts)?.let { return it }
-        return mergePolarityEstimates(
-            trace.measure("NORMAL_TWO_FINDERS") { TwoFinderGridEstimator.estimate(image, cancellation, normal) },
-            trace.measure("INVERTED_TWO_FINDERS") { TwoFinderGridEstimator.estimate(finders.inverse, cancellation, inverted) })
-            ?.takeIf(accepts)
+        fun twoFinderTrace(polarity: String) = trace?.let { t -> { detail: String ->
+            t.record("TWO_FINDER_CHECK", "polarity=$polarity $detail") } }
+        val normalTwo = trace.measure("NORMAL_TWO_FINDERS") {
+            TwoFinderGridEstimator.estimate(image, cancellation, normal, twoFinderTrace("NORMAL"))
+        }
+        val invertedTwo = trace.measure("INVERTED_TWO_FINDERS") {
+            TwoFinderGridEstimator.estimate(finders.inverse, cancellation, inverted, twoFinderTrace("INVERTED"))
+        }
+        val merged = mergePolarityEstimates(normalTwo, invertedTwo)
+        if (merged == null && normalTwo != null && invertedTwo != null)
+            trace?.record("TWO_FINDER_CHECK", "rejected reason=POLARITY_DISAGREEMENT normal=v${normalTwo.version} inverted=v${invertedTwo.version}")
+        return merged?.takeIf(accepts)
     }
 
     private const val FINDER_CANDIDATES = 6
@@ -302,29 +367,48 @@ object InitialGridEstimator {
      * version is tested, and accepted proposals with different versions or corners remain ambiguous.
      */
     private fun threeFinderEstimate(image: LumaImage, inverse: LumaImage,
-        detectedByPolarity: List<List<FinderCandidate>>, cancellation: RecoveryCancellation): InitialGridEstimate? {
+        detectedByPolarity: List<List<FinderCandidate>>, cancellation: RecoveryCancellation,
+        trace: GridEstimationTrace? = null): InitialGridEstimate? {
         val estimates = mutableListOf<InitialGridEstimate>()
-        for (detected in detectedByPolarity) {
+        for ((polarityIndex, detected) in detectedByPolarity.withIndex()) {
             val finders = detected.filter {
                 it.score >= THREE_FINDER_MIN_SCORE && it.moduleSize >= 2.0 &&
                     (it.evidence == FinderEvidence.COMPLETE_CROSS || it.evidence == FinderEvidence.PARTIAL_CORE)
             }
+            val tally = trace?.let { GridRejectionTally() }
+            var hypotheses = 0
+            var accepted = 0
             for (fit in GeometryFitter.threeFinderHypotheses(finders)) {
                 cancellation.check()
-                if (fit.finderIndices.count { finders[it].evidence == FinderEvidence.COMPLETE_CROSS } < 2) continue
+                hypotheses++
+                if (fit.finderIndices.count { finders[it].evidence == FinderEvidence.COMPLETE_CROSS } < 2) {
+                    tally?.count("FEWER_THAN_TWO_COMPLETE_FINDERS")
+                    continue
+                }
                 val g = fit.geometry
                 val last = g.dimension - .5
                 val boundary = try {
                     ImageQuad(g.moduleToImage(-.5, -.5), g.moduleToImage(last, -.5),
                         g.moduleToImage(last, last), g.moduleToImage(-.5, last))
                 } catch (_: IllegalArgumentException) {
+                    tally?.count("GEOMETRY")
                     continue
                 }
-                fromBoundary(image, inverse, boundary, cancellation, g.version..g.version)
-                    ?.let { estimates += it.copy(source = InitialGridSource.THREE_FINDER) }
+                fromBoundary(image, inverse, boundary, cancellation, g.version..g.version,
+                    tally?.let { t -> { r: GridRejection -> t.add(if ("version=" in r.detail) r
+                        else r.copy(detail = "version=${g.version} ${r.detail}".trimEnd())) } })
+                    ?.let { estimates += it.copy(source = InitialGridSource.THREE_FINDER); accepted++ }
             }
+            if (trace != null) trace.record("THREE_FINDER_CHECK",
+                "polarity=${if (polarityIndex == 0) "NORMAL" else "INVERTED"} detected=${detected.size} usable=${finders.size} " +
+                    "complete=${finders.count { it.evidence == FinderEvidence.COMPLETE_CROSS }} hypotheses=$hypotheses " +
+                    "accepted=$accepted rejected=${requireNotNull(tally).summary()}" +
+                    (tally.closest?.let { " closest=${it.describe()}" } ?: ""))
         }
-        return mergeNativeEstimates(estimates)
+        return mergeNativeEstimates(estimates).also {
+            if (it == null && estimates.isNotEmpty()) trace?.record("THREE_FINDER_CHECK",
+                "rejected reason=DISAGREEMENT accepted=${estimates.size} versions=${estimates.map { e -> e.version }.distinct()}")
+        }
     }
 
     /** Detector score below which a Finder-like pattern cannot anchor a three-Finder proposal. */
@@ -447,36 +531,73 @@ object InitialGridEstimator {
     }
 
     private fun fromBoundary(image: LumaImage, inverse: LumaImage, boundary: ImageQuad,
-        cancellation: RecoveryCancellation = RecoveryCancellation.NONE, versions: IntRange = 1..40): InitialGridEstimate? {
-        val normal = fromNormalizedBoundary(image, boundary, cancellation, versions)
-        val inverted = fromNormalizedBoundary(inverse, boundary, cancellation, versions)
+        cancellation: RecoveryCancellation = RecoveryCancellation.NONE, versions: IntRange = 1..40,
+        reject: ((GridRejection) -> Unit)? = null): InitialGridEstimate? {
+        var normalRejection: GridRejection? = null
+        var invertedRejection: GridRejection? = null
+        val normal = fromNormalizedBoundary(image, boundary, cancellation, versions,
+            reject?.let { { r: GridRejection -> normalRejection = r } })
+        val inverted = fromNormalizedBoundary(inverse, boundary, cancellation, versions,
+            reject?.let { { r: GridRejection -> invertedRejection = r } })
         // Conflicting polarity evidence must not silently select an orientation.
-        if (normal != null && inverted != null) return null
+        if (normal != null && inverted != null) {
+            reject?.invoke(GridRejection("POLARITY_CONFLICT",
+                "normal=v${normal.version} inverted=v${inverted.version}", 0.0))
+            return null
+        }
+        if (normal == null && inverted == null && reject != null) {
+            val n = requireNotNull(normalRejection); val i = requireNotNull(invertedRejection)
+            val (closer, other, label) = if (i.closeness < n.closeness) Triple(i, n, "NORMAL") else Triple(n, i, "INVERTED")
+            reject(closer.copy(detail = listOf(if (closer === i) "polarity=INVERTED" else "polarity=NORMAL",
+                closer.detail, "other=$label:${other.reason}").filter { it.isNotEmpty() }.joinToString(" ")))
+        }
         val result = normal ?: inverted ?: return null
         return result.copy(confirmedPolarity = if (result.autoAssignedFinders.isEmpty()) FinderPolarity.UNKNOWN
             else if (normal != null) FinderPolarity.NORMAL else FinderPolarity.INVERTED)
     }
 
+    /**
+     * [reject] receives the reason when no grid is returned: invalid geometry, no usable threshold,
+     * modules too small, extreme module centers outside the image, the structural Finder/timing gate
+     * (for the alternative nearest to passing), or an ambiguous version or orientation.
+     */
     private fun fromNormalizedBoundary(image: LumaImage, boundary: ImageQuad,
-        cancellation: RecoveryCancellation, versions: IntRange = 1..40): InitialGridEstimate? {
+        cancellation: RecoveryCancellation, versions: IntRange = 1..40,
+        reject: ((GridRejection) -> Unit)? = null): InitialGridEstimate? {
         cancellation.check()
         val points = boundary.asList()
-        if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return null
+        if (points.any { !it.x.isFinite() || !it.y.isFinite() }) {
+            reject?.invoke(GridRejection("GEOMETRY", "nonFinite"))
+            return null
+        }
         for (i in 0..3) {
             val a = points[(i + 1) % 4] - points[i]
             val b = points[(i + 2) % 4] - points[(i + 1) % 4]
             val cross = a.x * b.y - a.y * b.x
-            if (!cross.isFinite() || cross <= 0.0) return null
+            if (!cross.isFinite() || cross <= 0.0) {
+                reject?.invoke(GridRejection("GEOMETRY", "notConvex"))
+                return null
+            }
         }
-        val threshold = image.thresholdInside(boundary) ?: return null
-        data class Choice(val version: Int, val quad: ImageQuad, val mismatch: Double,
+        val threshold = image.thresholdInside(boundary) ?: run {
+            reject?.invoke(GridRejection("THRESHOLD"))
+            return null
+        }
+        data class Choice(val version: Int, val rotation: Int, val quad: ImageQuad, val mismatch: Double,
             val worstFinderMismatch: Double, val timingMismatch: Double, val separatorMismatch: Double)
         val allScores = mutableListOf<Double>()
         val choices = mutableListOf<Choice>()
+        // Diagnostics only: why candidate versions/orientations did not reach the choice list.
+        var smallVersions = 0
+        var outsideCenters = 0
+        var gated: Choice? = null
         for (version in versions) {
             cancellation.check()
             val n = 17 + 4 * version
-            if ((0..3).any { points[it].distanceTo(points[(it + 1) % 4]) / n < .75 }) continue
+            if ((0..3).any { points[it].distanceTo(points[(it + 1) % 4]) / n < .75 }) {
+                smallVersions++
+                continue
+            }
             for (rotation in 0..3) {
                 try {
                     val h = Homography.fromCorrespondences(
@@ -487,7 +608,10 @@ object InitialGridEstimator {
                     // Outer edges may be cropped, but the convex grid's extreme centers must be visible.
                     val centers = listOf(h.map(.5, .5), h.map(n - .5, .5),
                         h.map(n - .5, n - .5), h.map(.5, n - .5))
-                    if (centers.any { !it.x.isFinite() || !it.y.isFinite() || !image.inBounds(it.x, it.y) }) continue
+                    if (centers.any { !it.x.isFinite() || !it.y.isFinite() || !image.inBounds(it.x, it.y) }) {
+                        outsideCenters++
+                        continue
+                    }
                     fun mismatch(x: Int, y: Int, black: Boolean): Double {
                         val p = h.map(x + .5, y + .5)
                         val value = image.sampleMean(p.x, p.y, 0.0) ?: return 1.0
@@ -523,8 +647,13 @@ object InitialGridEstimator {
                     val score = .55 * finderMismatch + .45 * timingMismatch
                     allScores += score // Include rejected alternatives when measuring the assignment margin.
                     // Conservative structural gate; agreement is a heuristic, not a probability.
-                    if (finderMismatch > .20 || timingMismatch > .20) continue
-                    choices += Choice(version, ImageQuad(centers[0], centers[1], centers[2], centers[3]),
+                    if (finderMismatch > .20 || timingMismatch > .20) {
+                        if (reject != null && gated.let { it == null || score < it.mismatch })
+                            gated = Choice(version, rotation, ImageQuad(centers[0], centers[1], centers[2], centers[3]),
+                                score, finderMismatch, timingMismatch, separatorMismatch)
+                        continue
+                    }
+                    choices += Choice(version, rotation, ImageQuad(centers[0], centers[1], centers[2], centers[3]),
                         score, worstFinderMismatch, timingMismatch, separatorMismatch)
                 } catch (_: IllegalArgumentException) {
                     // Degenerate/projectively invalid boundaries must not break image import.
@@ -532,9 +661,32 @@ object InitialGridEstimator {
             }
         }
         val ordered = choices.sortedBy { it.mismatch }
-        val best = ordered.firstOrNull() ?: return null
+        val best = ordered.firstOrNull() ?: run {
+            if (reject != null) {
+                val g = gated
+                reject(when {
+                    // Here worstFinderMismatch holds the mean Finder mismatch tested by the gate.
+                    g != null -> GridRejection(when {
+                        g.worstFinderMismatch > .20 && g.timingMismatch > .20 -> "FINDER_AND_TIMING"
+                        g.worstFinderMismatch > .20 -> "FINDER"
+                        else -> "TIMING"
+                    }, "version=${g.version} rotation=${g.rotation} finder=${diagnosticNumber(g.worstFinderMismatch)} " +
+                        "timing=${diagnosticNumber(g.timingMismatch)} separator=${diagnosticNumber(g.separatorMismatch)} " +
+                        "limit=0.2", g.mismatch)
+                    outsideCenters > 0 -> GridRejection("OUTSIDE_IMAGE", "versionsTested=${versions.count() - smallVersions}")
+                    smallVersions > 0 -> GridRejection("MODULE_TOO_SMALL", "versions=${versions.first}..${versions.last}")
+                    else -> GridRejection("GEOMETRY", "projection")
+                })
+            }
+            return null
+        }
         // Ambiguous version or orientation remains a manual/periodicity task.
-        if (ordered.drop(1).any { it.mismatch - best.mismatch < .03 }) return null
+        ordered.drop(1).firstOrNull { it.mismatch - best.mismatch < .03 }?.let { runnerUp ->
+            reject?.invoke(GridRejection(if (runnerUp.version != best.version) "AMBIGUOUS_VERSION" else "AMBIGUOUS_ORIENTATION",
+                "best=v${best.version}/r${best.rotation} runnerUp=v${runnerUp.version}/r${runnerUp.rotation} " +
+                    "gap=${diagnosticNumber(runnerUp.mismatch - best.mismatch)} limit=0.03", 0.0))
+            return null
+        }
         // Auto-assignment is stricter than merely proposing a grid. Every Finder and its
         // separator must agree independently, with enough resolution and a clear runner-up gap.
         val n = 17 + 4 * best.version
