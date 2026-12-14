@@ -182,12 +182,14 @@ object Bridge {
         // Crop frame around a single detected symbol, from the same detection as image import.
         "cropFrame" -> {
             val img=image(o);val cancellation=RecoveryCancellation{Interop.stopped(o.obj("stop"))}
-            BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation)
+            BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,
+                detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)
                 ?.let{SymbolExtent.gridCrop(it,img.width,img.height)}?.toList()
         }
         "detect" -> {
             val img=image(o);val cancellation=RecoveryCancellation{Interop.stopped(o.obj("stop"))}
-            val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation)
+            val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,unverifiedFallback=true,
+                detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)
             val thresholds=InitialThresholdEstimator.estimate(adjustedBitmap(o))
             val colorEstimate=InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))
             mapOf("black" to thresholds?.blackMax,"white" to thresholds?.whiteMin,"colorClusters" to colorEstimate?.unknownColorClusters?.flatMap { listOf(it.l100,it.a100,it.b100,it.maxDeltaE100) },"version" to e?.version,"quad" to e?.moduleCenterQuad?.let(::quadJson),"assigned" to (e?.autoAssignedFinders?.isNotEmpty()==true),

@@ -101,7 +101,7 @@ data class PreprocessSettings(
     val assumeUtf8ByteSegments: Boolean = false,
     val photographicSource: Boolean = false,
     /**
-     * Set by [withInitialGrid] for a grid whose timing pattern failed verification. Quick automatic
+     * Set by [withInitialGrid] for a provisional grid without verified roles. Quick automatic
      * repair reports it with its result; it is not stored in sessions and never relaxes selection.
      */
     val unverifiedInitialGrid: Boolean = false,
@@ -133,9 +133,11 @@ data class PreprocessSettings(
 
     val logicalQuad: ImageQuad? get() = manualQuad.takeIf { logicalGridAssigned }
 
-    /** Detailed analysis never starts from an unverified grid; quick repair and its retries keep it. */
-    fun forDetailedEditor(): PreprocessSettings = if (!unverifiedInitialGrid) this
-        else withInitialGrid(null).copy(lmCorrectionEnabled = lmCorrectionEnabled)
+    /** Retain provisional geometry for manual adjustment, without committing to orientation. */
+    fun forDetailedEditor(): PreprocessSettings = if (!unverifiedInitialGrid) this else copy(
+        logicalGridAssigned = false, manualFinders = emptyMap(),
+        confirmedFinderPolarity = FinderPolarity.UNKNOWN,
+    )
 
     /** Detach collection inputs before submitting work to a background executor. */
     fun recoverySnapshot(): PreprocessSettings = copy(

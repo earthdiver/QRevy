@@ -164,7 +164,7 @@ class ImageImportControllerTest {
         assertEquals(2, reads)
         assertEquals(1, estimates)
         assertNull(result.automaticResult)
-        assertFalse(result.initialization.unverifiedFallback)
+        assertTrue(result.initialization.unverifiedFallback)
         assertFalse(result.settings.useUniformRegionUnknowns)
         assertTrue(result.initialization.initialized)
         assertFalse(result.source.bitmap.isRecycled)
@@ -231,7 +231,7 @@ class ImageImportControllerTest {
         result.source.bitmap.recycle()
     }
 
-    @Test fun failedRepairFromAnUnverifiedGridKeepsItForRetriesButNotForDetailedAnalysis() {
+    @Test fun failedRepairKeepsUnassignedCornersForRetriesAndDetailedAnalysis() {
         val callbacks = ArrayDeque<() -> Unit>()
         var imported: PreparedImageImport? = null
         val quad = ImageQuad(PointD(1.0, 1.0), PointD(30.0, 1.0), PointD(30.0, 30.0), PointD(1.0, 30.0))
@@ -250,10 +250,11 @@ class ImageImportControllerTest {
         val result = requireNotNull(imported)
         assertEquals(quad, result.automaticSettings.manualQuad)
         assertTrue(result.automaticSettings.unverifiedInitialGrid)
-        assertNull(result.initialGrid)
-        assertNull(result.settings.manualQuad)
-        assertFalse(result.settings.unverifiedInitialGrid)
-        assertEquals(1, result.settings.version)
+        assertEquals(grid, result.initialGrid)
+        assertEquals(quad, result.settings.manualQuad)
+        assertTrue(result.settings.unverifiedInitialGrid)
+        assertFalse(result.settings.logicalGridAssigned)
+        assertEquals(2, result.settings.version)
         assertTrue(result.settings.useUniformRegionUnknowns)
         assertEquals(result.automaticSettings.lmCorrectionEnabled, result.settings.lmCorrectionEnabled)
         result.source.bitmap.recycle()

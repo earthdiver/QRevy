@@ -36,6 +36,7 @@ class TwoFinderGridEstimatorTest {
                 if (timing == "partial" && maxOf(mx, my) in 10..13) return 129
                 if (timing == "too-short" && maxOf(mx, my) < n - 15) return 129
                 if (timing == "flat") return 8
+                if (timing == "damaged" && maxOf(mx, my) % 4 == 0) return 250
                 val even = (mx + my) % 2 == 0
                 return if (even != (timing == "wrong-phase")) 8 else 250
             }
@@ -101,6 +102,23 @@ class TwoFinderGridEstimatorTest {
                 assertEquals(FinderPolarity.UNKNOWN, inverted.confirmedPolarity)
             }
         }
+    }
+
+    @Test fun damagedTimingCanOfferAPairWithoutAssigningRoles() {
+        val image = fixture(4, largeOcclusion = false, timing = "damaged").image
+        val proposals = UnverifiedGrids()
+        TwoFinderGridEstimator.estimate(image, unverified = proposals)
+        val estimate = assertNotNull(proposals.resolve().first).estimate
+        assertEquals(4, estimate.version)
+        assertEquals(InitialGridSource.TWO_FINDER, estimate.source)
+        assertTrue(estimate.autoAssignedFinders.isEmpty())
+        assertTrue(assertNotNull(estimate.unverifiedTimingMismatch) in 0.1..0.35)
+        val conflict = estimate.copy(version = 5)
+        proposals.offer(conflict, proposals.resolve().first!!.score)
+        assertNull(proposals.resolve().first)
+        val stronger = estimate.copy(source = InitialGridSource.THREE_FINDER)
+        proposals.offer(stronger, 1.0)
+        assertEquals(stronger, proposals.resolve().first?.estimate)
     }
 
     @Test fun twoFindersWithoutAlignmentEvidenceAreNotEnough() {

@@ -161,8 +161,10 @@ class AutomaticRepairDiagnosticSessionTest {
                 recover = { _, _, _ -> throw RecoveryCancelledException() })
             assertEquals(QuickAutoFailureReason.INTERRUPTED, result.result.failureReason)
             assertEquals(settings.unverifiedInitialGrid, result.result.unverifiedInitialGrid)
-            // Detailed analysis receives no unverified grid from a retry either.
-            assertNull(result.settings.forDetailedEditor().manualQuad.takeIf { settings.unverifiedInitialGrid })
+            val editor = result.settings.forDetailedEditor()
+            assertEquals(settings.manualQuad, editor.manualQuad)
+            assertEquals(settings.version, editor.version)
+            if (settings.unverifiedInitialGrid) assertTrue(editor.manualFinders.isEmpty())
         }
     }
 

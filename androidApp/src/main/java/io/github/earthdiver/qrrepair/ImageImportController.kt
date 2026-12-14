@@ -9,7 +9,6 @@ import androidx.exifinterface.media.ExifInterface
 import com.google.zxing.Result
 import io.github.earthdiver.qrrepair.core.ImageAdjustment
 import io.github.earthdiver.qrrepair.core.InitialGridEstimate
-import io.github.earthdiver.qrrepair.core.InitialGridEstimator
 import io.github.earthdiver.qrrepair.core.ZxingCppGridDetector
 import io.github.earthdiver.qrrepair.core.InitialThresholdEstimator
 import io.github.earthdiver.qrrepair.core.PreprocessSettings
@@ -47,7 +46,7 @@ internal class InitialImageAnalysis(
     initialSettings: PreprocessSettings,
     boundaries: List<ImageQuad>,
     private val trace: AutomaticScanTrace? = null,
-    /** Quick automatic repair alone may start from a grid whose timing pattern failed verification. */
+    /** When ordinary reading fails, allow an adjustable grid without assigning Finder roles. */
     val unverifiedFallback: Boolean = false,
     private val estimateGrid: ((LumaImage, List<ImageQuad>, RecoveryCancellation) -> InitialGridEstimate?)? = null,
 ) {
@@ -80,7 +79,7 @@ internal class InitialImageAnalysis(
                 boundaryDetectionComplete = true
             }
             initialGrid = if (estimateGrid != null) estimateGrid.invoke(adjusted.luma, boundaries, cancellation)
-                else InitialGridEstimator.estimate(adjusted.luma,
+                else InitialGridDetection.estimate(adjusted.luma,
                     boundaries,
                     cancellation, trace?.gridObserver(), unverifiedFallback)
         } catch (_: RecoveryCancelledException) {
@@ -189,7 +188,7 @@ internal class ImageImportController(
                     automaticThresholds = true,
                     lockCorners = true,
                     logicalGridAssigned = false,
-                ).withInitialErrorLimits(), native.boundaries, trace, unverifiedFallback = automaticRepair && standardResult == null, estimateGrid = estimateGrid)
+                ).withInitialErrorLimits(), native.boundaries, trace, unverifiedFallback = standardResult == null, estimateGrid = estimateGrid)
                 val automatic = if (standardResult == null) {
                     val gridStarted = trace?.elapsedMillis ?: 0L
                     initialization.initialize(RecoveryCancellation {
@@ -208,7 +207,7 @@ internal class ImageImportController(
                     } else null
                 } else null
                 val result = PreparedImageImport(p, adjusted, initialization.settings.forDetailedEditor(),
-                    initialization.initialGrid?.takeIf { it.unverifiedTimingMismatch == null },
+                    initialization.initialGrid,
                     standardResult, initialization, automatic, automaticSettings = initialization.settings)
                 if (token != currentGeneration()) {
                     p.bitmap.recycle()

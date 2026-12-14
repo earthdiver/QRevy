@@ -47,7 +47,8 @@ internal object QuickRecovery {
                 s=prepareImageSettings(s,RecoveryCancellation{budget.stopped()},retry=o.bool("retry"),
                     thresholds={InitialThresholdEstimator.estimate(adjustedBitmap(o))},
                     colors={InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))},
-                    estimateGrid={cancellation->BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,trace?.gridObserver(),unverifiedFallback=true)})
+                    estimateGrid={cancellation->BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,trace?.gridObserver(),unverifiedFallback=true,
+                        detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)})
             }else if(o.bool("retry")&&o.bool("unverifiedGrid")){
                 // A retry reuses the earlier grid from its settings; keep reporting that it was unverified.
                 s=s.copy(unverifiedInitialGrid=true)

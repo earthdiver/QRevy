@@ -9,8 +9,8 @@ data class InitialGridEstimate(
     val autoAssignedFinders: Map<FinderRole, PointD> = emptyMap(),
     val confirmedPolarity: FinderPolarity = FinderPolarity.UNKNOWN,
     /**
-     * Non-null for an unverified grid: its Finders agreed but its timing pattern exceeded the
-     * verification limit. Holds the measured timing mismatch; repair must still verify the result.
+     * Non-null for an unverified proposal. Timing evidence alone does not establish the grid
+     * or the missing Finder role. The editor can adjust it without fixing any roles.
      */
     val unverifiedTimingMismatch: Double? = null,
 )
@@ -27,8 +27,13 @@ internal class UnverifiedGrids {
 
     /** The best offer, or null with the competing offer when another grid is within the margin. */
     fun resolve(): Pair<Offer?, Offer?> {
-        val best = offers.minByOrNull { it.score } ?: return null to null
-        val rival = offers.firstOrNull { it !== best && it.score - best.score < AMBIGUITY_MARGIN &&
+        // Two-Finder scores include alignment error and are not comparable with boundary scores.
+        // They may rescue an empty search, never settle a conflict between stronger candidates.
+        val strong = offers.filterNot { it.estimate.source == InitialGridSource.TWO_FINDER }
+        val pool = strong.ifEmpty { offers }
+        val margin = if (strong.isEmpty()) .05 else AMBIGUITY_MARGIN
+        val best = pool.minByOrNull { it.score } ?: return null to null
+        val rival = pool.firstOrNull { it !== best && it.score - best.score < margin &&
             !sameGrid(it.estimate, best.estimate) }
         return (if (rival == null) best else null) to rival
     }
@@ -58,14 +63,18 @@ enum class InitialGridSource { ZXING_CPP, PERIODICITY, TWO_FINDER, THREE_FINDER 
  */
 object InitialGridEstimator {
     /**
-     * With [unverifiedFallback], a grid whose Finders agree but whose timing pattern fails
-     * verification is returned when no route finds a verified grid. Only quick automatic repair
-     * requests it; such an estimate carries [InitialGridEstimate.unverifiedTimingMismatch].
+     * [detectNormalized] retries the platform detector on locally adjusted luminance when no raw
+     * boundaries exist. [unverifiedFallback] permits editable, unassigned geometry only after
+     * all verified routes fail. Automatic crop frames do not request such proposals.
      */
     fun estimate(image: LumaImage, detectedBoundaries: List<ImageQuad>,
         cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
-        trace: GridEstimationTrace? = null, unverifiedFallback: Boolean = false): InitialGridEstimate? {
+        trace: GridEstimationTrace? = null, unverifiedFallback: Boolean = false,
+        detectNormalized: ((LumaImage, RecoveryCancellation) -> List<ImageQuad>)? = null): InitialGridEstimate? {
         cancellation.check()
+        if (detectedBoundaries.isEmpty() && detectNormalized != null) {
+            LocalGridSearch.estimate(image, cancellation, trace, detectNormalized)?.let { return it }
+        }
         val finders = FinderSearch(image, cancellation, trace)
         val unverified = if (unverifiedFallback) UnverifiedGrids() else null
         val native = nativeEstimate(image, detectedBoundaries, finders, cancellation, trace, unverified)
@@ -85,6 +94,7 @@ object InitialGridEstimator {
             estimateFromFinders(image, finders, cancellation, trace, accepts, unverified) else null
         if (verified != null || unverified == null) return verified
         // Lowest priority: Finders agreed but timing failed. Repair must still verify the result.
+        unverified.offers.removeAll { it.estimate.source == InitialGridSource.TWO_FINDER && !accepts(it.estimate) }
         val offers = unverified.offers.size
         trace?.let { t -> unverified.offers.forEach { o -> t.record("UNVERIFIED_GRID", "offer source=${o.estimate.source} " +
             "version=${o.estimate.version} score=${diagnosticNumber(o.score)} corners=${o.estimate.moduleCenterQuad.asList()}") } }
@@ -344,6 +354,7 @@ object InitialGridEstimator {
                 val q = e.moduleCenterQuad.asList().map { PointD(it.x + left, it.y + top) }
                 val d = 17 + 4 * e.version
                 val pitch = (q[0].distanceTo(q[1]) + q[0].distanceTo(q[3])) / (2.0 * (d - 1))
+                if (e.source == InitialGridSource.TWO_FINDER && q.any { !image.inBounds(it.x, it.y) }) return@forEach
                 if (q.none { it.x < -1.5 * pitch || it.y < -1.5 * pitch ||
                         it.x > image.width - 1 + 1.5 * pitch || it.y > image.height - 1 + 1.5 * pitch })
                     unverified.offer(e.copy(moduleCenterQuad = ImageQuad(q[0], q[1], q[2], q[3])), o.score)
@@ -429,10 +440,10 @@ object InitialGridEstimator {
         fun twoFinderTrace(polarity: String) = trace?.let { t -> { detail: String ->
             t.record("TWO_FINDER_CHECK", "polarity=$polarity $detail") } }
         val normalTwo = trace.measure("NORMAL_TWO_FINDERS") {
-            TwoFinderGridEstimator.estimate(image, cancellation, normal, twoFinderTrace("NORMAL"))
+            TwoFinderGridEstimator.estimate(image, cancellation, normal, twoFinderTrace("NORMAL"), unverified)
         }
         val invertedTwo = trace.measure("INVERTED_TWO_FINDERS") {
-            TwoFinderGridEstimator.estimate(finders.inverse, cancellation, inverted, twoFinderTrace("INVERTED"))
+            TwoFinderGridEstimator.estimate(finders.inverse, cancellation, inverted, twoFinderTrace("INVERTED"), unverified)
         }
         val merged = mergePolarityEstimates(normalTwo, invertedTwo)
         if (merged == null && normalTwo != null && invertedTwo != null)
@@ -447,7 +458,7 @@ object InitialGridEstimator {
      * about two deviations from chance. It cannot separate right from wrong grids on its own:
      * selection after repair remains the only proof of a result.
      */
-    private const val UNVERIFIED_TIMING_LIMIT = 0.35
+    internal const val UNVERIFIED_TIMING_LIMIT = 0.35
 
     /**
      * Proposes outer boundaries from three detected Finders, one of which may be only partially

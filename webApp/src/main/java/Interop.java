@@ -7,6 +7,10 @@ public final class Interop {
 
     @JSBody(params={"o","pixels","width","height"}, script="return o.nativeScanResult || (o.nativeScanResult = typeof globalThis.qrevyNativeScan === 'function' ? globalThis.qrevyNativeScan(pixels,width,height) : {boundaries:[],decoded:null});")
     public static native JSObject nativeScan(JSObject o,JSObject pixels,int width,int height);
+    @JSBody(params={"width","height"}, script="return {width:width,height:height,pixels:new Uint32Array(width*height)};")
+    public static native JSObject grayRequest(int width,int height);
+    @JSBody(params={"o","index","value"}, script="o.pixels[index]=value*65793;")
+    public static native void grayPixel(JSObject o,int index,int value);
     @JSBody(params={"size"}, script="return new Uint8ClampedArray(size);")
     public static native JSObject bytes(int size);
     @JSBody(params={"bytes","index","argb"}, script="bytes[index]=argb>>>16&255;bytes[index+1]=argb>>>8&255;bytes[index+2]=argb&255;bytes[index+3]=255;")

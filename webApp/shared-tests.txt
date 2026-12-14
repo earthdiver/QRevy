@@ -37,6 +37,7 @@ shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/GridPeriodicityE
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/GuruswamiSudanDecoderTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ImageQuadLogicalRotationTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/InitialGridEstimatorTest.kt
+shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/LocalGridSearchTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/JointPatternRefinerTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/KnownBitErrorSearchTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/KoetterVardyDecoderTest.kt

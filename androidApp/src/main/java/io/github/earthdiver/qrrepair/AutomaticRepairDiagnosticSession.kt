@@ -6,7 +6,6 @@ import io.github.earthdiver.qrrepair.core.AutomaticScanTrace
 import io.github.earthdiver.qrrepair.core.GridEstimationTrace
 import io.github.earthdiver.qrrepair.core.ImageQuad
 import io.github.earthdiver.qrrepair.core.InitialGridEstimate
-import io.github.earthdiver.qrrepair.core.InitialGridEstimator
 import io.github.earthdiver.qrrepair.core.RecoveryCancellation
 import io.github.earthdiver.qrrepair.core.RecoveryCancelledException
 import io.github.earthdiver.qrrepair.core.AutomaticScanBudget
@@ -102,7 +101,7 @@ internal class AutomaticRepairDiagnosticSession(
     /** Retries serve quick automatic repair, which may start from an unverified grid. */
     private fun estimateForRepair(image: LumaImage, boundaries: List<ImageQuad>, cancellation: RecoveryCancellation,
         trace: GridEstimationTrace?): InitialGridEstimate? =
-        InitialGridEstimator.estimate(image, boundaries, cancellation, trace, unverifiedFallback = true)
+        InitialGridDetection.estimate(image, boundaries, cancellation, trace, unverifiedFallback = true)
 
     fun report(): String = "QRevy automatic repair diagnostic v1\n\n=== NORMAL LIMITS ===\n" + baselineReport +
         (extendedReport?.let { "\n\n=== EXTENDED RETRY (20 seconds) ===\n$it" } ?: "") +

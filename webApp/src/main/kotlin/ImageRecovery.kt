@@ -57,12 +57,12 @@ internal object ImageRecovery {
         return g.copy(model=GeometryModel.THIN_PLATE_SPLINE,warp=ThinPlateWarp(landmarks)).reanchored()
     }
     /**
-     * Detailed analysis never starts from an unverified grid, so it receives the state of a failed
-     * estimate; quick-repair retries keep the grid through retrySettings.
+     * Preserve the sampled matrix and adjustable corners when moving to detailed analysis.
+     * Retries use the original automatic settings.
      */
     internal fun editorState(s: PreprocessSettings,input: QrMatrix): Map<String,Any?> {
         val editor=s.forDetailedEditor()
-        return mapOf("editorInput" to matrixJson(if(editor===s)input else QrMatrix(17+4*editor.version)),
+        return mapOf("editorInput" to matrixJson(input),
             "editorSettings" to settingsJson(editor),"retrySettings" to settingsJson(s))
     }
 
