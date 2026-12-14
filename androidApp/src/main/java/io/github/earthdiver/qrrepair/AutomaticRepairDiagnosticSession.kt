@@ -42,7 +42,7 @@ internal class AutomaticRepairDiagnosticSession(
     fun extend(trace: AutomaticScanTrace, stopped: () -> Boolean,
         clockMillis: () -> Long = { System.nanoTime() / 1_000_000 },
         estimateGrid: (LumaImage, List<ImageQuad>, RecoveryCancellation, GridEstimationTrace?) -> InitialGridEstimate? =
-            InitialGridEstimator::estimate,
+            ::estimateForRepair,
         recover: (LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult = { input, saved, budget ->
             if (textMatrix) QuickAutoRecovery().runTextMatrix(input, saved, budget)
             else QuickAutoRecovery().run(input, saved, budget)
@@ -72,7 +72,7 @@ internal class AutomaticRepairDiagnosticSession(
     fun settingsForRetry(trace: AutomaticScanTrace, cancellation: RecoveryCancellation,
         timeLimitsEnabled: Boolean = false,
         estimateGrid: (LumaImage, List<ImageQuad>, RecoveryCancellation, GridEstimationTrace?) -> InitialGridEstimate? =
-            InitialGridEstimator::estimate): PreprocessSettings {
+            ::estimateForRepair): PreprocessSettings {
         if (settings.manualQuad != null) {
             trace.event("INITIAL_GRID_RETRY", "REUSED")
             return settings
@@ -97,6 +97,11 @@ internal class AutomaticRepairDiagnosticSession(
             trace.event("PREPARATION", "END")
         }
     }
+
+    /** Retries serve quick automatic repair, which may start from an unverified grid. */
+    private fun estimateForRepair(image: LumaImage, boundaries: List<ImageQuad>, cancellation: RecoveryCancellation,
+        trace: GridEstimationTrace?): InitialGridEstimate? =
+        InitialGridEstimator.estimate(image, boundaries, cancellation, trace, unverifiedFallback = true)
 
     fun report(): String = "QRevy automatic repair diagnostic v1\n\n=== NORMAL LIMITS ===\n" + baselineReport +
         (extendedReport?.let { "\n\n=== EXTENDED RETRY (20 seconds) ===\n$it" } ?: "") +

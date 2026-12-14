@@ -47,7 +47,10 @@ internal object QuickRecovery {
                 s=prepareImageSettings(s,RecoveryCancellation{budget.stopped()},retry=o.bool("retry"),
                     thresholds={InitialThresholdEstimator.estimate(adjustedBitmap(o))},
                     colors={InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))},
-                    estimateGrid={cancellation->BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,trace?.gridObserver())})
+                    estimateGrid={cancellation->BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,trace?.gridObserver(),unverifiedFallback=true)})
+            }else if(o.bool("retry")&&o.bool("unverifiedGrid")){
+                // A retry reuses the earlier grid from its settings; keep reporting that it was unverified.
+                s=s.copy(unverifiedInitialGrid=true)
             }
             initial=s.manualQuad?.takeUnless{budget.stopped()}?.let{io.github.earthdiver.qrrepair.PreRecoveryPreviewSampler().sample(img,geometry(s),SamplingProfile(s,samplingInverted(s)),s.logicalGridAssigned).first}?:QrMatrix(17+4*s.version)
         }

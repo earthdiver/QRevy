@@ -87,11 +87,11 @@ async function observeRequests(page){
     window.recoveryRequests=[];
     const OriginalWorker=window.Worker;
     window.Worker=class extends OriginalWorker{
-      postMessage(data,...rest){const r=data.request;if(r)window.recoveryRequests.push({action:r.action,settings:structuredClone(r.settings),matrix:structuredClone(r.matrix),automaticScanAssumption:r.automaticScanAssumption,automaticScanListExtension:r.automaticScanListExtension,timeLimitMillis:r.timeLimitMillis,unlimited:r.unlimited});return super.postMessage(data,...rest);}
+      postMessage(data,...rest){const r=data.request;if(r)window.recoveryRequests.push({action:r.action,settings:structuredClone(r.settings),matrix:structuredClone(r.matrix),automaticScanAssumption:r.automaticScanAssumption,automaticScanListExtension:r.automaticScanListExtension,timeLimitMillis:r.timeLimitMillis,unlimited:r.unlimited,unverifiedGrid:r.unverifiedGrid});return super.postMessage(data,...rest);}
     };
   });
 }
-async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',extension=2,holdUntilStopped=false}={}){
+async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',extension=2,holdUntilStopped=false,unverifiedInitialGrid=false}={}){
   // Preserve real engine candidates; control completion to exercise otherwise
   // machine-speed-dependent timeout and retained-candidate UI paths.
   await page.route('**/worker.js',route=>route.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`
@@ -104,7 +104,7 @@ async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',ex
         const n=r.matrix.text.split('\\n').length,last=35.5+(n-1)*8,quad=[35.5,35.5,last,35.5,last,last,35.5,last],settings={...r.settings,quad,assigned:true};
         result.candidates=result.candidates.map(c=>({...c,input:r.matrix,settings,quad,automaticScanAssumption:${JSON.stringify(assumption)},automaticScanListExtension:${extension},samplingInverted:false}));
         result.input=r.matrix;result.settings=settings;
-        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited};
+        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,unverifiedInitialGrid:${unverifiedInitialGrid}};
       }
       self.postMessage({id:data.id,result});
     };self.postMessage({ready:true});`}));
@@ -130,9 +130,22 @@ test('automatic timeout retries use the same input at twenty seconds then unlimi
   expect(requests).toHaveLength(3);expect(requests[0].timeLimitMillis).toBeUndefined();
   expect(requests[1].timeLimitMillis).toBe(20000);expect(requests[2].unlimited).toBe(true);
   expect(requests[1].matrix).toEqual(requests[0].matrix);expect(requests[2].matrix).toEqual(requests[0].matrix);
+  expect(requests.map(r=>r.unverifiedGrid)).toEqual([false,false,false]);
   expect({...requests[1].settings,quad:null}).toEqual(requests[0].settings);expect(requests[1].settings.quad).not.toBeNull();expect(requests[2].settings).toEqual(requests[1].settings);
   await page.locator('[data-tab="results"]').click();await expect(page.locator('#payload')).toHaveValue('Automatic history 0702933');
   await expect(page.locator('#automaticStatus')).toContainText(/制限時間|time limit/);
+});
+});
+
+test.describe(() => {
+ // Request-routing fixtures must bypass the offline cache.
+ test.use({serviceWorkers:'block'});
+test('retries that reuse an unverified initial grid keep reporting it as unverified',async({page})=>{
+  await observeRequests(page);await controlledAutomatic(page,{failureReason:'TIME_LIMIT',unverifiedInitialGrid:true});await ready(page);await automaticSample(page);
+  await page.locator('#automaticRetry').click();await expect(page.locator('#automaticRetry')).toContainText(/時間制限なし|without time limits/);
+  await page.locator('#automaticRetry').click();await expect(page.locator('#automaticRetry')).toBeHidden();
+  const requests=await page.evaluate(()=>window.recoveryRequests.filter(r=>r.action==='quickRecover'));
+  expect(requests.map(r=>r.unverifiedGrid)).toEqual([false,true,true]);
 });
 });
 

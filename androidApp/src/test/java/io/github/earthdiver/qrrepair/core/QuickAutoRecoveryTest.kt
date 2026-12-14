@@ -54,6 +54,36 @@ class QuickAutoRecoveryTest {
         assertFalse(result.recovery.searchDiagnostic!!.unresolvedCalculations)
     }
 
+    @Test fun repairFromAnUnverifiedGridReportsItWithoutRelaxingSelection() {
+        val payload = "UNVERIFIED GRID"
+        val code = Encoder.encode(payload, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 3)).matrix
+        val n = code.width; val pitch = 8; val size = (n + 8) * pitch
+        // Every third timing module is inverted and the middle is bent by 0.7 modules: Finders still
+        // agree, but neither the timing check nor periodicity verifies the grid.
+        val image = LumaImage(size, size, IntArray(size * size) { i ->
+            val u = (i % size + .5) / pitch - 4; val v = (i / size + .5) / pitch - 4
+            val bend = kotlin.math.sin(kotlin.math.PI * u / n) * kotlin.math.sin(kotlin.math.PI * v / n) * .7
+            val x = kotlin.math.floor(u + bend).toInt(); val y = kotlin.math.floor(v + bend).toInt()
+            val timing = (x == 6 && y in 8..n - 9 && y % 3 == 0) || (y == 6 && x in 8..n - 9 && x % 3 == 0)
+            if (x !in 0 until n || y !in 0 until n) 245 else if ((code[x, y].toInt() == 1) != timing) 12 else 245
+        })
+        assertNull(InitialGridEstimator.estimate(image, emptyList()))
+        val estimate = requireNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true))
+        assertNotNull(estimate.unverifiedTimingMismatch)
+        val settings = PreprocessSettings(automaticThresholds = true, photographicSource = true)
+            .withInitialGrid(estimate).withInitialErrorLimits()
+        assertTrue(settings.unverifiedInitialGrid)
+        val trace = AutomaticScanTrace()
+        val result = QuickAutoRecovery().run(image, settings, AutomaticScanBudget(clockMillis = { 0L }, trace = trace))
+        assertEquals(payload, result.selected?.text)
+        assertTrue(result.unverifiedInitialGrid)
+        assertTrue(result.diagnosticReport!!, result.diagnosticReport!!.contains("INITIAL_GRID: UNVERIFIED reason=TIMING_PATTERN"))
+        // A verified grid is not labelled, and a missing grid has nothing to label.
+        assertFalse(settings.withInitialGrid(estimate.copy(unverifiedTimingMismatch = null)).unverifiedInitialGrid)
+        assertFalse(QuickAutoRecovery().run(image, settings.withInitialGrid(null), AutomaticScanBudget(clockMillis = { 0L }))
+            .unverifiedInitialGrid)
+    }
+
     private fun matrix(): QrMatrix {
         val qr = Encoder.encode("AUTO 42", ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 1))
         return QrMatrix(qr.matrix.width).apply {

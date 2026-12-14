@@ -8,5 +8,6 @@ internal object BrowserInitialGridEstimator {
         boundaries: List<ImageQuad>,
         cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
         trace: GridEstimationTrace? = null,
-    ): InitialGridEstimate? = InitialGridEstimator.estimate(image, boundaries, cancellation, trace)
+        unverifiedFallback: Boolean = false,
+    ): InitialGridEstimate? = InitialGridEstimator.estimate(image, boundaries, cancellation, trace, unverifiedFallback)
 }

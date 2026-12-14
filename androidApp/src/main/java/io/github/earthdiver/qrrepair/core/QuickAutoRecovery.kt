@@ -105,6 +105,8 @@ data class QuickAutoRecoveryResult(
     val assumption: AutomaticScanAssumption? = null,
     val diagnosticReport: String? = null,
     val failureReason: QuickAutoFailureReason? = null,
+    /** The repaired grid started from an unverified initial grid; selection was not relaxed. */
+    val unverifiedInitialGrid: Boolean = false,
 )
 
 internal data class AutomaticScanSample(val hypothesis: GeometryHypothesis, val profile: SamplingProfile,
@@ -152,6 +154,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         trace?.event("INPUT", "size=${image.width}x${image.height} version=${settings.version} " +
             "logicalAssigned=${settings.logicalGridAssigned} polarity=${settings.confirmedFinderPolarity} " +
             "quad=${settings.manualQuad} uniformRegions=${settings.useUniformRegionUnknowns} timeLimits=${budget.timeLimitsEnabled}")
+        val unverifiedGrid = !textMatrix && settings.unverifiedInitialGrid && settings.manualQuad != null
+        if (unverifiedGrid) trace?.event("INITIAL_GRID", "UNVERIFIED reason=TIMING_PATTERN")
         val memory = RecoveryMemoryPolicy.current()
         val retention = RecoveryRetentionBudget(minOf(memory.retainedBytes, 8L * 1024 * 1024),
             maxCandidates = 32, workingLimitBytes = minOf(memory.workingBytes, 16L * 1024 * 1024))
@@ -190,7 +194,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 settings.manualQuad != null, budget.stopReason(), timeLimited, internalError)
             trace?.event("FINISH", "reason=$end repairMs=${trace.elapsedMillis - repairStarted} discovered=$count attempts=${retained.attemptedGeometries} " +
                 "incomplete=${retained.searchDiagnostic?.incompleteReasons} failure=$failureReason")
-            return QuickAutoRecoveryResult(recovery, selected?.candidate, assumption, trace?.report(), failureReason)
+            return QuickAutoRecoveryResult(recovery, selected?.candidate, assumption, trace?.report(), failureReason,
+                unverifiedInitialGrid = unverifiedGrid)
         }
 
         fun trial(sample: AutomaticScanSample, policy: RecoveryExecutionPolicy,

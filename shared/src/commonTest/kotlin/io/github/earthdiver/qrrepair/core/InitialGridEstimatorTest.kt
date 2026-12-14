@@ -59,7 +59,12 @@ class InitialGridEstimatorTest {
         assertTrue(!PeriodicityStructure.hasTimingSupport(uniform, estimate))
     }
 
-    private fun render(version: Int, quad: ImageQuad, finders: Boolean = true, size: Int = 400): LumaImage {
+    /**
+     * [timingFlip] inverts every k-th timing module, damaging timing while Finders stay intact;
+     * [bend] displaces the middle smoothly, by up to that many modules, while the corners stay.
+     */
+    private fun render(version: Int, quad: ImageQuad, finders: Boolean = true, size: Int = 400,
+        timingFlip: Int = 0, bend: Double = 0.0): LumaImage {
         val n = 17 + 4 * version
         val h = Homography.fromCorrespondences(listOf(PointD(0.0, 0.0), PointD(n.toDouble(), 0.0),
             PointD(n.toDouble(), n.toDouble()), PointD(0.0, n.toDouble())), quad.asList()).inverse()
@@ -71,13 +76,14 @@ class InitialGridEstimatorTest {
                     return dx == 0 || dy == 0 || dx == 6 || dy == 6 || (dx in 2..4 && dy in 2..4)
                 }
             }
-            if (x == 6 && y in 8..n - 9) return y % 2 == 0
-            if (y == 6 && x in 8..n - 9) return x % 2 == 0
+            if (x == 6 && y in 8..n - 9) return (y % 2 == 0) != (timingFlip > 0 && y % timingFlip == 0)
+            if (y == 6 && x in 8..n - 9) return (x % 2 == 0) != (timingFlip > 0 && x % timingFlip == 0)
             return (x * 17 + y * 11 + x * y) % 7 < 3
         }
         return LumaImage(size, size, IntArray(size * size) { i ->
-            val p = h.map((i % size).toDouble(), (i / size).toDouble())
-            val x = floor(p.x).toInt(); val y = floor(p.y).toInt()
+            val m = h.map((i % size).toDouble(), (i / size).toDouble())
+            val s = kotlin.math.sin(kotlin.math.PI * m.x / n) * kotlin.math.sin(kotlin.math.PI * m.y / n) * bend
+            val x = floor(m.x + s).toInt(); val y = floor(m.y + s).toInt()
             if (x in 0 until n && y in 0 until n && black(x, y)) 12 else 245
         })
     }
@@ -495,6 +501,38 @@ class InitialGridEstimatorTest {
         assertTrue(separate.any { it.startsWith("NATIVE_GROUPING singleSymbol=false") && it.endsWith(" rejected=SEPARATE_DETECTIONS") },
             separate.joinToString("\n"))
         assertTrue("FINDER_FALLBACKS skipped reason=MULTIPLE_UNGROUPED_BOUNDARIES count=2" in separate, separate.joinToString("\n"))
+    }
+
+    @Test fun unverifiedTimingGridIsReturnedOnlyOnRequestAndAfterEveryVerifiedRoute() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        // The bend defeats periodicity, which would otherwise verify the grid without its timing pattern.
+        val damaged = render(5, q, timingFlip = 3, bend = .7)
+        assertNull(InitialGridEstimator.estimate(damaged, listOf(q)), "Without the request the gate is unchanged")
+        val stages = mutableListOf<String>()
+        val unverified = assertNotNull(InitialGridEstimator.estimate(damaged, listOf(q),
+            trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, unverifiedFallback = true))
+        assertEquals(5, unverified.version)
+        val timing = assertNotNull(unverified.unverifiedTimingMismatch)
+        assertTrue(timing > .2 && timing <= .35, "timing=$timing")
+        assertTrue(unverified.autoAssignedFinders.isEmpty(), "An unverified grid never assigns Finder roles")
+        assertEquals(FinderPolarity.UNKNOWN, unverified.confirmedPolarity)
+        val pitch = (326.0 - 30.0) / 37
+        // Corners are unaffected by the bend.
+        unverified.moduleCenterQuad.asList().zip(q.asList()).forEach { (center, corner) ->
+            assertTrue(center.distanceTo(corner) < pitch, "$center is not the module center near $corner")
+        }
+        assertTrue(stages.any { it.startsWith("UNVERIFIED_GRID accepted source=ZXING_CPP version=5 timing=") },
+            stages.joinToString("\n"))
+        // A verified grid always wins, and a timing pattern near chance is never offered.
+        assertEquals(InitialGridEstimator.estimate(render(5, q), listOf(q)),
+            InitialGridEstimator.estimate(render(5, q), listOf(q), unverifiedFallback = true))
+        assertNull(InitialGridEstimator.estimate(render(5, q, timingFlip = 2, bend = .7), listOf(q), unverifiedFallback = true))
+        // Three-Finder hypotheses offer unverified grids too, still last among the routes.
+        val threeFinder = render(3, q, timingFlip = 3, bend = .9)
+        assertNull(InitialGridEstimator.estimate(threeFinder, listOf(q)))
+        val fromFinders = assertNotNull(InitialGridEstimator.estimate(threeFinder, listOf(q), unverifiedFallback = true))
+        assertEquals(InitialGridSource.THREE_FINDER to 3, fromFinders.source to fromFinders.version)
+        assertNotNull(fromFinders.unverifiedTimingMismatch)
     }
 
     @Test fun finderFallbacksAndWindowsReportTheirOutcome() {

@@ -75,7 +75,7 @@ async function runAutomatic(mode='initial'){
  const session=mode==='initial'?{mode,firstRun:!automaticStarted,input:{matrix:clone(state.matrix),settings:clone(state.settings)},reports:[]}:state.automatic;
  if(!session)return;automaticDetailsRequested=false;automaticStarted=true;session.mode=mode;state.automatic=session;state.automaticTrial=null;state.oneTimeSingleSegment=false;
  const settings=clone(session.retrySettings||session.input.settings);if(state.image&&mode==='initial')settings.quad=null;
- const request={retry:mode!=='initial',action:state.image?'quickRecoverImage':'quickRecover',...(state.image?imageRequest(settings):{}),matrix:session.input.matrix,settings,firstRun:session.firstRun,diagnostics:$('automaticDiagnostics').checked,tryOrdinary:!!state.image&&mode==='initial'&&!session.input.matrix,timeLimitMillis:mode==='extended'?20000:undefined,unlimited:mode==='unlimited'};
+ const request={retry:mode!=='initial',action:state.image?'quickRecoverImage':'quickRecover',...(state.image?imageRequest(settings):{}),matrix:session.input.matrix,settings,firstRun:session.firstRun,diagnostics:$('automaticDiagnostics').checked,tryOrdinary:!!state.image&&mode==='initial'&&!session.input.matrix,timeLimitMillis:mode==='extended'?20000:undefined,unlimited:mode==='unlimited',unverifiedGrid:mode!=='initial'&&!!session.unverifiedGrid};
  try{
   if(result)result.needsInspectionRestore=true;
   const res=await call(request,'簡易自動修復');
@@ -95,6 +95,8 @@ async function runAutomatic(mode='initial'){
     state.settings.grid=Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n)));
    }
   }
+  // Retries reuse the returned grid, so they keep reporting that it was not verified.
+  if(res.automatic?.unverifiedInitialGrid)session.unverifiedGrid=true;
   state.automaticTrial=readAutomaticTrial(res)||readAutomaticTrial(res.automatic);
   if(!state.matrix){await detect({recordHistory:false});}
   if(!session.input.matrix){session.input.matrix=clone(state.matrix);session.input.settings=clone(state.settings);}

@@ -45,6 +45,8 @@ internal class InitialImageAnalysis(
     initialSettings: PreprocessSettings,
     boundaries: List<ImageQuad>,
     private val trace: AutomaticScanTrace? = null,
+    /** Quick automatic repair alone may start from a grid whose timing pattern failed verification. */
+    private val unverifiedFallback: Boolean = false,
     private val estimateGrid: ((LumaImage, List<ImageQuad>, RecoveryCancellation) -> InitialGridEstimate?)? = null,
 ) {
     var boundaries = boundaries.toList()
@@ -78,7 +80,7 @@ internal class InitialImageAnalysis(
             initialGrid = if (estimateGrid != null) estimateGrid.invoke(adjusted.luma, boundaries, cancellation)
                 else InitialGridEstimator.estimate(adjusted.luma,
                     boundaries,
-                    cancellation, trace?.gridObserver())
+                    cancellation, trace?.gridObserver(), unverifiedFallback)
         } catch (_: RecoveryCancelledException) {
             // No completed grid is available; the detailed editor remains usable without it.
         }
@@ -185,7 +187,7 @@ internal class ImageImportController(
                     automaticThresholds = true,
                     lockCorners = true,
                     logicalGridAssigned = false,
-                ).withInitialErrorLimits(), native.boundaries, trace, estimateGrid)
+                ).withInitialErrorLimits(), native.boundaries, trace, unverifiedFallback = automaticRepair, estimateGrid = estimateGrid)
                 val automatic = if (standardResult == null) {
                     val gridStarted = trace?.elapsedMillis ?: 0L
                     initialization.initialize(RecoveryCancellation {

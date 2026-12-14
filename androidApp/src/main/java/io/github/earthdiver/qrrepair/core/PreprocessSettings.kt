@@ -100,6 +100,11 @@ data class PreprocessSettings(
     val visibleFinderRole: FinderRole? = null,
     val assumeUtf8ByteSegments: Boolean = false,
     val photographicSource: Boolean = false,
+    /**
+     * Set by [withInitialGrid] for a grid whose timing pattern failed verification. Quick automatic
+     * repair reports it with its result; it is not stored in sessions and never relaxes selection.
+     */
+    val unverifiedInitialGrid: Boolean = false,
 ) {
     val effectiveFormatMismatchLimit: Int?
         get() = ErrorLimitPolicy.format(formatMismatchLimitMode, formatMismatchLimit)
@@ -123,6 +128,7 @@ data class PreprocessSettings(
         manualFinders = estimate?.autoAssignedFinders.orEmpty(),
         logicalGridAssigned = estimate?.autoAssignedFinders?.isNotEmpty() == true,
         confirmedFinderPolarity = estimate?.confirmedPolarity ?: FinderPolarity.UNKNOWN,
+        unverifiedInitialGrid = estimate?.unverifiedTimingMismatch != null,
     )
 
     val logicalQuad: ImageQuad? get() = manualQuad.takeIf { logicalGridAssigned }
