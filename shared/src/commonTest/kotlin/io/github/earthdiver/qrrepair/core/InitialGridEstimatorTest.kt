@@ -6,6 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class InitialGridEstimatorTest {
@@ -533,6 +534,41 @@ class InitialGridEstimatorTest {
         val fromFinders = assertNotNull(InitialGridEstimator.estimate(threeFinder, listOf(q), unverifiedFallback = true))
         assertEquals(InitialGridSource.THREE_FINDER to 3, fromFinders.source to fromFinders.version)
         assertNotNull(fromFinders.unverifiedTimingMismatch)
+    }
+
+    @Test fun separateDetectionsNeverFallBackToAnUnverifiedGrid() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val single = render(5, q, timingFlip = 3, bend = .7)
+        // Two equally damaged symbols side by side: either one could be offered first.
+        val pair = LumaImage(800, 400, IntArray(800 * 400) { i -> single.pixels[(i / 800) * 400 + (i % 800) % 400] })
+        val right = q.asList().map { PointD(it.x + 400, it.y) }.let { ImageQuad(it[0], it[1], it[2], it[3]) }
+        for (boundaries in listOf(listOf(q, right), listOf(right, q))) {
+            val stages = mutableListOf<String>()
+            assertNull(InitialGridEstimator.estimate(pair, boundaries,
+                trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, unverifiedFallback = true))
+            assertTrue(stages.any { it.startsWith("UNVERIFIED_GRID none reason=MULTIPLE_UNGROUPED_BOUNDARIES count=2 offers=2") },
+                stages.joinToString("\n"))
+        }
+    }
+
+    @Test fun differentUnverifiedGridsWithCloseScoresAreAmbiguous() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        fun grid(version: Int, shift: Double = 0.0) = InitialGridEstimate(version,
+            q.asList().map { PointD(it.x + shift, it.y) }.let { ImageQuad(it[0], it[1], it[2], it[3]) },
+            InitialGridSource.ZXING_CPP, unverifiedTimingMismatch = .3)
+        fun resolve(vararg offers: Pair<InitialGridEstimate, Double>) =
+            UnverifiedGrids().apply { offers.forEach { (e, score) -> offer(e, score) } }.resolve()
+        val pitch = 296.0 / 36
+        // A different version or a shift of a whole module within the margin leaves no usable grid.
+        for (rival in listOf(grid(4), grid(5, pitch))) {
+            val (best, competing) = resolve(grid(5) to .10, rival to .12)
+            assertNull(best); assertSame(rival, competing?.estimate)
+        }
+        // The same grid offered twice, or a different grid outside the margin, keeps the best offer.
+        for (other in listOf(grid(5, .3 * pitch) to .11, grid(4) to .14)) {
+            val (best, competing) = resolve(grid(5) to .10, other)
+            assertEquals(grid(5), best?.estimate); assertNull(competing)
+        }
     }
 
     @Test fun finderFallbacksAndWindowsReportTheirOutcome() {

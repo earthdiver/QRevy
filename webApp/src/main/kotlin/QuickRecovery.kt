@@ -61,7 +61,8 @@ internal object QuickRecovery {
                 checkpoints.publish(recovery.entries.map{it.candidate}){include->
                     ResultInspection.clear()
                     ImageRecovery.formatResult(recovery,initial,s,o,
-                        QuickAutoRecoveryResult(recovery,failureReason=QuickAutoFailureReason.INTERRUPTED),include,checkpoint=true)
+                        QuickAutoRecoveryResult(recovery,failureReason=QuickAutoFailureReason.INTERRUPTED,
+                            unverifiedInitialGrid=QuickAutoRecovery.startsFromUnverifiedGrid(s,text)),include,checkpoint=true)
                 }
             } finally { presentationMillis+=System.nanoTime()/1_000_000-started }
         })else null

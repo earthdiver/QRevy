@@ -15,18 +15,37 @@ data class InitialGridEstimate(
     val unverifiedTimingMismatch: Double? = null,
 )
 
-/** Keeps the best-scoring unverified grid offered by any route; scores are heuristics. */
+/**
+ * Collects unverified grids offered by every route. The best-scoring offer is usable only when no
+ * different grid scores within the same ambiguity margin as verified boundaries; scores are heuristics.
+ */
 internal class UnverifiedGrids {
-    var best: InitialGridEstimate? = null
-        private set
-    var bestScore = Double.MAX_VALUE
-        private set
-    var offers = 0
-        private set
+    class Offer(val estimate: InitialGridEstimate, val score: Double)
+    val offers = mutableListOf<Offer>()
 
-    fun offer(estimate: InitialGridEstimate, score: Double) {
-        offers++
-        if (score < bestScore) { best = estimate; bestScore = score }
+    fun offer(estimate: InitialGridEstimate, score: Double) { offers += Offer(estimate, score) }
+
+    /** The best offer, or null with the competing offer when another grid is within the margin. */
+    fun resolve(): Pair<Offer?, Offer?> {
+        val best = offers.minByOrNull { it.score } ?: return null to null
+        val rival = offers.firstOrNull { it !== best && it.score - best.score < AMBIGUITY_MARGIN &&
+            !sameGrid(it.estimate, best.estimate) }
+        return (if (rival == null) best else null) to rival
+    }
+
+    companion object {
+        const val AMBIGUITY_MARGIN = .03
+
+        /** Same version and every corner, in the same logical order, within half a module. */
+        fun sameGrid(a: InitialGridEstimate, b: InitialGridEstimate): Boolean {
+            if (a.version != b.version) return false
+            val pa = a.moduleCenterQuad.asList(); val pb = b.moduleCenterQuad.asList()
+            val intervals = (16 + 4 * a.version).toDouble()
+            return (0..3).all { k ->
+                val pitch = minOf(pa[k].distanceTo(pa[(k + 1) % 4]), pa[k].distanceTo(pa[(k + 3) % 4])) / intervals
+                pitch.isFinite() && pitch > 0 && pa[k].distanceTo(pb[k]) <= .5 * pitch
+            }
+        }
     }
 }
 
@@ -66,10 +85,24 @@ object InitialGridEstimator {
             estimateFromFinders(image, finders, cancellation, trace, accepts, unverified) else null
         if (verified != null || unverified == null) return verified
         // Lowest priority: Finders agreed but timing failed. Repair must still verify the result.
-        val fallback = unverified.best?.takeIf(accepts)
-        trace?.record("UNVERIFIED_GRID", if (fallback == null) "none offers=${unverified.offers}" else
+        val offers = unverified.offers.size
+        trace?.let { t -> unverified.offers.forEach { o -> t.record("UNVERIFIED_GRID", "offer source=${o.estimate.source} " +
+            "version=${o.estimate.version} score=${diagnosticNumber(o.score)} corners=${o.estimate.moduleCenterQuad.asList()}") } }
+        // Separate detections that could not be grouped may be different symbols, as in the verified routes.
+        if (boundaries.size > 1) {
+            trace?.record("UNVERIFIED_GRID", "none reason=MULTIPLE_UNGROUPED_BOUNDARIES count=${boundaries.size} offers=$offers")
+            return null
+        }
+        val (best, rival) = unverified.resolve()
+        if (rival != null) {
+            trace?.record("UNVERIFIED_GRID", "none reason=AMBIGUOUS offers=$offers " +
+                "versions=${listOfNotNull(unverified.offers.minByOrNull { it.score }, rival).map { it.estimate.version }}")
+            return null
+        }
+        val fallback = best?.estimate?.takeIf(accepts)
+        trace?.record("UNVERIFIED_GRID", if (fallback == null) "none offers=$offers" else
             "accepted source=${fallback.source} version=${fallback.version} " +
-                "timing=${diagnosticNumber(fallback.unverifiedTimingMismatch ?: 0.0)} offers=${unverified.offers}")
+                "timing=${diagnosticNumber(fallback.unverifiedTimingMismatch ?: 0.0)} offers=$offers")
         return fallback
     }
 
@@ -306,13 +339,14 @@ object InitialGridEstimator {
         val windowed = estimateInImage(LumaImage(width, height, pixels), emptyList(), cancellation, trace,
             unverified = local).also { _ ->
             // Map a window's unverified grid back; the same outside-image rule applies below.
-            local?.best?.let { e ->
+            local?.offers?.forEach { o ->
+                val e = o.estimate
                 val q = e.moduleCenterQuad.asList().map { PointD(it.x + left, it.y + top) }
                 val d = 17 + 4 * e.version
                 val pitch = (q[0].distanceTo(q[1]) + q[0].distanceTo(q[3])) / (2.0 * (d - 1))
                 if (q.none { it.x < -1.5 * pitch || it.y < -1.5 * pitch ||
                         it.x > image.width - 1 + 1.5 * pitch || it.y > image.height - 1 + 1.5 * pitch })
-                    unverified.offer(e.copy(moduleCenterQuad = ImageQuad(q[0], q[1], q[2], q[3])), local.bestScore)
+                    unverified.offer(e.copy(moduleCenterQuad = ImageQuad(q[0], q[1], q[2], q[3])), o.score)
             }
         } ?: run {
             trace?.record("WINDOW_CHECK", "margin=$margin fill=$fill rejected reason=NO_GRID")

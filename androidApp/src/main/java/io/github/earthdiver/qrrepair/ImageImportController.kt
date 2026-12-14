@@ -36,6 +36,8 @@ internal data class PreparedImageImport(
     val standardResult: Result?,
     val initialization: InitialImageAnalysis,
     val automaticResult: QuickAutoRecoveryResult? = null,
+    /** Settings for quick-repair retries; [settings] and [initialGrid] serve detailed analysis. */
+    val automaticSettings: PreprocessSettings = settings,
 )
 
 /** A null estimate is cached too. Ordinary scans defer this work until detailed analysis is opened. */
@@ -46,7 +48,7 @@ internal class InitialImageAnalysis(
     boundaries: List<ImageQuad>,
     private val trace: AutomaticScanTrace? = null,
     /** Quick automatic repair alone may start from a grid whose timing pattern failed verification. */
-    private val unverifiedFallback: Boolean = false,
+    val unverifiedFallback: Boolean = false,
     private val estimateGrid: ((LumaImage, List<ImageQuad>, RecoveryCancellation) -> InitialGridEstimate?)? = null,
 ) {
     var boundaries = boundaries.toList()
@@ -187,7 +189,7 @@ internal class ImageImportController(
                     automaticThresholds = true,
                     lockCorners = true,
                     logicalGridAssigned = false,
-                ).withInitialErrorLimits(), native.boundaries, trace, unverifiedFallback = automaticRepair, estimateGrid = estimateGrid)
+                ).withInitialErrorLimits(), native.boundaries, trace, unverifiedFallback = automaticRepair && standardResult == null, estimateGrid = estimateGrid)
                 val automatic = if (standardResult == null) {
                     val gridStarted = trace?.elapsedMillis ?: 0L
                     initialization.initialize(RecoveryCancellation {
@@ -205,8 +207,9 @@ internal class ImageImportController(
                         } else it
                     } else null
                 } else null
-                val result = PreparedImageImport(p, adjusted, initialization.settings, initialization.initialGrid,
-                    standardResult, initialization, automatic)
+                val result = PreparedImageImport(p, adjusted, initialization.settings.forDetailedEditor(),
+                    initialization.initialGrid?.takeIf { it.unverifiedTimingMismatch == null },
+                    standardResult, initialization, automatic, automaticSettings = initialization.settings)
                 if (token != currentGeneration()) {
                     p.bitmap.recycle()
                     if (adjusted !== p) adjusted.bitmap.recycle()

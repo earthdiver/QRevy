@@ -154,7 +154,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         trace?.event("INPUT", "size=${image.width}x${image.height} version=${settings.version} " +
             "logicalAssigned=${settings.logicalGridAssigned} polarity=${settings.confirmedFinderPolarity} " +
             "quad=${settings.manualQuad} uniformRegions=${settings.useUniformRegionUnknowns} timeLimits=${budget.timeLimitsEnabled}")
-        val unverifiedGrid = !textMatrix && settings.unverifiedInitialGrid && settings.manualQuad != null
+        val unverifiedGrid = startsFromUnverifiedGrid(settings, textMatrix)
         if (unverifiedGrid) trace?.event("INITIAL_GRID", "UNVERIFIED reason=TIMING_PATTERN")
         val memory = RecoveryMemoryPolicy.current()
         val retention = RecoveryRetentionBudget(minOf(memory.retainedBytes, 8L * 1024 * 1024),
@@ -498,6 +498,10 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
     }
 
     companion object {
+        /** Image repair from these settings starts from an unverified initial grid; every result reports it. */
+        fun startsFromUnverifiedGrid(settings: PreprocessSettings, textMatrix: Boolean = false): Boolean =
+            !textMatrix && settings.unverifiedInitialGrid && settings.manualQuad != null
+
         private val payloadAssumptions = listOf(AutomaticScanAssumption.NONE, AutomaticScanAssumption.UTF8,
             AutomaticScanAssumption.SINGLE_SEGMENT, AutomaticScanAssumption.UTF8_SINGLE_SEGMENT)
 

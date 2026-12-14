@@ -56,6 +56,16 @@ internal object ImageRecovery {
         val landmarks=(0 until size/5).map { i -> WarpLandmark(PointD(Interop.item(w,i*5),Interop.item(w,i*5+1)),PointD(Interop.item(w,i*5+2),Interop.item(w,i*5+3)),Interop.item(w,i*5+4)) }
         return g.copy(model=GeometryModel.THIN_PLATE_SPLINE,warp=ThinPlateWarp(landmarks)).reanchored()
     }
+    /**
+     * Detailed analysis never starts from an unverified grid, so it receives the state of a failed
+     * estimate; quick-repair retries keep the grid through retrySettings.
+     */
+    internal fun editorState(s: PreprocessSettings,input: QrMatrix): Map<String,Any?> {
+        val editor=s.forDetailedEditor()
+        return mapOf("editorInput" to matrixJson(if(editor===s)input else QrMatrix(17+4*editor.version)),
+            "editorSettings" to settingsJson(editor),"retrySettings" to settingsJson(s))
+    }
+
     fun grid(g: GridGeometry)=(0 until g.dimension*g.dimension).map { i -> g.moduleToImage((i%g.dimension).toDouble(),(i/g.dimension).toDouble()).let { listOf(it.x,it.y) } }
     fun warp(g: GridGeometry)=g.warp?.landmarks?.flatMap { listOf(it.position.x,it.position.y,it.displacement.x,it.displacement.y,it.smoothing) }
     fun curve(o: JSObject): Any {
@@ -142,7 +152,7 @@ internal object ImageRecovery {
             val context=io.github.earthdiver.qrrepair.RecoveryDiagnosticContext(r.entries.size,r.searchDiagnostic?.coverageComplete!=true,r.candidatesTruncated,r.searchDiagnostic,selectedEntry,selectedCandidateNumber=selectedIndex+1,discoveredCandidates=r.discoveredCandidates,aggregatesTrials=true,trialCount=r.attemptedGeometries,searchSummaryShownSeparately=true)
             val diagnosticReport=selectedEntry?.let{presenter.candidateReport(it.candidate,it.attempt.hypothesis.geometry,context)}?:r.bestFailure?.let{presenter.failureReport(it,best?.hypothesis?.geometry,context)}
             val diagnostic=diagnosticReport?.fullText().orEmpty()
-            val automaticState=if(automatic==null)emptyMap()else mapOf("automatic" to mapOf("selectedIndex" to r.entries.indexOfFirst{it.candidate===automatic.selected},"failureReason" to automatic.failureReason?.name,"report" to automatic.diagnosticReport,"timeLimitsEnabled" to !o.bool("unlimited"),"unverifiedInitialGrid" to automatic.unverifiedInitialGrid),"input" to matrixJson(best?.matrix?:input),"settings" to settingsJson(s)) + (best?.let { QuickRecovery.historyState(s,it,r.profile) }?:emptyMap()) + mapOf("editorInput" to matrixJson(input),"editorSettings" to settingsJson(s))
+            val automaticState=if(automatic==null)emptyMap()else mapOf("automatic" to mapOf("selectedIndex" to r.entries.indexOfFirst{it.candidate===automatic.selected},"failureReason" to automatic.failureReason?.name,"report" to automatic.diagnosticReport,"timeLimitsEnabled" to !o.bool("unlimited"),"unverifiedInitialGrid" to automatic.unverifiedInitialGrid),"input" to matrixJson(best?.matrix?:input),"settings" to settingsJson(s)) + (best?.let { QuickRecovery.historyState(s,it,r.profile) }?:emptyMap()) + editorState(s,input)
             return mapOf("candidates" to r.entries.mapIndexedNotNull { i,entry -> if(!includeCandidate(entry.candidate))null else Bridge.candidate(entry.attempt.matrix,entry.candidate) { diagnostic(i) }+mapOf("input" to matrixJson(entry.attempt.matrix),"quad" to quadJson(entry.attempt.hypothesis.geometry.moduleCenterQuad()),"grid" to grid(entry.attempt.hypothesis.geometry)) + if(automatic!=null)QuickRecovery.historyState(s,entry.attempt,entry.profile)else emptyMap() },
                 "nextAction" to if(r.entries.isEmpty())failureNextAction(best?.matrix?:input,r.bestFailure,r.searchDiagnostic) else null,"retryAvailable" to (r.searchDiagnostic?.singleSegmentRetryAvailable==true),"retryPromptEligible" to retryPromptEligible(s,r.searchDiagnostic,Interop.stopped(o.obj("stop"))),"summary" to resultSummary(r.entries.map { it.candidate },presenter.searchResultDescription(context),selectedEntry?.candidate),"diagnosticReport" to diagnosticJson(diagnosticReport),"tailAvailable" to tailAvailable(r.entries.isNotEmpty(),r.bestFailure,r.searchDiagnostic),"diagnostic" to diagnostic,"failure" to unverifiedBody(best?.matrix?:input,r.bestFailure),"failureFormat" to r.bestFailure?.let{mapOf("dataDisplay" to recoveryDataDisplayDefaults(false),"version" to ((best?.matrix?:input).dimension-17)/4,"ecc" to it.ecLevel.name,"mask" to it.dataMask)},"formatAttempts" to r.attemptedGeometries) + automaticState
         }

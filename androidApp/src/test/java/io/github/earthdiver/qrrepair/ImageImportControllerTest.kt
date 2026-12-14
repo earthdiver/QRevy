@@ -164,6 +164,7 @@ class ImageImportControllerTest {
         assertEquals(2, reads)
         assertEquals(1, estimates)
         assertNull(result.automaticResult)
+        assertFalse(result.initialization.unverifiedFallback)
         assertFalse(result.settings.useUniformRegionUnknowns)
         assertTrue(result.initialization.initialized)
         assertFalse(result.source.bitmap.isRecycled)
@@ -187,6 +188,8 @@ class ImageImportControllerTest {
         assertSame(nativeResult, result.standardResult)
         assertEquals(0, estimates)
         assertFalse(result.initialization.initialized)
+        // Detailed analysis after a direct read never starts from an unverified grid.
+        assertFalse(result.initialization.unverifiedFallback)
         result.initialization.initialize()
         result.initialization.initialize()
         assertEquals(1, estimates)
@@ -219,10 +222,40 @@ class ImageImportControllerTest {
         assertEquals(1, estimates)
         assertEquals(1, calls)
         assertSame(grid, result.initialGrid)
+        assertTrue(result.initialization.unverifiedFallback)
         assertSame(result.settings, result.initialization.settings)
+        assertSame(result.settings, result.automaticSettings)
         assertTrue(result.settings.useUniformRegionUnknowns)
         assertFalse(result.settings.distortionCorrection)
         assertEquals(0, result.settings.knownBitErrorLimit)
+        result.source.bitmap.recycle()
+    }
+
+    @Test fun failedRepairFromAnUnverifiedGridKeepsItForRetriesButNotForDetailedAnalysis() {
+        val callbacks = ArrayDeque<() -> Unit>()
+        var imported: PreparedImageImport? = null
+        val quad = ImageQuad(PointD(1.0, 1.0), PointD(30.0, 1.0), PointD(30.0, 30.0), PointD(1.0, 30.0))
+        val grid = InitialGridEstimate(2, quad, InitialGridSource.ZXING_CPP, unverifiedTimingMismatch = .3)
+        val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
+            Executor { it.run() }, { callbacks.addLast(it) }, { 1 }, { false }, {}, { throw AssertionError(it) },
+            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
+            estimateGrid = { _, _, _ -> grid },
+            automaticScan = { _, saved, _ ->
+                assertEquals(quad, saved.manualQuad)
+                assertTrue(saved.unverifiedInitialGrid)
+                QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), unverifiedInitialGrid = true)
+            })
+        controller.prepare(1, bitmap(), null, ImageAdjustment()) { imported = it }
+        while (callbacks.isNotEmpty()) callbacks.removeFirst().invoke()
+        val result = requireNotNull(imported)
+        assertEquals(quad, result.automaticSettings.manualQuad)
+        assertTrue(result.automaticSettings.unverifiedInitialGrid)
+        assertNull(result.initialGrid)
+        assertNull(result.settings.manualQuad)
+        assertFalse(result.settings.unverifiedInitialGrid)
+        assertEquals(1, result.settings.version)
+        assertTrue(result.settings.useUniformRegionUnknowns)
+        assertEquals(result.automaticSettings.lmCorrectionEnabled, result.settings.lmCorrectionEnabled)
         result.source.bitmap.recycle()
     }
 

@@ -85,7 +85,7 @@ async function runAutomatic(mode='initial'){
   if(editorSettings){
    const manualQuad=state.settings.quad;
    state.settings={...state.settings,...clone(editorSettings)};
-   session.retrySettings={...session.input.settings,...clone(editorSettings)};
+   session.retrySettings={...session.input.settings,...clone(res.retrySettings||editorSettings)};
    if(state.image&&editorSettings.quad)state.settings.gridReference=true;
    // A failed estimate still needs editable corners in detailed analysis.
    // Keep the engine's retry settings separate from this manual fallback.

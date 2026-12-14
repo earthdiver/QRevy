@@ -60,7 +60,8 @@ internal class AutomaticRepairDiagnosticSession(
             recover(image, extendedSettings, budget)
         } catch (_: RecoveryCancelledException) {
             QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), diagnosticReport = trace.report(),
-                failureReason = if (stopped()) QuickAutoFailureReason.INTERRUPTED else QuickAutoFailureReason.TIME_LIMIT)
+                failureReason = if (stopped()) QuickAutoFailureReason.INTERRUPTED else QuickAutoFailureReason.TIME_LIMIT,
+                unverifiedInitialGrid = QuickAutoRecovery.startsFromUnverifiedGrid(extendedSettings, textMatrix))
         }
         trace.event("EXTENDED_RETRY", "END failure=${result.failureReason} selected=${result.selected != null}")
         val report = trace.report()

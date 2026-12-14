@@ -152,6 +152,20 @@ class AutomaticRepairDiagnosticSessionTest {
         assertTrue(trace.report().contains("INITIAL_GRID:"))
     }
 
+    @Test fun cancelledRetryFromAnUnverifiedGridStillReportsIt() {
+        val unverified = PreprocessSettings().withInitialGrid(estimate.copy(unverifiedTimingMismatch = .3))
+        for (settings in listOf(unverified, PreprocessSettings().withInitialGrid(estimate))) {
+            val session = AutomaticRepairDiagnosticSession(image, settings, "baseline")
+            val result = session.extend(AutomaticScanTrace(), { true },
+                estimateGrid = { _, _, _, _ -> error("Completed initial geometry must be reused") },
+                recover = { _, _, _ -> throw RecoveryCancelledException() })
+            assertEquals(QuickAutoFailureReason.INTERRUPTED, result.result.failureReason)
+            assertEquals(settings.unverifiedInitialGrid, result.result.unverifiedInitialGrid)
+            // Detailed analysis receives no unverified grid from a retry either.
+            assertNull(result.settings.forDetailedEditor().manualQuad.takeIf { settings.unverifiedInitialGrid })
+        }
+    }
+
     @Test fun existingGridIsReusedWithoutEstimation() {
         val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings().withInitialGrid(estimate), "baseline")
         val retry = session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation.NONE) { _, _, _, _ ->

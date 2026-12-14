@@ -2250,7 +2250,7 @@ class MainActivity : Activity() {
             } else {
                 val automatic = result.automaticResult
                 automatic?.let {
-                    automaticDiagnostic = AutomaticRepairDiagnosticSession(adjusted.luma, result.settings, it.diagnosticReport.orEmpty(),
+                    automaticDiagnostic = AutomaticRepairDiagnosticSession(adjusted.luma, result.automaticSettings, it.diagnosticReport.orEmpty(),
                         result.initialization.boundaries,
                         boundaryDetectionComplete = result.initialization.boundaryDetectionComplete)
                 }
@@ -2363,8 +2363,9 @@ class MainActivity : Activity() {
                 if (isDestroyed || token != workGeneration.get() || prepared !== inputSource || automaticDiagnostic !== session)
                     return@runOnUiThread
                 val extension = extended.getOrNull()
-                if (extension != null && preprocessSettings != extension.settings) {
-                    preprocessSettings = extension.settings
+                val extensionSettings = extension?.settings?.forDetailedEditor()
+                if (extensionSettings != null && preprocessSettings != extensionSettings) {
+                    preprocessSettings = extensionSettings
                     savedCellEditState = null
                     pendingInitialAnalysis = null
                     recordPreprocessHistory(preprocessSettings, ui("延長時の格子推定", "Grid estimated during extended repair"))

@@ -133,6 +133,10 @@ data class PreprocessSettings(
 
     val logicalQuad: ImageQuad? get() = manualQuad.takeIf { logicalGridAssigned }
 
+    /** Detailed analysis never starts from an unverified grid; quick repair and its retries keep it. */
+    fun forDetailedEditor(): PreprocessSettings = if (!unverifiedInitialGrid) this
+        else withInitialGrid(null).copy(lmCorrectionEnabled = lmCorrectionEnabled)
+
     /** Detach collection inputs before submitting work to a background executor. */
     fun recoverySnapshot(): PreprocessSettings = copy(
         unknownColorClusters = unknownColorClusters.toList(),
