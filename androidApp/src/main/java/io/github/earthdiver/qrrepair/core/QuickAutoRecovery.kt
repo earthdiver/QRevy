@@ -105,6 +105,8 @@ data class QuickAutoRecoveryResult(
     val assumption: AutomaticScanAssumption? = null,
     val diagnosticReport: String? = null,
     val failureReason: QuickAutoFailureReason? = null,
+    /** Sampling origin for the selected candidate, separate from the original editor image. */
+    val contrastGrid: InitialGridEstimate? = null,
     /** The repaired grid started from an unverified initial grid; selection was not relaxed. */
     val unverifiedInitialGrid: Boolean = false,
 )
@@ -131,6 +133,60 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         onPartialResult: ((AutoRecoveryResult) -> Unit)? = null): QuickAutoRecoveryResult =
         runInternal(image, settings.copy(useUniformRegionUnknowns = true), budget, textMatrix = false, onPartialResult = onPartialResult)
 
+    /** A fresh import may spend unused repair time on corrected pixels. Never replace evidence
+     * from the original pass or apply corrected thresholds to the editable image. */
+    internal fun retryLocalContrast(original: QuickAutoRecoveryResult, image: LumaImage,
+        settings: PreprocessSettings, budget: AutomaticScanBudget,
+        detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): QuickAutoRecoveryResult {
+        if (original.selected != null || original.recovery.entries.isNotEmpty() ||
+            original.recovery.discoveredCandidates != RecoveryDiscoveryCount.Exact(0) ||
+            original.failureReason == QuickAutoFailureReason.INTERNAL_ERROR ||
+            original.failureReason == QuickAutoFailureReason.INTERRUPTED ||
+            budget.stopped() || !LocalGridSearch.supports(image) ||
+            settings.preRecoveryEdits.isNotEmpty() || settings.preRecoveryPrioritySearch.isNotEmpty()) return original
+        val stop = RecoveryCancellation { budget.stopped() }
+        val trace = budget.trace
+        trace?.event("CONTRAST_RETRY", "START remainingMs=${budget.remainingMillis}")
+        fun keepOriginal(): QuickAutoRecoveryResult {
+            val failure = when (budget.stopReason()) {
+                "STOP_REQUESTED" -> QuickAutoFailureReason.INTERRUPTED
+                "TOTAL_TIME_LIMIT" -> QuickAutoFailureReason.TIME_LIMIT
+                else -> original.failureReason
+            }
+            trace?.event("CONTRAST_RETRY", "END selected=false failure=$failure")
+            return original.copy(failureReason = failure, diagnosticReport = trace?.report())
+        }
+        try {
+            val corrected = LocalGridSearch.normalize(image, false, stop)
+            stop.check()
+            val detected = detect(corrected, stop)
+            stop.check()
+            // Multiple corrected detections require the shared single-symbol grouping gate.
+            // Never accept a periodicity fallback over ungrouped corrected boundaries.
+            val grid = InitialGridEstimator.estimate(corrected, detected.boundaries, stop, trace?.gridObserver(),
+                unverifiedFallback = detected.boundaries.size <= 1) ?: return keepOriginal()
+            if (detected.boundaries.size > 1 && grid.source != InitialGridSource.ZXING_CPP) return keepOriginal()
+            val histogram = IntArray(256)
+            for (y in 0 until corrected.height) {
+                stop.check()
+                for (x in 0 until corrected.width) histogram[corrected.pixels[y * corrected.width + x]]++
+            }
+            val tones = InitialThresholdEstimator.estimateLuminanceHistogram(histogram)
+            val trial = settings.withInitialGrid(grid.copy(preprocessing = GridPreprocessing.LOCAL_CONTRAST,
+                backend = if (grid.source == InitialGridSource.ZXING_CPP) detected.backend else grid.backend))
+                .copy(blackMax = tones?.blackMax ?: 96, whiteMin = tones?.whiteMin ?: 160,
+                    provisionalBlackMax = tones?.blackMax ?: 96, provisionalWhiteMin = tones?.whiteMin ?: 160,
+                    unknownColorClusters = emptyList(), lmCorrectionEnabled = settings.lmCorrectionEnabled)
+                .withInitialErrorLimits()
+            trace?.event("CONTRAST_RETRY", "sampling=LOCAL_CONTRAST grid=${trial.initialGridEstimate}")
+            val result = run(corrected, trial, budget)
+            if (result.selected != null) return result.copy(contrastGrid = trial.initialGridEstimate)
+        } catch (_: RecoveryCancelledException) {
+            // The original result is still available.
+        }
+        return keepOriginal()
+    }
+
     /** The rendered TXT grid has exact cell positions; only explicit stars authorize assignments. */
     fun runTextMatrix(image: LumaImage, settings: PreprocessSettings,
         budget: AutomaticScanBudget = AutomaticScanBudget(),
@@ -155,7 +211,10 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             "logicalAssigned=${settings.logicalGridAssigned} polarity=${settings.confirmedFinderPolarity} " +
             "quad=${settings.manualQuad} uniformRegions=${settings.useUniformRegionUnknowns} timeLimits=${budget.timeLimitsEnabled}")
         val unverifiedGrid = startsFromUnverifiedGrid(settings, textMatrix)
-        if (unverifiedGrid) trace?.event("INITIAL_GRID", "UNVERIFIED reason=TIMING_PATTERN")
+        if (unverifiedGrid) {
+            val reason = settings.initialGridEstimate?.takeIf { it.unverifiedTimingMismatch == null }?.method ?: "TIMING_PATTERN"
+            trace?.event("INITIAL_GRID", "UNVERIFIED reason=$reason")
+        }
         val memory = RecoveryMemoryPolicy.current()
         val retention = RecoveryRetentionBudget(minOf(memory.retainedBytes, 8L * 1024 * 1024),
             maxCandidates = 32, workingLimitBytes = minOf(memory.workingBytes, 16L * 1024 * 1024))
@@ -500,7 +559,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
     companion object {
         /** Image repair from these settings starts from an unverified initial grid; every result reports it. */
         fun startsFromUnverifiedGrid(settings: PreprocessSettings, textMatrix: Boolean = false): Boolean =
-            !textMatrix && settings.unverifiedInitialGrid && settings.manualQuad != null
+            !textMatrix && settings.startsFromUnverifiedGrid && settings.manualQuad != null
 
         private val payloadAssumptions = listOf(AutomaticScanAssumption.NONE, AutomaticScanAssumption.UTF8,
             AutomaticScanAssumption.SINGLE_SEGMENT, AutomaticScanAssumption.UTF8_SINGLE_SEGMENT)

@@ -7,6 +7,46 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QuickAutoRecoveryTest {
+    @Test fun correctedSamplingKeepsTheOriginalImageAndRequiresUnusedTimeAndNoCandidates() {
+        val payload = "LOCAL CONTRAST 42"
+        val code = Encoder.encode(payload, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 3)).matrix
+        val pitch = 8
+        val size = (code.width + 8) * pitch
+        val image = LumaImage(size, size, IntArray(size * size) { i ->
+            val x = i % size / pitch - 4
+            val y = i / size / pitch - 4
+            val dark = x in 0 until code.width && y in 0 until code.width && code[x, y].toInt() == 1
+            (if (dark) 15 else 115) + 130 * (i % size) / size
+        })
+        val pixels = image.pixels.copyOf()
+        val settings = PreprocessSettings(photographicSource = true, automaticThresholds = true).withInitialGrid(null)
+        val engine = QuickAutoRecovery()
+        var now = 0L
+        val budget = AutomaticScanBudget(clockMillis = { now })
+        val missing = engine.run(image, settings, budget)
+        assertNull(missing.selected)
+        val recovered = engine.retryLocalContrast(missing, image, settings, budget) { corrected, _ ->
+            assertFalse(corrected.pixels.contentEquals(pixels))
+            GridBoundaries(emptyList(), GridDetectionBackend.ZXING_JAVA)
+        }
+        assertEquals(payload, recovered.selected?.text)
+        assertEquals(GridPreprocessing.LOCAL_CONTRAST, recovered.contrastGrid?.preprocessing)
+        assertArrayEquals(pixels, image.pixels)
+        assertNull(settings.manualQuad)
+        fun untouched(result: QuickAutoRecoveryResult) = assertSame(result,
+            engine.retryLocalContrast(result, image, settings, budget) { _, _ -> error("Unexpected second scan") })
+        untouched(recovered)
+        untouched(recovered.copy(selected = null))
+        untouched(missing.copy(recovery = missing.recovery.copy(discoveredCandidates = RecoveryDiscoveryCount.AtLeast(0))))
+        val interrupted = engine.retryLocalContrast(missing, image, settings, budget) { _, _ ->
+            now = AutomaticScanBudget.REPAIR_MILLIS
+            GridBoundaries(emptyList(), GridDetectionBackend.UNKNOWN)
+        }
+        assertEquals(QuickAutoFailureReason.TIME_LIMIT, interrupted.failureReason)
+        assertSame(missing.recovery, interrupted.recovery)
+        untouched(missing)
+    }
+
     @Test fun automaticImageRepairErasesUniformDamageAndRetainsTheChoiceInItsResult() {
         val payload = "AUTOMATIC OCCLUSION"
         val code = Encoder.encode(payload, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 3)).matrix
@@ -79,7 +119,7 @@ class QuickAutoRecoveryTest {
         assertTrue(result.unverifiedInitialGrid)
         assertTrue(result.diagnosticReport!!, result.diagnosticReport!!.contains("INITIAL_GRID: UNVERIFIED reason=TIMING_PATTERN"))
         // A verified grid is not labelled, and a missing grid has nothing to label.
-        assertFalse(settings.withInitialGrid(estimate.copy(unverifiedTimingMismatch = null)).unverifiedInitialGrid)
+        assertFalse(settings.withInitialGrid(estimate.copy(unverifiedTimingMismatch = null, validation = GridValidation.VERIFIED)).unverifiedInitialGrid)
         assertFalse(QuickAutoRecovery().run(image, settings.withInitialGrid(null), AutomaticScanBudget(clockMillis = { 0L }))
             .unverifiedInitialGrid)
     }

@@ -24,6 +24,7 @@ internal object QuickRecovery {
         var s=settings(o.obj("settings"))
         val img:LumaImage
         val initial:QrMatrix
+        var allowContrast=false
         if(text){
             initial=readMatrix(o.obj("matrix"))
             val n=initial.dimension;val size=(n+8)*8
@@ -47,7 +48,10 @@ internal object QuickRecovery {
                 s=prepareImageSettings(s,RecoveryCancellation{budget.stopped()},retry=o.bool("retry"),
                     thresholds={InitialThresholdEstimator.estimate(adjustedBitmap(o))},
                     colors={InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))},
-                    estimateGrid={cancellation->BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,trace?.gridObserver(),unverifiedFallback=true,
+                    estimateGrid={cancellation->
+                        val detected=ImageRecovery.boundaryDetection(o,img,cancellation)
+                        allowContrast=!o.bool("retry")&&detected.boundaries.size<=1
+                        BrowserInitialGridEstimator.estimate(img,detected,cancellation,trace?.gridObserver(),unverifiedFallback=true,boundedImport=true,
                         detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)})
             }else if(o.bool("retry")&&o.bool("unverifiedGrid")){
                 // A retry reuses the earlier grid from its settings; keep reporting that it was unverified.
@@ -68,7 +72,7 @@ internal object QuickRecovery {
             } finally { presentationMillis+=System.nanoTime()/1_000_000-started }
         })else null
         val result=if(text)QuickAutoRecovery().runTextMatrix(img,s,budget,partial)
-            else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial)
+            else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial,allowContrast=allowContrast)
         ResultInspection.clear()
         return ImageRecovery.formatResult(result.recovery,initial,s,o,result)
     }
@@ -97,9 +101,13 @@ internal object QuickRecovery {
 
     /** Preserve a missing grid's preparation timeout when repair receives a fresh allowance. */
     internal fun runPreparedImage(image:LumaImage,settings:PreprocessSettings,
-        preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean,onPartialResult:((AutoRecoveryResult)->Unit)?=null):QuickAutoRecoveryResult {
+        preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean,onPartialResult:((AutoRecoveryResult)->Unit)?=null,allowContrast:Boolean=false):QuickAutoRecoveryResult {
         val repairBudget=if(separateRepairBudget)preparationBudget.repairAfterPreparation()else preparationBudget
-        val result=QuickAutoRecovery().run(image,settings,repairBudget,onPartialResult)
+        val engine=QuickAutoRecovery()
+        val original=engine.run(image,settings,repairBudget,onPartialResult)
+        val result=if(allowContrast&&separateRepairBudget)
+            engine.retryLocalContrast(original,image,settings,repairBudget,BrowserInitialGridEstimator::normalizedBoundaries)
+        else original
         return if(result.selected==null&&settings.manualQuad==null&&preparationBudget.stopReason()=="TOTAL_TIME_LIMIT"&&
             result.failureReason in setOf(null,QuickAutoFailureReason.NO_INITIAL_GRID,QuickAutoFailureReason.TIME_LIMIT)) {
             val trace=preparationBudget.trace
@@ -118,7 +126,7 @@ internal object QuickRecovery {
             actual.effectiveDataEccMismatchLimit==0->AutomaticScanAssumption.EXACT_KNOWN_BITS
             else->AutomaticScanAssumption.NONE
         }
-        val selected=observationSettings(saved,g,profile?.inverted?:false).copy(
+        val selected=observationSettings(saved,g,profile?.inverted?:false).copy(initialGridEstimate=actual.initialGridEstimate).copy(
             blackMax=attempt.samplingStats.thresholds?.blackMax?:actual.blackMax,
             whiteMin=attempt.samplingStats.thresholds?.whiteMin?:actual.whiteMin)
         return mapOf("settings" to (settingsJson(selected)+mapOf("grid" to ImageRecovery.grid(g))),"input" to matrixJson(attempt.matrix),

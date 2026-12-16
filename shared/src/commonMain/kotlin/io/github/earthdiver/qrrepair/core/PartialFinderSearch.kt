@@ -19,7 +19,11 @@ internal class PartialFinderSearch(image: LumaImage, private val cancellation: R
     private val side = min(width, height)
     private val stride = width + 1
     // LocalGridSearch limits the input to 8M pixels, so even an all-white sum fits an Int.
-    private val integral = IntArray(stride * (height + 1))
+    private val integral = run {
+        require(LocalGridSearch.supports(image))
+        cancellation.check()
+        IntArray(stride * (height + 1))
+    }
 
     init {
         for (y in 0 until height) {
@@ -243,6 +247,8 @@ internal class PartialFinderSearch(image: LumaImage, private val cancellation: R
         val fit = propose(rings)
         val quad = fit?.let { align(it) }
         trace?.record("PARTIAL_FINDER_CHECK", "rings=${rings.size} version=${fit?.version} accepted=${quad != null}")
-        return if (fit == null || quad == null) null else InitialGridEstimate(fit.version, quad, InitialGridSource.THREE_FINDER)
+        return if (fit == null || quad == null) null else InitialGridEstimate(fit.version, quad,
+            InitialGridSource.PARTIAL_FINDER, validation = GridValidation.UNVERIFIED,
+            backend = GridDetectionBackend.INTERNAL)
     }
 }

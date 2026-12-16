@@ -32,7 +32,7 @@ test('bundled native reader provides geometry to the browser estimator',async()=
  assert.equal(scan.decoded.text,'NATIVE BOUNDARY');
  assert.equal(quads.length,8);assert.deepEqual(quads,[32,32,(n+4)*8,32,(n+4)*8,(n+4)*8,32,(n+4)*8]);
  let calls=0;globalThis.qrevyNativeScan=(...args)=>{calls++;return detect(...args);};
- try{const result=JSON.parse(execute({action:'detect',width,height:width,pixels}));assert.equal(result.error,undefined);assert.equal(result.assigned,true);assert.equal(calls,1);
+ try{const result=JSON.parse(execute({action:'detect',width,height:width,pixels}));assert.equal(result.error,undefined);assert.equal(result.assigned,true);assert.equal(calls,1);assert.equal(result.backend,'ZXING_CPP');assert.equal(result.method,'BOUNDARY');assert.equal(result.validation,'VERIFIED');assert.equal(result.unverifiedInitialGrid,false);assert.equal(result.initialGrid.source,result.source);
  const ordinary=JSON.parse(execute({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1},tryOrdinary:true}));
  assert.equal(ordinary.ordinary.text,'NATIVE BOUNDARY');assert.equal(ordinary.ordinary.reader,'ZXing-C++');assert.deepEqual(ordinary.ordinary.payloadBytes,Array.from(new TextEncoder().encode('NATIVE BOUNDARY')));assert.equal(ordinary.ordinary.dataCodewords,undefined);assert.equal(ordinary.automatic,undefined);assert.equal(calls,2);}
  finally{delete globalThis.qrevyNativeScan;}
@@ -131,4 +131,46 @@ test('native and Java ordinary readers preserve inverted payloads and input pixe
    assert.equal(blank.ordinary,null);
   }finally{delete globalThis.qrevyNativeScan;}
  }
+});
+
+
+test('transient corrected scans leave the original native cache intact, even on failure',()=>{
+ let calls=0;
+ const scan=cacheNativeScanner((pixels)=>{calls++;if(pixels[0]===99)throw new Error('scan failed');return {boundaries:[calls],decoded:null};});
+ const original=new Uint32Array([1,2,3,4]);
+ assert.equal(scan(original,2,2).boundaries[0],1);
+ scan(new Uint32Array([5,6,7,8]),2,2,true);
+ assert.throws(()=>scan(new Uint32Array([99,6,7,8]),2,2,true));
+ assert.equal(scan(original,2,2).boundaries[0],1);
+ assert.equal(calls,3);
+ original[0]=10;scan(original,2,2);assert.equal(calls,4);
+});
+
+test('bulk corrected pixels match the box-statistics reference and preserve the original cache',()=>{
+ const width=39,height=31;
+ let seed=123;
+ const luma=Array.from({length:width*height},()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed>>>24;});
+ const pixels=Uint32Array.from(luma,v=>v*65793),requests=[];
+ globalThis.qrevyNativeScan=cacheNativeScanner((p,w,h)=>{requests.push({pixels:Array.from(p),width:w,height:h});return {boundaries:[],decoded:null};});
+ try{
+  const result=JSON.parse(execute({action:'detect',width,height,pixels}));
+  assert.equal(result.error,undefined);assert.equal(result.quad,null);
+  assert.equal(requests.length,3);
+  const radius=Math.max(4,Math.round(Math.min(width,height)/18));
+  for(let binary=0;binary<2;binary++){
+   const expected=[];
+   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    let sum=0,square=0,count=0;
+    for(let j=Math.max(0,y-radius);j<Math.min(height,y+radius+1);j++)for(let i=Math.max(0,x-radius);i<Math.min(width,x+radius+1);i++){
+     const v=luma[j*width+i];sum+=v;square+=v*v;count++;
+    }
+    const mean=sum/count,delta=luma[y*width+x]-mean;
+    const value=binary?(delta < -2 ? 0 : 255):Math.max(0,Math.min(255,Math.round(145+100*delta/(Math.sqrt(Math.max(0,square/count-mean*mean))+5))));
+    expected.push((0xff000000|value*65793)>>>0);
+   }
+   assert.deepEqual(requests[binary+1],{pixels:expected,width,height});
+  }
+  JSON.parse(execute({action:'ordinaryRead',width,height,pixels}));
+  assert.equal(requests.length,3,'corrected scans must not evict the original image');
+ }finally{delete globalThis.qrevyNativeScan;}
 });

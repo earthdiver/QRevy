@@ -2206,7 +2206,8 @@ class MainActivity : Activity() {
             stopRequested = stop::get, automaticRepair = automaticRepair, diagnostics = automaticDiagnosticsEnabled) { result ->
             val p = result.source
             val adjusted = result.adjusted
-            val initialGrid = result.initialGrid
+            val contrastGrid = result.automaticResult?.contrastGrid
+            val initialGrid = contrastGrid ?: result.initialGrid
             val standardResult = result.standardResult
             immediateResultShown = false
             prepared = p
@@ -2224,11 +2225,25 @@ class MainActivity : Activity() {
                     detail = "${p.bitmap.width}×${p.bitmap.height}px" +
                         (initialGrid?.let {
                             val method = when (it.source) {
-                                io.github.earthdiver.qrrepair.core.InitialGridSource.ZXING_CPP -> "ZXing-C++"
+                                io.github.earthdiver.qrrepair.core.InitialGridSource.ZXING_CPP -> when (it.backend) {
+                                    io.github.earthdiver.qrrepair.core.GridDetectionBackend.ZXING_CPP -> "ZXing-C++"
+                                    io.github.earthdiver.qrrepair.core.GridDetectionBackend.ZXING_JAVA -> "ZXing Java"
+                                    else -> ui("外周から推定", "boundary estimate")
+                                }
+                                io.github.earthdiver.qrrepair.core.InitialGridSource.LOCAL_CONTRAST ->
+                                    (if (it.preprocessing == io.github.earthdiver.qrrepair.core.GridPreprocessing.ADAPTIVE_BINARY)
+                                        ui("局所二値化", "adaptive binarization") else ui("局所コントラスト補正", "local contrast")) +
+                                        when (it.backend) {
+                                            io.github.earthdiver.qrrepair.core.GridDetectionBackend.ZXING_CPP -> " / ZXing-C++"
+                                            io.github.earthdiver.qrrepair.core.GridDetectionBackend.ZXING_JAVA -> " / ZXing Java"
+                                            else -> ""
+                                        }
+                                io.github.earthdiver.qrrepair.core.InitialGridSource.PARTIAL_FINDER -> ui("部分Finderから推定", "partial-Finder estimate")
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.PERIODICITY -> ui("周期推定", "periodicity")
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.TWO_FINDER -> ui("2つのFinderから推定", "two-Finder estimate")
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.THREE_FINDER -> ui("3つのFinderから推定", "three-Finder estimate")
                             }
+                            (if (contrastGrid != null) ui("; 局所コントラスト補正後に再修復", "; Retried with local contrast") else "") +
                             ui("; 格子推定: $method / V${it.version}", "; Grid estimate: $method / V${it.version}") +
                                 if (it.autoAssignedFinders.isNotEmpty()) ui("; Finder位置・役割を自動設定", "; Finder positions and roles assigned automatically") else ""
                         } ?: ""),
@@ -2252,7 +2267,8 @@ class MainActivity : Activity() {
                 automatic?.let {
                     automaticDiagnostic = AutomaticRepairDiagnosticSession(adjusted.luma, result.automaticSettings, it.diagnosticReport.orEmpty(),
                         result.initialization.boundaries,
-                        boundaryDetectionComplete = result.initialization.boundaryDetectionComplete)
+                        boundaryDetectionComplete = result.initialization.boundaryDetectionComplete,
+                        boundaryBackend = result.initialization.boundaryBackend)
                 }
                 if (automatic != null) retainAutomaticResult(automatic)
                 if (automatic != null && !stop.get()) showAutomaticResult(automatic)
@@ -2621,7 +2637,7 @@ class MainActivity : Activity() {
             preprocessSettings.manualQuad == null) {
             val adjusted = analysisPrepared ?: source
             pendingInitialAnalysis = source to InitialImageAnalysis(source, adjusted, preprocessSettings, emptyList()) { image, _, cancellation ->
-                InitialGridDetection.estimate(adjusted.bitmap, image, cancellation)
+                InitialGridDetection.estimate(adjusted.bitmap, image, cancellation, unverifiedFallback = true)
             }
         }
         pendingInitialAnalysis?.takeIf { it.first === source && !it.second.initialized }?.let { (_, initialization) ->

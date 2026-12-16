@@ -1,5 +1,6 @@
 package io.github.earthdiver.qrrepair
 
+import io.github.earthdiver.qrrepair.core.GridDetectionBackend
 import io.github.earthdiver.qrrepair.core.LumaImage
 import io.github.earthdiver.qrrepair.core.PreprocessSettings
 import io.github.earthdiver.qrrepair.core.AutomaticScanTrace
@@ -24,6 +25,7 @@ internal class AutomaticRepairDiagnosticSession(
     boundaries: List<ImageQuad> = emptyList(),
     val textMatrix: Boolean = false,
     boundaryDetectionComplete: Boolean = boundaries.isNotEmpty(),
+    private var boundaryBackend: GridDetectionBackend = GridDetectionBackend.UNKNOWN,
     private val detectFallback: (LumaImage, RecoveryCancellation) -> List<ImageQuad> =
         io.github.earthdiver.qrrepair.core.ZxingJavaGridDetector::detect,
 ) {
@@ -84,6 +86,7 @@ internal class AutomaticRepairDiagnosticSession(
             val detected = boundaries ?: detectFallback(image, cancellation).also {
                 cancellation.check()
                 boundaries = it.toList()
+                boundaryBackend = GridDetectionBackend.ZXING_JAVA
             }
             val grid = estimateGrid(image, detected, cancellation, trace.gridObserver())
             cancellation.check()
@@ -101,7 +104,7 @@ internal class AutomaticRepairDiagnosticSession(
     /** Retries serve quick automatic repair, which may start from an unverified grid. */
     private fun estimateForRepair(image: LumaImage, boundaries: List<ImageQuad>, cancellation: RecoveryCancellation,
         trace: GridEstimationTrace?): InitialGridEstimate? =
-        InitialGridDetection.estimate(image, boundaries, cancellation, trace, unverifiedFallback = true)
+        InitialGridDetection.estimate(image, boundaries, cancellation, trace, unverifiedFallback = true, backend = boundaryBackend, boundedImport = true)
 
     fun report(): String = "QRevy automatic repair diagnostic v1\n\n=== NORMAL LIMITS ===\n" + baselineReport +
         (extendedReport?.let { "\n\n=== EXTENDED RETRY (20 seconds) ===\n$it" } ?: "") +

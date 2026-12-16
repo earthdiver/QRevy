@@ -425,7 +425,10 @@ class FinderDetector(
         // the same rotated coordinates rejects data patches that accidentally mimic 7x7 centers.
         var separatorGood = 0.0
         var separatorTotal = 0.0
-        for (k in -4..4) for ((mx, my) in listOf(k to -4, k to 4, -4 to k, 4 to k)) {
+        // Keep both observations of each corner without allocating pairs for every fit.
+        for (k in -4..4) for (edge in 0..3) {
+            val mx = if (edge < 2) k else if (edge == 2) -4 else 4
+            val my = if (edge >= 2) k else if (edge == 0) -4 else 4
             val px = cx + c * mx * pitch - s * my * pitch
             val py = cy + s * mx * pitch + c * my * pitch
             val lum = image.sampleMean(px, py, pitch * 0.13) ?: continue

@@ -1,10 +1,26 @@
 package io.github.earthdiver.qrrepair.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreprocessSettingsTest {
+    @Test fun editedGridKeepsOriginButDoesNotInheritVerification() {
+        val quad = ImageQuad(PointD(10.0,10.0), PointD(90.0,10.0), PointD(90.0,90.0), PointD(10.0,90.0))
+        for (validation in listOf(GridValidation.VERIFIED, GridValidation.UNVERIFIED)) {
+            val estimate = InitialGridEstimate(1, quad, InitialGridSource.PARTIAL_FINDER, validation = validation)
+            val settings = PreprocessSettings().withInitialGrid(estimate)
+            assertEquals(validation, settings.initialGridValidation)
+            val edited = settings.copy(manualQuad = quad.copy(topLeft = PointD(11.0, 10.0)))
+            assertEquals(GridValidation.MODIFIED, edited.initialGridValidation)
+            assertEquals(estimate, edited.initialGridEstimate)
+            assertFalse(edited.startsFromUnverifiedGrid)
+            assertEquals(GridValidation.MODIFIED, settings.copy(version = 2).initialGridValidation)
+            assertEquals(validation, settings.recoverySnapshot().initialGridValidation)
+        }
+    }
+
     @Test fun automaticFinderRefinementDetectsBothPolaritiesWithoutOtherFinders() {
         val size = 120
         val normal = LumaImage(size, size, IntArray(size * size) { i ->

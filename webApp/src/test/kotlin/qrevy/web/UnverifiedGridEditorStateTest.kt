@@ -20,6 +20,13 @@ class UnverifiedGridEditorStateTest {
         assertEquals(29,((state["editorInput"] as Map<*,*>)["text"] as String).trim().lines().size)
         assertNotNull(retry["quad"])
         assertEquals(3,retry["version"])
+        assertEquals("UNVERIFIED", editor["gridValidation"])
+        assertEquals("ZXING_CPP", (editor["initialGrid"] as Map<*,*>)["source"])
+        assertEquals(editor["initialGrid"], retry["initialGrid"])
+        val changed = settingsJson(unverified.copy(manualQuad = quad.copy(topLeft = PointD(12.0, 10.0))))
+        assertEquals("MODIFIED", changed["gridValidation"])
+        assertEquals(false, changed["unverifiedInitialGrid"])
+        assertEquals(editor["initialGrid"], changed["initialGrid"])
     }
 
     @Test fun verifiedGridsReachDetailedAnalysisUnchanged() {

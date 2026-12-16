@@ -12,6 +12,22 @@ import kotlin.test.assertTrue
 
 class FinderDetectorRegressionTest {
     @Test
+    fun templateSampleMeansMatchIntegerSumsAtClippedAndRoundedEdges() {
+        val image = LumaImage(19, 13, IntArray(19 * 13) { it * 73 % 256 })
+        for (x in listOf(0.0, 4.49, 4.5, 18.9)) for (y in listOf(0.0, 7.5, 12.9)) {
+            for (r in listOf(0.0, .49, .5, 1.5, 20.0)) {
+                val values = image.pixels.filterIndexed { i, _ ->
+                    abs(i % image.width - x.roundToInt()) <= r.roundToInt() &&
+                        abs(i / image.width - y.roundToInt()) <= r.roundToInt()
+                }
+                val expected = if (values.isEmpty()) null else values.sumOf { it.toLong() }.toDouble() / values.size
+                assertEquals(expected, image.sampleMean(x, y, r))
+            }
+        }
+        assertEquals(null, image.sampleMean(-.1, 1.0, 2.0))
+    }
+
+    @Test
     fun detectsFinderRotatedInCameraPlane() {
         val size = 180
         val center = 90.0

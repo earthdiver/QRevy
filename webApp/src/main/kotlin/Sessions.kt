@@ -6,7 +6,16 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.util.Base64
 
+internal fun initialGridJson(e: InitialGridEstimate): Map<String, Any?> = mapOf(
+    "source" to e.source.name, "method" to e.method, "backend" to e.backend.name, "preprocessing" to e.preprocessing.name,
+    "validation" to e.validation.name, "version" to e.version, "quad" to quadJson(e.moduleCenterQuad),
+    "timingMismatch" to e.unverifiedTimingMismatch, "confirmedPolarity" to e.confirmedPolarity.name,
+    "finders" to e.autoAssignedFinders.flatMap { (role, point) -> listOf(role.ordinal, point.x, point.y) })
+
 internal fun settingsJson(s: PreprocessSettings) = mapOf(
+    "initialGrid" to s.initialGridEstimate?.let(::initialGridJson),
+    "gridValidation" to s.initialGridValidation?.name,
+    "unverifiedInitialGrid" to s.startsFromUnverifiedGrid,
     "previewGeometryVersion" to s.previewGeometry?.let { 1 },
     "previewQuad" to s.previewGeometry?.imageQuad?.let(::quadJson),"warp" to s.previewGeometry?.warp?.landmarks?.flatMap { listOf(it.position.x,it.position.y,it.displacement.x,it.displacement.y,it.smoothing) },
     "finders" to s.manualFinders.flatMap { (r,p) -> listOf(when(r){FinderRole.TOP_LEFT->0;FinderRole.TOP_RIGHT->1;FinderRole.BOTTOM_LEFT->3},p.x,p.y) },"priorityLimit" to s.prioritySearchLimit,"quietZone" to s.quietZoneCorrection,

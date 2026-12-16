@@ -14,20 +14,25 @@ internal object ImageRecovery {
     }
     /** Same native reader and verified Java fallback as Android. */
     fun boundaries(o: JSObject, img: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE): List<ImageQuad> {
+        return boundaryDetection(o, img, cancellation).boundaries
+    }
+
+    fun boundaryDetection(o: JSObject, img: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE): GridBoundaries {
         cancellation.check()
         val w=o.int("width");val h=o.int("height");val pixels=o.obj("pixels")
         require(w in 1..4096 && h in 1..4096 && w.toLong()*h<=8_000_000 && Interop.length(pixels)==w*h)
         val points=Interop.nativeScan(o,pixels,w,h).obj("boundaries")
         require(Interop.length(points)%8==0 && Interop.length(points)<=128)
-        if(Interop.length(points)==0)return ZxingJavaGridDetector.detect(img, cancellation)
-        return (0 until Interop.length(points)/8).map { i ->
+        cancellation.check()
+        if(Interop.length(points)==0)return GridBoundaries(ZxingJavaGridDetector.detect(img, cancellation), GridDetectionBackend.ZXING_JAVA)
+        return GridBoundaries((0 until Interop.length(points)/8).map { i ->
             fun p(j:Int):PointD {
                 val x=Interop.item(points,i*8+j*2);val y=Interop.item(points,i*8+j*2+1)
                 require(x.isFinite() && y.isFinite())
                 return PointD(x,y)
             }
             ImageQuad(p(0),p(1),p(2),p(3))
-        }
+        }, GridDetectionBackend.ZXING_CPP)
     }
 
     /** Try native reading first, then the same Java fallback as Android. */
@@ -153,7 +158,10 @@ internal object ImageRecovery {
             val diagnosticReport=selectedEntry?.let{presenter.candidateReport(it.candidate,it.attempt.hypothesis.geometry,context)}?:r.bestFailure?.let{presenter.failureReport(it,best?.hypothesis?.geometry,context)}
             val diagnostic=diagnosticReport?.fullText().orEmpty()
             val automaticState=if(automatic==null)emptyMap()else mapOf("automatic" to mapOf("selectedIndex" to r.entries.indexOfFirst{it.candidate===automatic.selected},"failureReason" to automatic.failureReason?.name,"report" to automatic.diagnosticReport,"timeLimitsEnabled" to !o.bool("unlimited"),"unverifiedInitialGrid" to automatic.unverifiedInitialGrid),"input" to matrixJson(best?.matrix?:input),"settings" to settingsJson(s)) + (best?.let { QuickRecovery.historyState(s,it,r.profile) }?:emptyMap()) + editorState(s,input)
-            return mapOf("candidates" to r.entries.mapIndexedNotNull { i,entry -> if(!includeCandidate(entry.candidate))null else Bridge.candidate(entry.attempt.matrix,entry.candidate) { diagnostic(i) }+mapOf("input" to matrixJson(entry.attempt.matrix),"quad" to quadJson(entry.attempt.hypothesis.geometry.moduleCenterQuad()),"grid" to grid(entry.attempt.hypothesis.geometry)) + if(automatic!=null)QuickRecovery.historyState(s,entry.attempt,entry.profile)else emptyMap() },
+            val origin=automatic?.contrastGrid?:s.initialGridEstimate
+            return mapOf("initialGrid" to origin?.let(::initialGridJson),
+                "contrastSampling" to (automatic?.contrastGrid!=null),
+                "gridValidation" to (automatic?.contrastGrid?.validation?:s.initialGridValidation)?.name, "candidates" to r.entries.mapIndexedNotNull { i,entry -> if(!includeCandidate(entry.candidate))null else Bridge.candidate(entry.attempt.matrix,entry.candidate) { diagnostic(i) }+mapOf("input" to matrixJson(entry.attempt.matrix),"quad" to quadJson(entry.attempt.hypothesis.geometry.moduleCenterQuad()),"grid" to grid(entry.attempt.hypothesis.geometry)) + if(automatic!=null)QuickRecovery.historyState(s,entry.attempt,entry.profile)else emptyMap() },
                 "nextAction" to if(r.entries.isEmpty())failureNextAction(best?.matrix?:input,r.bestFailure,r.searchDiagnostic) else null,"retryAvailable" to (r.searchDiagnostic?.singleSegmentRetryAvailable==true),"retryPromptEligible" to retryPromptEligible(s,r.searchDiagnostic,Interop.stopped(o.obj("stop"))),"summary" to resultSummary(r.entries.map { it.candidate },presenter.searchResultDescription(context),selectedEntry?.candidate),"diagnosticReport" to diagnosticJson(diagnosticReport),"tailAvailable" to tailAvailable(r.entries.isNotEmpty(),r.bestFailure,r.searchDiagnostic),"diagnostic" to diagnostic,"failure" to unverifiedBody(best?.matrix?:input,r.bestFailure),"failureFormat" to r.bestFailure?.let{mapOf("dataDisplay" to recoveryDataDisplayDefaults(false),"version" to ((best?.matrix?:input).dimension-17)/4,"ecc" to it.ecLevel.name,"mask" to it.dataMask)},"formatAttempts" to r.attemptedGeometries) + automaticState
         }
         Bridge.resultFormatter=::formatted

@@ -35,7 +35,8 @@ export async function loadNativeScanner(options){
 /** Keep one exact input; settings and incoming cache hints cannot forge a native result. */
 export function cacheNativeScanner(scan){
   let previous=null;
-  return (pixels,width,height)=>{
+  return (pixels,width,height,transient=false)=>{
+    if(transient)return scan(pixels,width,height);
     if(previous&&previous.width===width&&previous.height===height&&pixels.length===previous.pixels.length&&
        previous.pixels.every((value,i)=>value===pixels[i]))return structuredClone(previous.result);
     const result=scan(pixels,width,height);

@@ -33,29 +33,100 @@ class LocalGridSearchTest {
     @Test fun partialFinderNeedsIndependentAlignmentEvidence() {
         val input = image()
         val original = input.pixels.copyOf()
-        var calls = 0
-        val grid = assertNotNull(LocalGridSearch.estimate(input, RecoveryCancellation.NONE, null) { local, _ ->
-            if (++calls == 2) assertTrue(local.pixels.all { it == 0 || it == 255 })
-            emptyList()
-        })
-        assertEquals(2, calls)
+        val grid = assertNotNull(PartialFinderSearch(input, RecoveryCancellation.NONE).estimate(null))
         assertEquals(4, grid.version)
-        assertEquals(InitialGridSource.THREE_FINDER, grid.source)
+        assertEquals(InitialGridSource.PARTIAL_FINDER, grid.source)
+        assertEquals(GridValidation.UNVERIFIED, grid.validation)
+        assertEquals(GridDetectionBackend.INTERNAL, grid.backend)
         assertTrue(grid.moduleCenterQuad.topLeft.distanceTo(PointD(35.5, 35.5)) < 4)
         assertTrue(grid.autoAssignedFinders.isEmpty())
         assertContentEquals(original, input.pixels)
         assertNull(PartialFinderSearch(image(false), RecoveryCancellation.NONE).estimate(null))
     }
 
+    @Test fun partialProposalRequiresOptInAndKeepsItsOrigin() {
+        val input = image()
+        val strict = InitialGridEstimator.estimate(input, emptyList(), unverifiedFallback = false)
+        val editable = InitialGridEstimator.estimate(input, emptyList(), unverifiedFallback = true)
+        if (strict != null) {
+            assertFalse(strict.isUnverified)
+            assertEquals(strict, editable)
+        } else {
+            assertEquals(InitialGridSource.PARTIAL_FINDER, assertNotNull(editable).source)
+            assertTrue(editable.isUnverified)
+        }
+    }
+
+    @Test fun nonQrTexturesDoNotProducePartialFinders() {
+        val size = 128
+        val random = Random(801)
+        val cases = listOf(
+            IntArray(size * size) { random.nextInt(256) },
+            IntArray(size * size) { if ((it % size / 5 + it / size / 5) % 2 == 0) 0 else 255 },
+            IntArray(size * size) { if (maxOf(abs(it % size - 64), abs(it / size - 64)) / 4 % 2 == 0) 0 else 255 },
+            // Repeated block glyphs supply strokes, counters and sharp corners without QR structure.
+            IntArray(size * size) { i -> val x=i%size%16; val y=i/size%20
+                if (x in 2..4 && y in 3..16 || x in 2..12 && (y in 3..5 || y in 9..11)) 0 else 255 })
+        for ((index, pixels) in cases.withIndex()) {
+            val input = LumaImage(size, size, pixels)
+            assertNull(PartialFinderSearch(input, RecoveryCancellation.NONE).estimate(null), "texture=$index")
+            // Periodicity can propose a grid on regular textures; partial matching must not add
+            // a detection or promote that existing geometry merely because proposals are allowed.
+            assertEquals(InitialGridEstimator.estimate(input, emptyList()),
+                InitialGridEstimator.estimate(input, emptyList(), unverifiedFallback = true), "texture=$index")
+        }
+    }
+
+    @Test fun adjustedPixelsUseTheSameArgbPackingForBothPlatforms() {
+        val input = image()
+        for (binary in listOf(false, true)) {
+            val normalized = LocalGridSearch.normalize(input, binary, RecoveryCancellation.NONE)
+            val packed = LocalGridSearch.argbPixels(normalized, RecoveryCancellation.NONE)
+            for (i in packed.indices) {
+                val value = normalized.pixels[i]
+                assertEquals(255, packed[i] ushr 24)
+                assertEquals(value, packed[i] ushr 16 and 255)
+                assertEquals(value, packed[i] ushr 8 and 255)
+                assertEquals(value, packed[i] and 255)
+                if (binary) assertTrue(value == 0 || value == 255)
+            }
+        }
+    }
+
+    @Test fun cancellationDuringNormalizationNeverStartsTheDetector() {
+        var checks = 0
+        assertFailsWith<RecoveryCancelledException> {
+            LocalGridSearch.estimate(image(), RecoveryCancellation { ++checks >= 8 }, null) { _, _ -> error("expired budget") }
+        }
+        assertEquals(8, checks)
+    }
+
+    @Test fun normalizedBoundaryRecordsMethodReaderAndPreprocessing() {
+        val q = ImageQuad(PointD(32.0,32.0), PointD(296.0,32.0), PointD(296.0,296.0), PointD(32.0,296.0))
+        for (backend in listOf(GridDetectionBackend.ZXING_CPP, GridDetectionBackend.ZXING_JAVA)) {
+            val result = assertNotNull(LocalGridSearch.estimate(image(), RecoveryCancellation.NONE, null) { _, _ ->
+                GridBoundaries(listOf(q), backend)
+            })
+            assertEquals(InitialGridSource.LOCAL_CONTRAST, result.source)
+            assertEquals(backend, result.backend)
+            assertTrue(result.preprocessing != GridPreprocessing.ORIGINAL)
+            assertEquals(GridValidation.VERIFIED, result.validation)
+            assertTrue(result.autoAssignedFinders.isEmpty())
+        }
+    }
+
     @Test fun multipleBoundariesAndCancellationStopLocalSearch() {
         val input = image()
         val q = ImageQuad(PointD(32.0,32.0), PointD(296.0,32.0), PointD(296.0,296.0), PointD(32.0,296.0))
         var calls = 0
-        assertNull(LocalGridSearch.estimate(input, RecoveryCancellation.NONE, null) { _, _ ->
+        var multiple = false
+        assertNull(LocalGridSearch.estimate(input, RecoveryCancellation.NONE, null,
+            onMultipleBoundaries = { multiple = true }) { _, _ ->
             calls++
-            listOf(q, q)
+            GridBoundaries(listOf(q, q), GridDetectionBackend.ZXING_JAVA)
         })
         assertEquals(1, calls)
+        assertTrue(multiple)
         assertFailsWith<RecoveryCancelledException> {
             LocalGridSearch.estimate(input, RecoveryCancellation { true }, null) { _, _ -> error("cancelled") }
         }

@@ -697,8 +697,28 @@ class InitialGridEstimatorTest {
     @Test fun threeFindersWithOnePartlyCoveredProposeAVerifiedGrid() {
         for (rotations in 0..3) {
             val (image, quad) = labelledSymbol(rotations)
-            val result = assertNotNull(InitialGridEstimator.estimate(image, emptyList()), "rotations=$rotations")
+            val expected = assertNotNull(InitialGridEstimator.estimate(image, emptyList()), "rotations=$rotations")
+            val stages = mutableListOf<String>()
+            val result = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true,
+                trace = GridEstimationTrace { stage, _ -> stages += stage },
+                detectNormalized = { _, _ -> error("Existing verified Finders must win before adjusted detection") }))
+            assertEquals(expected, result)
+            val quick = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true,
+                tripletExpired = { false }, detectNormalized = { _, _ -> error("Original triplet must win on import") }))
+            assertEquals(expected, quick.copy(moduleCenterQuad = expected.moduleCenterQuad))
+            assertTrue(quick.moduleCenterQuad.asList().zip(expected.moduleCenterQuad.asList()).all { (a, b) ->
+                a.distanceTo(b) < 1e-6
+            })
+            var adjusted = false
+            InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true,
+                tripletExpired = { true }, detectNormalized = { _, _ ->
+                    adjusted = true
+                    GridBoundaries(emptyList(), GridDetectionBackend.UNKNOWN)
+                })
+            assertTrue(adjusted, "A slow triplet must leave time for adjusted detection")
+            assertTrue("PARTIAL_FINDERS" !in stages)
             assertEquals(InitialGridSource.THREE_FINDER, result.source)
+            assertEquals(GridDetectionBackend.INTERNAL, result.backend)
             assertEquals(6, result.version)
             // Roles are not established here, so compare the physical corners in any order. Corners near
             // the Finders are measured; the covered fourth corner is extrapolated by the affine proposal

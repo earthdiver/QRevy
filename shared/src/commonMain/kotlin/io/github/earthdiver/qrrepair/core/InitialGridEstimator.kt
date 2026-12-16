@@ -9,11 +9,29 @@ data class InitialGridEstimate(
     val autoAssignedFinders: Map<FinderRole, PointD> = emptyMap(),
     val confirmedPolarity: FinderPolarity = FinderPolarity.UNKNOWN,
     /**
-     * Non-null for an unverified proposal. Timing evidence alone does not establish the grid
-     * or the missing Finder role. The editor can adjust it without fixing any roles.
+     * Failed timing evidence retained for timing-based provisional grids. Other provisional
+     * methods may have no timing mismatch; [validation] is authoritative for every method.
      */
     val unverifiedTimingMismatch: Double? = null,
-)
+    val validation: GridValidation = if (unverifiedTimingMismatch == null) GridValidation.VERIFIED else GridValidation.UNVERIFIED,
+    val backend: GridDetectionBackend = if (source == InitialGridSource.ZXING_CPP || source == InitialGridSource.LOCAL_CONTRAST)
+        GridDetectionBackend.UNKNOWN else GridDetectionBackend.INTERNAL,
+    val preprocessing: GridPreprocessing = GridPreprocessing.ORIGINAL,
+) {
+    init {
+        require(validation != GridValidation.MODIFIED)
+        require(unverifiedTimingMismatch == null || validation == GridValidation.UNVERIFIED)
+    }
+    /** Stable method name independent of the legacy source identifier and actual detector. */
+    val method: String get() = if (source == InitialGridSource.ZXING_CPP) "BOUNDARY" else source.name
+    val isUnverified: Boolean get() = validation == GridValidation.UNVERIFIED
+}
+
+/** Verification means the route passed its geometry gate, never that a payload was decoded. */
+enum class GridValidation { VERIFIED, UNVERIFIED, MODIFIED }
+enum class GridDetectionBackend { UNKNOWN, ZXING_CPP, ZXING_JAVA, INTERNAL }
+enum class GridPreprocessing { ORIGINAL, LOCAL_CONTRAST, ADAPTIVE_BINARY }
+data class GridBoundaries(val boundaries: List<ImageQuad>, val backend: GridDetectionBackend)
 
 /**
  * Collects unverified grids offered by every route. The best-scoring offer is usable only when no
@@ -54,7 +72,8 @@ internal class UnverifiedGrids {
     }
 }
 
-enum class InitialGridSource { ZXING_CPP, PERIODICITY, TWO_FINDER, THREE_FINDER }
+// ZXING_CPP is retained as the legacy boundary-route identifier; backend records the actual reader.
+enum class InitialGridSource { ZXING_CPP, PERIODICITY, TWO_FINDER, THREE_FINDER, LOCAL_CONTRAST, PARTIAL_FINDER }
 
 /**
  * Combines externally detected boundaries with the finder-independent periodicity fallback and,
@@ -62,20 +81,61 @@ enum class InitialGridSource { ZXING_CPP, PERIODICITY, TWO_FINDER, THREE_FINDER 
  * repair and the detailed editor's automatic corners.
  */
 object InitialGridEstimator {
+    /** Reserve the rest of the five-second preparation allowance for other routes. */
+    fun importTripletDeadline(): () -> Boolean {
+        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        return { start.elapsedNow().inWholeMilliseconds >= 120 }
+    }
+
     /**
      * [detectNormalized] retries the platform detector on locally adjusted luminance when no raw
-     * boundaries exist. [unverifiedFallback] permits editable, unassigned geometry only after
-     * all verified routes fail. Automatic crop frames do not request such proposals.
+     * boundaries exist. [unverifiedFallback] permits editable, unassigned geometry as a fallback.
+     * [tripletExpired] limits only a quick import's advance check of the original Finders.
+     * The full search remains available when the fast routes fail.
      */
     fun estimate(image: LumaImage, detectedBoundaries: List<ImageQuad>,
         cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
         trace: GridEstimationTrace? = null, unverifiedFallback: Boolean = false,
-        detectNormalized: ((LumaImage, RecoveryCancellation) -> List<ImageQuad>)? = null): InitialGridEstimate? {
+        tripletExpired: (() -> Boolean)? = null,
+        detectNormalized: ((LumaImage, RecoveryCancellation) -> GridBoundaries)? = null): InitialGridEstimate? {
         cancellation.check()
-        if (detectedBoundaries.isEmpty() && detectNormalized != null) {
-            LocalGridSearch.estimate(image, cancellation, trace, detectNormalized)?.let { return it }
+        var partial: InitialGridEstimate? = null
+        var localUnverified: InitialGridEstimate? = null
+        var multipleAdjustedBoundaries = false
+        fun additionalGrid(): InitialGridEstimate? {
+            if (detectedBoundaries.isNotEmpty() || !LocalGridSearch.supports(image)) return null
+            cancellation.check()
+            if (detectNormalized != null) {
+                LocalGridSearch.estimate(image, cancellation, trace,
+                    unverified = if (unverifiedFallback) ({ localUnverified = it }) else null,
+                    onMultipleBoundaries = { multipleAdjustedBoundaries = true }, detect = detectNormalized)?.let { return it }
+            }
+            if (unverifiedFallback && !multipleAdjustedBoundaries) {
+                cancellation.check()
+                partial = trace.measure("PARTIAL_FINDERS") { PartialFinderSearch(image, cancellation).estimate(trace) }
+            }
+            return null
         }
-        val finders = FinderSearch(image, cancellation, trace)
+        // A slow original triplet must not starve the fast routes. Its slice can expire
+        // independently of user cancellation or the overall preparation deadline.
+        var probing = tripletExpired != null && detectedBoundaries.isEmpty()
+        val finderStop = if (!probing) cancellation else RecoveryCancellation {
+            cancellation.isCancelled() || (probing && tripletExpired?.invoke() == true)
+        }
+        val finders = FinderSearch(image, finderStop, trace)
+        if (probing) {
+            try {
+                finders.verifiedTriplet()?.let { return it }
+            } catch (e: RecoveryCancelledException) {
+                cancellation.check()
+                if (tripletExpired?.invoke() != true) throw e
+                trace?.record("THREE_FINDERS", "deferred reason=SLICE_LIMIT")
+            } finally {
+                probing = false
+            }
+            additionalGrid()?.let { return it }
+            partial?.let { return it }
+        }
         val unverified = if (unverifiedFallback) UnverifiedGrids() else null
         val native = nativeEstimate(image, detectedBoundaries, finders, cancellation, trace, unverified)
         native.estimate?.let { return it }
@@ -92,7 +152,9 @@ object InitialGridEstimator {
         } else null
         val verified = windowed ?: originalEstimate ?: if (native.symbols.isNotEmpty())
             estimateFromFinders(image, finders, cancellation, trace, accepts, unverified) else null
-        if (verified != null || unverified == null) return verified
+        if (verified != null) return verified
+        if (tripletExpired == null) additionalGrid()?.let { return it }
+        if (unverified == null) return null
         // Lowest priority: Finders agreed but timing failed. Repair must still verify the result.
         unverified.offers.removeAll { it.estimate.source == InitialGridSource.TWO_FINDER && !accepts(it.estimate) }
         val offers = unverified.offers.size
@@ -109,10 +171,13 @@ object InitialGridEstimator {
                 "versions=${listOfNotNull(unverified.offers.minByOrNull { it.score }, rival).map { it.estimate.version }}")
             return null
         }
-        val fallback = best?.estimate?.takeIf(accepts)
+        // Existing comparable evidence takes precedence; a partial ring may rescue an empty pool,
+        // but must never resolve an ambiguity between existing candidates.
+        val fallback = best?.estimate?.takeIf(accepts) ?: (localUnverified ?: partial).takeIf { unverified.offers.isEmpty() }
         trace?.record("UNVERIFIED_GRID", if (fallback == null) "none offers=$offers" else
             "accepted source=${fallback.source} version=${fallback.version} " +
-                "timing=${diagnosticNumber(fallback.unverifiedTimingMismatch ?: 0.0)} offers=$offers")
+                "timing=${fallback.unverifiedTimingMismatch?.let(::diagnosticNumber) ?: "unknown"} offers=$offers " +
+                "validation=${fallback.validation} backend=${fallback.backend} preprocessing=${fallback.preprocessing}")
         return fallback
     }
 
@@ -125,6 +190,22 @@ object InitialGridEstimator {
         val inverted by lazy { trace.measure("INVERTED_FINDERS") {
             FinderDetector(inverse, cancellation = cancellation).detect(FINDER_CANDIDATES)
         } }
+
+        // Defer sharing timing failures until this route is eligible in the full search.
+        private val triplet by lazy {
+            // A cancelled lazy calculation is retried. Publish offers only when it completes.
+            val provisional = UnverifiedGrids()
+            val candidates = listOf(normal, inverted)
+            trace.measure("THREE_FINDERS") {
+                threeFinderEstimate(image, inverse, candidates, cancellation, trace, provisional)
+            } to provisional
+        }
+
+        fun verifiedTriplet(unverified: UnverifiedGrids? = null): InitialGridEstimate? {
+            val (verified, provisional) = triplet
+            unverified?.offers?.addAll(provisional.offers)
+            return verified
+        }
 
         fun around(estimate: InitialGridEstimate, polarity: FinderPolarity): List<FinderCandidate> =
             trace.measure("NATIVE_LOCAL_FINDERS") {
@@ -385,7 +466,7 @@ object InitialGridEstimator {
         finders: FinderSearch = FinderSearch(image, cancellation, trace),
         unverified: UnverifiedGrids? = null): InitialGridEstimate? {
         cancellation.check()
-        val inverse by lazy { LumaImage(image.width, image.height, IntArray(image.pixels.size) { 255 - image.pixels[it] }) }
+        val inverse by lazy { finders.inverse }
         fun periodicity(input: LumaImage, estimate: GridPeriodicityEstimate?) = estimate?.let {
             InitialGridEstimate(it.version, it.moduleCenterQuad, InitialGridSource.PERIODICITY)
         }?.takeUnless { hasUniformPerimeter(input, it) && !PeriodicityStructure.hasTimingSupport(input, it) }
@@ -434,9 +515,7 @@ object InitialGridEstimator {
         // Detection is shared by grouping and every fallback, including an unsupported periodic grid.
         val normal = finders.normal
         val inverted = finders.inverted
-        trace.measure("THREE_FINDERS") {
-            threeFinderEstimate(image, finders.inverse, listOf(normal, inverted), cancellation, trace, unverified)
-        }?.takeIf(accepts)?.let { return it }
+        finders.verifiedTriplet(unverified)?.takeIf(accepts)?.let { return it }
         fun twoFinderTrace(polarity: String) = trace?.let { t -> { detail: String ->
             t.record("TWO_FINDER_CHECK", "polarity=$polarity $detail") } }
         val normalTwo = trace.measure("NORMAL_TWO_FINDERS") {
@@ -498,8 +577,8 @@ object InitialGridEstimator {
                     tally?.let { t -> { r: GridRejection -> t.add(if ("version=" in r.detail) r
                         else r.copy(detail = "version=${g.version} ${r.detail}".trimEnd())) } },
                     unverified?.let { p -> { e: InitialGridEstimate, score: Double ->
-                        p.offer(e.copy(source = InitialGridSource.THREE_FINDER), score) } })
-                    ?.let { estimates += it.copy(source = InitialGridSource.THREE_FINDER); accepted++ }
+                        p.offer(e.copy(source = InitialGridSource.THREE_FINDER, backend = GridDetectionBackend.INTERNAL), score) } })
+                    ?.let { estimates += it.copy(source = InitialGridSource.THREE_FINDER, backend = GridDetectionBackend.INTERNAL); accepted++ }
             }
             if (trace != null) trace.record("THREE_FINDER_CHECK",
                 "polarity=${if (polarityIndex == 0) "NORMAL" else "INVERTED"} detected=${detected.size} usable=${finders.size} " +
@@ -623,13 +702,14 @@ object InitialGridEstimator {
 
     /** Validates a platform detector's outer boundary and returns the editor's outer module centers. */
     fun fromBoundary(image: LumaImage, boundary: ImageQuad,
-        cancellation: RecoveryCancellation = RecoveryCancellation.NONE): InitialGridEstimate? {
+        cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
+        unverified: ((InitialGridEstimate, Double) -> Unit)? = null): InitialGridEstimate? {
         cancellation.check()
         val inverse = IntArray(image.pixels.size) {
             if (it % image.width == 0) cancellation.check()
             255 - image.pixels[it]
         }
-        return fromBoundary(image, LumaImage(image.width, image.height, inverse), boundary, cancellation)
+        return fromBoundary(image, LumaImage(image.width, image.height, inverse), boundary, cancellation, unverified = unverified)
     }
 
     private fun fromBoundary(image: LumaImage, inverse: LumaImage, boundary: ImageQuad,

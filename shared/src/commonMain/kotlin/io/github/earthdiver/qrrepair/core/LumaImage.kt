@@ -45,17 +45,21 @@ class LumaImage(
     fun sampleMean(cx: Double, cy: Double, radius: Double): Double? {
         if (!inBounds(cx, cy)) return null
         val r = max(0, radius.roundToInt())
-        val x0 = max(0, cx.roundToInt() - r)
-        val x1 = min(width - 1, cx.roundToInt() + r)
-        val y0 = max(0, cy.roundToInt() - r)
-        val y1 = min(height - 1, cy.roundToInt() + r)
-        var sum = 0L
-        var n = 0
-        for (y in y0..y1) for (x in x0..x1) {
-            sum += luma(x, y)
-            n++
+        val xCenter = cx.roundToInt()
+        val yCenter = cy.roundToInt()
+        val x0 = max(0, xCenter - r)
+        val x1 = min(width - 1, xCenter + r)
+        val y0 = max(0, yCenter - r)
+        val y1 = min(height - 1, yCenter + r)
+        if (x0 > x1 || y0 > y1) return null
+        // Even 255 * Int.MAX_VALUE is below 2^53. A Double sums 8-bit luminance
+        // exactly without a BigInt operation per sampled pixel in the browser.
+        var sum = 0.0
+        for (y in y0..y1) {
+            val offset = y * width
+            for (x in x0..x1) sum += pixels[offset + x]
         }
-        return if (n == 0) null else sum.toDouble() / n
+        return sum / ((x1 - x0 + 1) * (y1 - y0 + 1))
     }
 
     fun isBlack(x: Int, y: Int): Boolean = luma(x, y) <= threshold

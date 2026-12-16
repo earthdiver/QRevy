@@ -6,35 +6,66 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Geometry only. Never use the contrast-adjusted image for decoding, threshold selection or editing.
+ * Grid estimation transfers geometry only. A separate repair trial may sample normalized pixels.
  * The caller has already tried detecting boundaries on the original image.
  */
-internal object LocalGridSearch {
-    fun estimate(image: LumaImage, cancellation: RecoveryCancellation, trace: GridEstimationTrace?,
-        detect: (LumaImage, RecoveryCancellation) -> List<ImageQuad>): InitialGridEstimate? {
+object LocalGridSearch {
+    fun supports(image: LumaImage): Boolean {
         val side = min(image.width, image.height)
-        // Avoid spending the preparation budget on tiny or extremely elongated images.
-        if (side < 21 || max(image.width, image.height) > side * 4 || image.pixels.size > 8_000_000) return null
+        return side >= 21 && max(image.width, image.height) <= side * 4 && image.pixels.size <= 8_000_000
+    }
+
+    fun estimate(image: LumaImage, cancellation: RecoveryCancellation, trace: GridEstimationTrace?,
+        unverified: ((InitialGridEstimate) -> Unit)? = null,
+        onMultipleBoundaries: (() -> Unit)? = null,
+        detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): InitialGridEstimate? {
+        cancellation.check()
+        if (!supports(image)) return null
+        val pending = mutableListOf<InitialGridEstimate>()
         for (binary in listOf(false, true)) {
             cancellation.check()
             val adjusted = normalize(image, binary, cancellation)
-            val boundaries = detect(adjusted, cancellation)
             cancellation.check()
+            val detected = detect(adjusted, cancellation)
+            val boundaries = detected.boundaries
+            cancellation.check()
+            fun origin(grid: InitialGridEstimate) = grid.copy(source = InitialGridSource.LOCAL_CONTRAST,
+                backend = detected.backend,
+                preprocessing = if (binary) GridPreprocessing.ADAPTIVE_BINARY else GridPreprocessing.LOCAL_CONTRAST,
+                autoAssignedFinders = emptyMap(), confirmedPolarity = FinderPolarity.UNKNOWN)
             val grid = boundaries.singleOrNull()?.let {
-                InitialGridEstimator.fromBoundary(adjusted, it, cancellation)
+                InitialGridEstimator.fromBoundary(adjusted, it, cancellation,
+                    unverified = unverified?.let { { candidate, _ -> pending += origin(candidate) } })
             }
-            trace?.record("LOCAL_CONTRAST", "binary=$binary boundaries=${boundaries.size} version=${grid?.version}")
-            if (boundaries.size > 1) return null
+            trace?.record("LOCAL_CONTRAST", "binary=$binary backend=${detected.backend} boundaries=${boundaries.size} version=${grid?.version}")
+            if (boundaries.size > 1) {
+                onMultipleBoundaries?.invoke()
+                return null
+            }
             // A polarity or role confirmed on a transformed image is not a manual constraint.
-            if (grid != null) return grid.copy(autoAssignedFinders = emptyMap(), confirmedPolarity = FinderPolarity.UNKNOWN)
+            if (grid != null) return origin(grid)
         }
-        return trace.measure("PARTIAL_FINDERS") {
-            PartialFinderSearch(image, cancellation).estimate(trace)
+        // Scores measured on different corrected pixels are not directly comparable.
+        // Retain an uncontested proposal only after both corrected passes have failed verification.
+        pending.firstOrNull()?.takeIf { first -> pending.all { UnverifiedGrids.sameGrid(first, it) } }
+            ?.let { unverified?.invoke(it) }
+        return null
+    }
+
+    fun argbPixels(image: LumaImage, cancellation: RecoveryCancellation): IntArray {
+        val pixels = IntArray(image.pixels.size)
+        for (y in 0 until image.height) {
+            cancellation.check()
+            for (x in 0 until image.width) {
+                val i = y * image.width + x
+                pixels[i] = (image.pixels[i] * 0x010101) or (0xff shl 24)
+            }
         }
+        return pixels
     }
 
     /** Sliding box statistics keep scratch space proportional to the row width. */
-    internal fun normalize(image: LumaImage, binary: Boolean, cancellation: RecoveryCancellation): LumaImage {
+    fun normalize(image: LumaImage, binary: Boolean, cancellation: RecoveryCancellation): LumaImage {
         val w = image.width
         val h = image.height
         val radius = max(4, (min(w, h) / 18.0).roundToInt())

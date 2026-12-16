@@ -557,6 +557,7 @@ async function detect({recordHistory=true}={}){
   state.settings.colorClusters=detection.colorClusters||[];state.settings.provisionalBlack=detection.black??96;state.settings.provisionalWhite=detection.white??160;
   if(detection.quad)state.settings.gridReference=true;
   if(detection.quad){
+   state.settings.initialGrid=detection.initialGrid;state.settings.unverifiedInitialGrid=detection.unverifiedInitialGrid;
    state.settings.quad=detection.quad;state.settings.version=detection.version;state.settings.assigned=detection.assigned;state.settings.orientation=0;
    state.settings.finders=detection.autoAssignedFinders||[];state.settings.polarity=detection.polarity;state.settings.confirmedPolarity=detection.confirmedPolarity;
    state.settings.polarityTone=polarityToneOf(state.settings);

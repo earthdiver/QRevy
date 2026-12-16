@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.google.zxing.Result
+import io.github.earthdiver.qrrepair.core.GridDetectionBackend
 import io.github.earthdiver.qrrepair.core.ImageAdjustment
 import io.github.earthdiver.qrrepair.core.InitialGridEstimate
 import io.github.earthdiver.qrrepair.core.ZxingCppGridDetector
@@ -58,10 +59,12 @@ internal class InitialImageAnalysis(
         private set
     var settings = initialSettings
         private set
+    var boundaryBackend = GridDetectionBackend.ZXING_CPP
+        private set
     var initialGrid: InitialGridEstimate? = null
         private set
 
-    fun initialize(cancellation: RecoveryCancellation = RecoveryCancellation.NONE) {
+    fun initialize(cancellation: RecoveryCancellation = RecoveryCancellation.NONE, boundedImport: Boolean = false) {
         if (initialized) return
         try {
             cancellation.check()
@@ -76,12 +79,13 @@ internal class InitialImageAnalysis(
                 val detected = io.github.earthdiver.qrrepair.core.ZxingJavaGridDetector.detect(adjusted.luma, cancellation)
                 cancellation.check()
                 boundaries = detected
+                boundaryBackend = GridDetectionBackend.ZXING_JAVA
                 boundaryDetectionComplete = true
             }
             initialGrid = if (estimateGrid != null) estimateGrid.invoke(adjusted.luma, boundaries, cancellation)
                 else InitialGridDetection.estimate(adjusted.luma,
                     boundaries,
-                    cancellation, trace?.gridObserver(), unverifiedFallback)
+                    cancellation, trace?.gridObserver(), unverifiedFallback, boundaryBackend, boundedImport)
         } catch (_: RecoveryCancelledException) {
             // No completed grid is available; the detailed editor remains usable without it.
         }
@@ -194,21 +198,28 @@ internal class ImageImportController(
                     initialization.initialize(RecoveryCancellation {
                         token != currentGeneration() || Thread.currentThread().isInterrupted ||
                             (automaticRepair && budget.stopped())
-                    })
+                    }, boundedImport = automaticRepair)
                     trace?.event("INITIAL_GRID", "durationMs=${trace.elapsedMillis - gridStarted} result=${initialization.initialGrid} stop=${budget.stopReason() ?: "NONE"}")
                     trace?.event("PREPARATION", "END")
-                    if (automaticRepair && !stopped()) automaticScan(adjusted.luma, initialization.settings,
-                        budget.repairAfterPreparation()).let {
-                        if (it.selected == null && initialization.initialGrid == null && budget.stopReason() == "TOTAL_TIME_LIMIT" &&
-                            it.failureReason in setOf(null, QuickAutoFailureReason.NO_INITIAL_GRID, QuickAutoFailureReason.TIME_LIMIT)) {
-                            trace?.event("IMPORT_FINISH", "failure=TIME_LIMIT stage=INITIAL_GRID")
-                            it.copy(failureReason = QuickAutoFailureReason.TIME_LIMIT, diagnosticReport = trace?.report())
-                        } else it
+                    if (automaticRepair && !stopped()) {
+                        val repair = budget.repairAfterPreparation()
+                        val original = automaticScan(adjusted.luma, initialization.settings, repair)
+                        if (estimateGrid == null && initialization.boundaries.size <= 1)
+                            QuickAutoRecovery().retryLocalContrast(original, adjusted.luma, initialization.settings,
+                                repair, InitialGridDetection::normalizedBoundaries)
+                        else original
                     } else null
                 } else null
+                val completed = automatic?.let {
+                    if (it.selected == null && initialization.initialGrid == null && budget.stopReason() == "TOTAL_TIME_LIMIT" &&
+                        it.failureReason in setOf(null, QuickAutoFailureReason.NO_INITIAL_GRID, QuickAutoFailureReason.TIME_LIMIT)) {
+                        trace?.event("IMPORT_FINISH", "failure=TIME_LIMIT stage=INITIAL_GRID")
+                        it.copy(failureReason = QuickAutoFailureReason.TIME_LIMIT, diagnosticReport = trace?.report())
+                    } else it
+                }
                 val result = PreparedImageImport(p, adjusted, initialization.settings.forDetailedEditor(),
                     initialization.initialGrid,
-                    standardResult, initialization, automatic, automaticSettings = initialization.settings)
+                    standardResult, initialization, completed, automaticSettings = initialization.settings)
                 if (token != currentGeneration()) {
                     p.bitmap.recycle()
                     if (adjusted !== p) adjusted.bitmap.recycle()

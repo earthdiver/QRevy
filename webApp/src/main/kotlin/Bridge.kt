@@ -61,6 +61,28 @@ internal fun geometry(s: PreprocessSettings): GridGeometry {
         (q.topLeft.distanceTo(q.topRight)+q.topLeft.distanceTo(q.bottomLeft))/(2*(16+4*s.version)),0.0,q,GeometryModel.MANUAL_PROJECTIVE).reanchored()
 }
 internal fun samplingInverted(s:PreprocessSettings)=when(s.confirmedFinderPolarity){FinderPolarity.INVERTED->true;FinderPolarity.NORMAL->false;else->s.polarity==PolarityMode.INVERTED}
+internal fun initialGrid(o: JSObject): InitialGridEstimate? {
+    val q = quad(o.obj("quad")) ?: return null
+    val version = o.int("version")
+    require(version in 1..40 && q.asList().all { it.x.isFinite() && it.y.isFinite() })
+    val finders = o.obj("finders")
+    require(Interop.length(finders) % 3 == 0 && Interop.length(finders) <= 9)
+    val roles = (0 until Interop.length(finders) / 3).associate { i ->
+        val role = Interop.item(finders, i * 3).toInt()
+        val point = PointD(Interop.item(finders, i * 3 + 1), Interop.item(finders, i * 3 + 2))
+        require(role in FinderRole.entries.indices && point.x.isFinite() && point.y.isFinite())
+        FinderRole.entries[role] to point
+    }
+    require(roles.size == Interop.length(finders) / 3)
+    return InitialGridEstimate(version, q, InitialGridSource.valueOf(o.str("source")),
+        autoAssignedFinders = roles,
+        confirmedPolarity = FinderPolarity.valueOf(o.str("confirmedPolarity", "UNKNOWN")),
+        unverifiedTimingMismatch = o.num("timingMismatch", Double.NaN).takeIf { it.isFinite() },
+        validation = GridValidation.valueOf(o.str("validation")),
+        backend = GridDetectionBackend.valueOf(o.str("backend", "UNKNOWN")),
+        preprocessing = GridPreprocessing.valueOf(o.str("preprocessing", "ORIGINAL")))
+}
+
 internal fun settings(o: JSObject): PreprocessSettings {
     val ecc=o.str("ecc"); val mask=o.int("mask",-1)
     val v=o.int("version",1); require(v in 1..40)
@@ -69,7 +91,7 @@ internal fun settings(o: JSObject): PreprocessSettings {
     val ops=o.obj("imageOps");var rotation=0f;var perspective: ImageQuad?=null;var legacy: Float?=null;var sourceTransform=false
     for(i in 0 until Interop.length(ops)){val op=Interop.`object`(ops,i.toString());if(op.str("type")=="rotate")rotation=op.num("angle").toFloat() else if(op.str("type")=="rectify")perspective=quad(op.obj("quad")) else if(op.str("type")=="source"){sourceTransform=true;rotation=op.num("angle").toFloat();perspective=quad(op.obj("quad"));legacy=op.num("legacyAngle",Double.NaN).takeIf { it.isFinite() }?.toFloat()}}
     if(!sourceTransform && (perspective!=null || rotation!=0f))legacy=rotation
-    return PreprocessSettings(imageAdjustment=ImageAdjustment(o.int("contrast"),o.int("brightness"),o.bool("toneInvert")),rotationDegrees=rotation,perspectiveCorrectionQuad=perspective,legacyImageRotationDegrees=legacy,version=v, lmCorrectionEnabled=o.bool("lmEnabled",true), manualQuad=quad(o.obj("quad")),photographicSource=o.bool("photographicSource",quad(o.obj("quad"))!=null),
+    return PreprocessSettings(initialGridEstimate=initialGrid(o.obj("initialGrid")),unverifiedInitialGrid=o.bool("unverifiedInitialGrid"),imageAdjustment=ImageAdjustment(o.int("contrast"),o.int("brightness"),o.bool("toneInvert")),rotationDegrees=rotation,perspectiveCorrectionQuad=perspective,legacyImageRotationDegrees=legacy,version=v, lmCorrectionEnabled=o.bool("lmEnabled",true), manualQuad=quad(o.obj("quad")),photographicSource=o.bool("photographicSource",quad(o.obj("quad"))!=null),
         blackMax=o.int("black",96),whiteMin=o.int("white",160),provisionalBlackMax=o.int("provisionalBlack",o.int("black",96)),provisionalWhiteMin=o.int("provisionalWhite",o.int("white",160)),automaticThresholds=o.bool("automatic",true),
         polarity=PolarityMode.valueOf(o.str("polarity","AUTO")),confirmedFinderPolarity=FinderPolarity.valueOf(o.str("confirmedPolarity","UNKNOWN")),logicalGridAssigned=o.bool("assigned",true),visibleFinderRole=when(o.int("visibleFinderRole",-1)){-1->null;0->FinderRole.TOP_LEFT;1->FinderRole.TOP_RIGHT;3->FinderRole.BOTTOM_LEFT;else->error("Invalid unmeasured Finder role")},
         manualFinders=run { val a=o.obj("finders");require(Interop.length(a)%3==0 && Interop.length(a)<=9);(0 until Interop.length(a)/3).associate { i -> val role=when(Interop.item(a,i*3).toInt()){0->FinderRole.TOP_LEFT;1->FinderRole.TOP_RIGHT;3->FinderRole.BOTTOM_LEFT;else->error("Invalid Finder role")};role to PointD(Interop.item(a,i*3+1),Interop.item(a,i*3+2)) } },
@@ -182,17 +204,20 @@ object Bridge {
         // Crop frame around a single detected symbol, from the same detection as image import.
         "cropFrame" -> {
             val img=image(o);val cancellation=RecoveryCancellation{Interop.stopped(o.obj("stop"))}
-            BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,
+            BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaryDetection(o,img,cancellation),cancellation,
                 detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)
                 ?.let{SymbolExtent.gridCrop(it,img.width,img.height)}?.toList()
         }
         "detect" -> {
             val img=image(o);val cancellation=RecoveryCancellation{Interop.stopped(o.obj("stop"))}
-            val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaries(o,img,cancellation),cancellation,unverifiedFallback=true,
+            val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaryDetection(o,img,cancellation),cancellation,unverifiedFallback=true,
                 detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)
             val thresholds=InitialThresholdEstimator.estimate(adjustedBitmap(o))
             val colorEstimate=InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))
-            mapOf("black" to thresholds?.blackMax,"white" to thresholds?.whiteMin,"colorClusters" to colorEstimate?.unknownColorClusters?.flatMap { listOf(it.l100,it.a100,it.b100,it.maxDeltaE100) },"version" to e?.version,"quad" to e?.moduleCenterQuad?.let(::quadJson),"assigned" to (e?.autoAssignedFinders?.isNotEmpty()==true),
+            mapOf("initialGrid" to e?.let(::initialGridJson), "source" to e?.source?.name, "method" to e?.method,
+                "backend" to e?.backend?.name, "preprocessing" to e?.preprocessing?.name,
+                "validation" to e?.validation?.name, "unverifiedInitialGrid" to (e?.isUnverified == true),
+                "black" to thresholds?.blackMax,"white" to thresholds?.whiteMin,"colorClusters" to colorEstimate?.unknownColorClusters?.flatMap { listOf(it.l100,it.a100,it.b100,it.maxDeltaE100) },"version" to e?.version,"quad" to e?.moduleCenterQuad?.let(::quadJson),"assigned" to (e?.autoAssignedFinders?.isNotEmpty()==true),
                 "autoAssignedFinders" to e?.autoAssignedFinders.orEmpty().flatMap { (role,point) -> listOf(when(role){FinderRole.TOP_LEFT->0;FinderRole.TOP_RIGHT->1;FinderRole.BOTTOM_LEFT->3},point.x,point.y) },
                 "confirmedPolarity" to (e?.confirmedPolarity?.name?:"UNKNOWN"),"polarity" to when(e?.confirmedPolarity){FinderPolarity.INVERTED->"INVERTED";FinderPolarity.NORMAL->"NORMAL";else->"AUTO"})
         }

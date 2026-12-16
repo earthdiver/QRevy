@@ -153,7 +153,7 @@ class AutomaticRepairDiagnosticSessionTest {
     }
 
     @Test fun cancelledRetryFromAnUnverifiedGridStillReportsIt() {
-        val unverified = PreprocessSettings().withInitialGrid(estimate.copy(unverifiedTimingMismatch = .3))
+        val unverified = PreprocessSettings().withInitialGrid(estimate.copy(unverifiedTimingMismatch = .3, validation = io.github.earthdiver.qrrepair.core.GridValidation.UNVERIFIED))
         for (settings in listOf(unverified, PreprocessSettings().withInitialGrid(estimate))) {
             val session = AutomaticRepairDiagnosticSession(image, settings, "baseline")
             val result = session.extend(AutomaticScanTrace(), { true },
