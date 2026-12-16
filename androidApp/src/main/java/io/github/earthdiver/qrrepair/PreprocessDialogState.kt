@@ -17,6 +17,8 @@ internal data class PreprocessControlSnapshot(
     val useUnknownColors: Boolean,
     val version: Int,
     val useUniformRegions: Boolean = false,
+    val decideShiftSensitiveCells: Boolean = false,
+    val localContrastSampling: Boolean = false,
     val lockCorners: Boolean = true,
     val lockVersion: Boolean = true,
     val searchQuadNeighborhood: Boolean = false,
@@ -53,6 +55,8 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
     var distortionCorrection = initial.distortionCorrection
     var mirroredInput = initial.mirroredInput
     var imageAdjustment = initial.imageAdjustment
+    /** The working image is analyzed after local contrast normalization while this is on. */
+    var localContrastSampling = initial.localContrastSampling
 
     var rotationDegrees: Float = initial.rotationDegrees
         private set
@@ -84,7 +88,7 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
     fun imageSettings(version: Int): PreprocessSettings = initial.copy(
         rotationDegrees = rotationDegrees, perspectiveCorrectionQuad = perspectiveCorrectionQuad,
         legacyImageRotationDegrees = legacyImageRotationDegrees,
-        imageAdjustment = imageAdjustment, version = version,
+        imageAdjustment = imageAdjustment, version = version, localContrastSampling = localContrastSampling,
     )
 
     fun previewSettings(controls: PreprocessControlSnapshot): PreprocessSettings {
@@ -104,6 +108,8 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
             unknownColorClusters = unknownColorClusters,
             useUnknownColorClusters = controls.useUnknownColors,
             useUniformRegionUnknowns = controls.useUniformRegions,
+            decideShiftSensitiveCells = controls.decideShiftSensitiveCells,
+            localContrastSampling = controls.localContrastSampling,
             quietZoneCorrection = initial.quietZoneCorrection,
             version = controls.version.coerceIn(1, 40),
         )

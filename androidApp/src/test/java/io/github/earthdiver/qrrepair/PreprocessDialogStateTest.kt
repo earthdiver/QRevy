@@ -42,6 +42,29 @@ class PreprocessDialogStateTest {
         }
     }
 
+    @Test fun shiftSensitiveCellChoiceSurvivesCaptureAndSamplingProfiles() {
+        for (enabled in listOf(true, false)) {
+            val state = PreprocessDialogState(PreprocessSettings())
+            val controls = controls().copy(decideShiftSensitiveCells = enabled)
+            assertEquals(enabled, state.previewSettings(controls).decideShiftSensitiveCells)
+            val captured = state.captureSettings(controls, geometry(), emptyMap(), emptySet())
+            assertEquals(enabled, captured.decideShiftSensitiveCells)
+            captured.variants().forEach { assertEquals(enabled, it.settings.decideShiftSensitiveCells) }
+        }
+    }
+
+    @Test fun localContrastChoiceSurvivesCaptureAndSelectsTheWorkingImage() {
+        for (enabled in listOf(true, false)) {
+            val state = PreprocessDialogState(PreprocessSettings())
+            state.localContrastSampling = enabled
+            assertEquals(enabled, state.imageSettings(1).localContrastSampling)
+            val controls = controls().copy(localContrastSampling = enabled)
+            assertEquals(enabled, state.previewSettings(controls).localContrastSampling)
+            val captured = state.captureSettings(controls, geometry(), emptyMap(), emptySet())
+            assertEquals(enabled, captured.localContrastSampling)
+        }
+    }
+
     @Test fun selectedPartialBitLimitSurvivesCaptureAndSamplingProfiles() {
         for (limit in 12..14) {
             val state = PreprocessDialogState(PreprocessSettings())

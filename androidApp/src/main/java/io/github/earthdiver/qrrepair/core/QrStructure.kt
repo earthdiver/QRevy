@@ -99,6 +99,7 @@ class MatrixSampler(
                 val low = effective.classifyLuminance(observation.low)
                 val high = effective.classifyLuminance(observation.high)
                 if (low == high) value = low
+                else if (settings.decideShiftSensitiveCells) value = effective.classifyLuminance(observation.mean)
                 if (value != ModuleValue.ERASED && settings.useUnknownColorClusters) {
                     val p = geometry.moduleToImage(x.toDouble(), y.toDouble())
                     val radius = geometry.localModulePitch(x.toDouble(), y.toDouble()) * .14

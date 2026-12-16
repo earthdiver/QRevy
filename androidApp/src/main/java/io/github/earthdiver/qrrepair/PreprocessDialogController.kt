@@ -150,6 +150,15 @@ internal class PreprocessDialogController(
             text = ui("大きな0/1の連続領域を不明領域（?）として扱う", "Treat large uniform 0/1 regions as unknown (?)")
             isChecked = preprocessSettings.useUniformRegionUnknowns
         }
+        val decideShiftSensitiveCells = CheckBox(this).apply {
+            text = ui("位置で白黒が変わるセルを中心の明るさで0/1と推定する",
+                "Estimate cells that change with position as 0/1 from their center brightness")
+            isChecked = preprocessSettings.decideShiftSensitiveCells
+        }
+        val localContrastSampling = CheckBox(this).apply {
+            text = ui("局所コントラスト補正した画像からセルを読み取る", "Read cells from a locally contrast-adjusted image")
+            isChecked = preprocessSettings.localContrastSampling
+        }
         val lmCorrection = CheckBox(this).apply {
             text = ui("LM法で格子を補正", "Correct grid using LM")
             isChecked = editor.lmEnabled
@@ -231,6 +240,8 @@ internal class PreprocessDialogController(
             whiteProgress = thresholds.whiteMin - 1,
             useUnknownColors = useUnknownColors.isChecked,
             useUniformRegions = useUniformRegions.isChecked,
+            decideShiftSensitiveCells = decideShiftSensitiveCells.isChecked,
+            localContrastSampling = localContrastSampling.isChecked,
             version = version.progress + 1,
             lockCorners = true,
             lockVersion = true,
@@ -324,6 +335,19 @@ internal class PreprocessDialogController(
         useUniformRegions.setOnCheckedChangeListener { _, checked ->
             invalidateSamplingPreview(); refreshLabels()
             noteDraftChange("uniform-regions", ui("0/1の連続領域の扱いを変更", "Changed uniform 0/1 regions"), if (checked) "ON" else "OFF")
+        }
+        decideShiftSensitiveCells.setOnCheckedChangeListener { _, checked ->
+            invalidateSamplingPreview(); refreshLabels()
+            noteDraftChange("shift-sensitive-cells", ui("位置で白黒が変わるセルの扱いを変更", "Changed cells that change with position"),
+                if (checked) "ON" else "OFF")
+        }
+        localContrastSampling.setOnCheckedChangeListener { _, checked ->
+            val before = imageSettings()
+            dialogState.localContrastSampling = checked
+            replaceTransformedImage(before, imageSettings())
+            invalidateSamplingPreview(); refreshLabels()
+            noteDraftChange("local-contrast-sampling", ui("局所コントラスト補正した読み取りを変更", "Changed locally contrast-adjusted reading"),
+                if (checked) "ON" else "OFF")
         }
         allowFixedCorrections.setOnCheckedChangeListener { _, checked ->
             refreshClassificationMatrix()
@@ -861,7 +885,8 @@ internal class PreprocessDialogController(
             val generation = finderSearchGeneration.incrementAndGet()
             val beforeEdits = cellEditState.copyForEditing()
             val edits = beforeEdits.copyForEditing()
-            val image = editor.working.luma
+            // Automatic grid detection uses the displayed tones, like grid detection during import.
+            val image = editor.working.displayedLuma
             // The editor may close or replace its image while the worker is running.
             val bitmap = editor.working.bitmap.copy(Bitmap.Config.ARGB_8888, false)
             val progress = AlertDialog.Builder(this).setMessage(ui("格子を推定中…", "Estimating grid…"))
@@ -971,6 +996,8 @@ internal class PreprocessDialogController(
             enterWhiteValue = thresholdInputs.enterWhiteValue,
             useUnknownColors = useUnknownColors,
             useUniformRegions = useUniformRegions,
+            decideShiftSensitiveCells = decideShiftSensitiveCells,
+            localContrastSampling = localContrastSampling,
             scrollContentFooter = formatControls.view,
             actions = BasicSettingsPageActions(
                 estimateGrid = ::estimateGrid,

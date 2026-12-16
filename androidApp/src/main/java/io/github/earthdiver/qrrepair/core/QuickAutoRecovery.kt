@@ -113,6 +113,8 @@ data class QuickAutoRecoveryResult(
 
 internal data class AutomaticScanSample(val hypothesis: GeometryHypothesis, val profile: SamplingProfile,
     val matrix: QrMatrix, val stats: MatrixSampler.SamplingStats) {
+    /** Shift-sensitive modules were classified from their center brightness rather than left unknown. */
+    val decided: Boolean get() = profile.settings.decideShiftSensitiveCells
     val rankingUnknownCount = imageUnknownCountForGeometryRanking(matrix, hypothesis.geometry.version)
     val unknownCount = (0 until matrix.dimension).sumOf { y ->
         (0 until matrix.dimension).count { x -> matrix[x, y].value == ModuleValue.ERASED }
@@ -179,7 +181,9 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     unknownColorClusters = emptyList(), lmCorrectionEnabled = settings.lmCorrectionEnabled)
                 .withInitialErrorLimits()
             trace?.event("CONTRAST_RETRY", "sampling=LOCAL_CONTRAST grid=${trial.initialGridEstimate}")
-            val result = run(corrected, trial, budget)
+            // Corrected pixels separate local tones; classify shift-sensitive modules from them as well.
+            // Record the corrected reading so detailed repair analyzes the same pixels.
+            val result = run(corrected, trial.copy(decideShiftSensitiveCells = true, localContrastSampling = true), budget)
             if (result.selected != null) return result.copy(contrastGrid = trial.initialGridEstimate)
         } catch (_: RecoveryCancelledException) {
             // The original result is still available.
@@ -260,6 +264,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         fun trial(sample: AutomaticScanSample, policy: RecoveryExecutionPolicy,
             assumptions: List<AutomaticScanAssumption> = payloadAssumptions,
             listExtension: Int = 1): QuickAutoRecoveryResult? {
+            // Center-brightness readings are guesses; never widen mismatch or list limits for them.
+            if (sample.decided && policy == RecoveryExecutionPolicy.AUTOMATIC_EXTENDED) return null
             if (policy == RecoveryExecutionPolicy.AUTOMATIC_EXTENDED && listExtension == 1 &&
                 widerListSamples.none { it === sample }) {
                 widerListSamples += sample
@@ -283,7 +289,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     !engine.hasTrustablePayloadHeader(sample.matrix, settings.formatConstraint, 6)) continue
                 val request = executionSettings(settings, assumption, listExtension).let {
                     if (textMatrix) it.copy(lmCorrectionEnabled = false, distortionCorrection = false) else it
-                }
+                }.let { if (sample.decided) it.copy(decideShiftSensitiveCells = true) else it }
+                    .let { if (sample.profile.settings.localContrastSampling) it.copy(localContrastSampling = true) else it }
                 val trialStarted = trace?.elapsedMillis ?: 0L
                 // Only candidates found in this invocation can extend its verification time.
                 val exactTrial = policy == RecoveryExecutionPolicy.AUTOMATIC_EXACT
@@ -535,6 +542,20 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 val input = sample(hypothesis, profile)
                 trial(input, RecoveryExecutionPolicy.AUTOMATIC_BASIC)?.let { return it }
                 if (textMatrix) trial(input, RecoveryExecutionPolicy.AUTOMATIC_EXTENDED)?.let { return it }
+            }
+            // When no grid produced any candidate, re-read the best grids once with shift-sensitive modules
+            // classified from their center brightness. Selection criteria remain unchanged.
+            if (!textMatrix && !settings.decideShiftSensitiveCells && !budget.stopped() && allDiscovered.snapshot.value == 0) {
+                val grids = (widerListSamples + sampled).distinctBy { it.hypothesis.geometry to it.profile.inverted }.take(4)
+                trace?.event("DECIDED_SAMPLING", "START grids=${grids.size}")
+                for (source in grids) {
+                    if (budget.stopped()) break
+                    val decided = sample(source.hypothesis, source.profile.copy(
+                        settings = source.profile.settings.copy(decideShiftSensitiveCells = true)))
+                    trace?.event("DECIDED_SAMPLING", "unknown=${decided.unknownCount} from=${source.unknownCount}")
+                    trial(decided, RecoveryExecutionPolicy.AUTOMATIC_BASIC)?.let { return it }
+                }
+                trace?.event("DECIDED_SAMPLING", "END stop=${budget.stopReason() ?: "NONE"}")
             }
             if (!budget.stopped() && !listBudget.exhausted && widerListSamples.isNotEmpty()) {
                 trace?.event("WIDER_LIST", "START extension=2 grids=${widerListSamples.size}")

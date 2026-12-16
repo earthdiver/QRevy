@@ -52,6 +52,13 @@ data class PreprocessSettings(
     val useUnknownColorClusters: Boolean = false,
     /** Sample data-like modules inside large uniform 0/1 occlusions as unknown. */
     val useUniformRegionUnknowns: Boolean = false,
+    /**
+     * Classify a module whose reading changes under small sampling shifts by its central brightness
+     * instead of leaving it unknown. These readings are image guesses, not confirmed observations.
+     */
+    val decideShiftSensitiveCells: Boolean = false,
+    /** Analyze cells and grid corrections on a locally contrast-normalized copy of the image; the source stays unchanged. */
+    val localContrastSampling: Boolean = false,
     val quietZoneCorrection: Boolean = true,
     val version: Int = 1,
     /** Whether the displayed image quad is used instead of deriving corners from finders. */
@@ -251,6 +258,8 @@ internal fun PreprocessSettings.searchSummary(): String {
         (if (distortionCorrection) localizedText(" / 曲面補正あり", " / distortion correction enabled") else "") +
         (if (mirroredInput) localizedText(" / 鏡像補正あり", " / mirrored input") else "") +
         (if (useUniformRegionUnknowns) localizedText(" / 0/1の連続領域を不明扱い", " / uniform 0/1 regions as unknown") else "") +
+        (if (decideShiftSensitiveCells) localizedText(" / 位置で白黒が変わるセルを中心の明るさで推定", " / cells that change with position estimated from center brightness") else "") +
+        (if (localContrastSampling) localizedText(" / 局所コントラスト補正した画像から読み取り", " / read from a locally contrast-adjusted image") else "") +
         formatConstraint?.let {
             val ec = it.ecLevel?.toString() ?: localizedText("自動", "auto")
             val mask = it.dataMask?.toString() ?: localizedText("自動", "auto")
@@ -264,3 +273,23 @@ internal fun PreprocessSettings.searchSummary(): String {
         }.orEmpty() +
         if (searchQuadNeighborhood) localizedText(" / サンプリング微調整あり", " / sampling fine-tuning") else ""
 }
+
+/** Last normalized copy; recomputing it for every preview of the same image would repeat full-image passes. */
+private object LocalContrastImageCache {
+    // One immutable pair, so concurrent readers see a matching source and copy.
+    @Volatile private var entry: Pair<LumaImage, LumaImage>? = null
+
+    fun get(image: LumaImage, cancellation: RecoveryCancellation): LumaImage {
+        entry?.let { (source, normalized) ->
+            if (source === image || source.width == image.width && source.height == image.height &&
+                source.pixels.contentEquals(image.pixels)) return normalized
+        }
+        // Color-marker classification still uses the source colors.
+        val normalized = LocalGridSearch.normalize(image, false, cancellation)
+        return LumaImage(normalized.width, normalized.height, normalized.pixels, image.rgbPixels).also { entry = image to it }
+    }
+}
+
+/** The image analyzed for these settings. The local-contrast copy never replaces the displayed or saved image. */
+fun PreprocessSettings.analysisImage(image: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE): LumaImage =
+    if (localContrastSampling && LocalGridSearch.supports(image)) LocalContrastImageCache.get(image, cancellation) else image

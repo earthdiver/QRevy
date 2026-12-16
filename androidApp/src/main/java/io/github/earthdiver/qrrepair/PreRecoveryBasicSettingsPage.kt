@@ -37,6 +37,8 @@ internal class PreRecoveryBasicSettingsPage(
     enterWhiteValue: () -> Unit,
     useUnknownColors: CheckBox,
     useUniformRegions: CheckBox? = null,
+    decideShiftSensitiveCells: CheckBox? = null,
+    localContrastSampling: CheckBox? = null,
     scrollContentFooter: View? = null,
     automaticThresholds: CheckBox? = null,
     cornerControls: View? = null,
@@ -103,6 +105,8 @@ internal class PreRecoveryBasicSettingsPage(
             lmControls?.let { addSettingsItem(it, 4) }
             addSettingsItem(useUnknownColors, 4)
             useUniformRegions?.let { addSettingsItem(it, 4) }
+            decideShiftSensitiveCells?.let { addSettingsItem(it, 4) }
+            localContrastSampling?.let { addSettingsItem(it, 4) }
             automaticThresholds?.let { addSettingsItem(it, 4) }
             fun thresholdRow(label: TextView, enterValue: () -> Unit): View = LinearLayout(context).apply {
                 gravity = android.view.Gravity.CENTER_VERTICAL

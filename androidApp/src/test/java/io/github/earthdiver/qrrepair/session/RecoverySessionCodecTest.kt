@@ -172,6 +172,29 @@ class RecoverySessionCodecTest {
         assertEquals(ModuleValue.ONE, decoded.historyEntries[1].snapshot.workingMatrix?.get(10, 10)?.value)
     }
 
+    @Test fun readingChoicesRoundTripAndOlderSessionsDefaultOff() {
+        for ((decided, local) in listOf(false to false, true to false, false to true, true to true)) {
+            val original = settingsPayload(PreprocessSettings(useUniformRegionUnknowns = true,
+                decideShiftSensitiveCells = decided, localContrastSampling = local))
+            val bytes = RecoverySessionCodec.encode(original)
+            assertEquals(original, RecoverySessionCodec.decode(bytes))
+            val older = RecoverySessionCodec.decode(SessionSchemaFixtures.downgrade(bytes, 43))
+                .historyEntries.single().snapshot.preprocessSettings!!
+            assertEquals(false, older.decideShiftSensitiveCells)
+            assertEquals(false, older.localContrastSampling)
+            assertEquals(true, older.useUniformRegionUnknowns)
+        }
+        for (enabled in listOf(PreprocessSettings(decideShiftSensitiveCells = true), PreprocessSettings(localContrastSampling = true))) {
+            val off = QrrContainerCodec.decode(RecoverySessionCodec.encode(settingsPayload(PreprocessSettings()))).bytes
+            val on = QrrContainerCodec.decode(RecoverySessionCodec.encode(settingsPayload(enabled))).bytes
+            val flag = off.indices.single { off[it] != on[it] }
+            off[flag] = 2
+            assertThrows(RecoverySessionCodec.CorruptSessionException::class.java) {
+                RecoverySessionCodec.decode(QrrContainerCodec.encode { it.write(off) })
+            }
+        }
+    }
+
     @Test fun uniformRegionChoiceRoundTripsAndOlderSessionsDefaultOff() {
         for (enabled in listOf(false, true)) {
             val original = settingsPayload(PreprocessSettings(useUniformRegionUnknowns = enabled))

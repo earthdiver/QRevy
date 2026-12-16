@@ -74,7 +74,7 @@ internal object ImageRecovery {
     fun grid(g: GridGeometry)=(0 until g.dimension*g.dimension).map { i -> g.moduleToImage((i%g.dimension).toDouble(),(i/g.dimension).toDouble()).let { listOf(it.x,it.y) } }
     fun warp(g: GridGeometry)=g.warp?.landmarks?.flatMap { listOf(it.position.x,it.position.y,it.displacement.x,it.displacement.y,it.smoothing) }
     fun curve(o: JSObject): Any {
-        val img=image(o);val s=settings(o.obj("settings"));val g=geometry(s)
+        val s=settings(o.obj("settings"));val img=s.analysisImage(image(o));val g=geometry(s)
         val stopped={Interop.stopped(o.obj("stop"))}
         if(stopped())throw RecoveryCancelledException()
         val profile=correctionProfile(s)
@@ -94,7 +94,7 @@ internal object ImageRecovery {
             blackMax=profile.provisionalThresholds.blackMax,whiteMin=profile.provisionalThresholds.whiteMin))else profile
     }
     fun refineCurve(o:JSObject):Any {
-        val img=image(o);val s=settings(o.obj("settings"));val g=geometryWithWarp(s,o.obj("settings"));val p=correctionProfile(s)
+        val s=settings(o.obj("settings"));val img=s.analysisImage(image(o));val g=geometryWithWarp(s,o.obj("settings"));val p=correctionProfile(s)
         val stopped={Interop.stopped(o.obj("stop"))}
         if(stopped())throw RecoveryCancelledException()
         val refined=jointlyRefinedGeometry(img,g,p,stopped)?:g
@@ -114,7 +114,7 @@ internal object ImageRecovery {
         return curveJson(img,refined,p,unknown(refined))+mapOf("refined" to true,"order" to order.takeIf { count>0 })
     }
     fun recover(o: JSObject): Any {
-        val img=image(o);val input=readMatrix(o.obj("matrix"));val base=settings(o.obj("settings"));require(base.logicalGridAssigned)
+        val input=readMatrix(o.obj("matrix"));val base=settings(o.obj("settings"));val img=base.analysisImage(image(o));require(base.logicalGridAssigned)
         Editor.validate(input,base)
         val edits=mutableMapOf<Coord,ModuleValue>();val soft=mutableSetOf<Coord>();val priority=mutableSetOf<Coord>()
         for(y in 0 until input.dimension) for(x in 0 until input.dimension) {

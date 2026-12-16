@@ -86,6 +86,27 @@ class AutomaticRepairDiagnosticSessionTest {
         assertThrows(IllegalStateException::class.java) { session.extend(AutomaticScanTrace(), { false }) }
     }
 
+    @Test fun onlyTheBoundedRetrySpendsRemainingTimeOnLocalContrast() {
+        val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline", listOf(quad))
+        val retried = mutableListOf<QuickAutoRecoveryResult>()
+        repeat(2) { pass ->
+            val original = QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()),
+                failureReason = if (pass == 0) QuickAutoFailureReason.TIME_LIMIT else QuickAutoFailureReason.SEARCH_LIMIT)
+            val corrected = original.copy(failureReason = QuickAutoFailureReason.UNRESOLVED)
+            val extended = session.extend(AutomaticScanTrace(), { false }, estimateGrid = { _, _, _, _ -> estimate },
+                recover = { _, _, _ -> original },
+                retryContrast = { result, input, saved, _ ->
+                    assertSame(image, input)
+                    assertEquals(quad, saved.manualQuad)
+                    retried += result
+                    corrected
+                })
+            assertEquals(if (pass == 0) corrected.failureReason else original.failureReason, extended.result.failureReason)
+        }
+        assertEquals(1, retried.size)
+        assertEquals(QuickAutoFailureReason.TIME_LIMIT, retried.single().failureReason)
+    }
+
     @Test fun unlimitedRetryStillHonorsCancellationDuringGridEstimation() {
         val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline")
         session.extend(AutomaticScanTrace(), { false }, estimateGrid = { _, _, _, _ -> null },

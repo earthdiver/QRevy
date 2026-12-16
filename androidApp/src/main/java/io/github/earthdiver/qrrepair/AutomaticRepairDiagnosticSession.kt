@@ -47,7 +47,11 @@ internal class AutomaticRepairDiagnosticSession(
         recover: (LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult = { input, saved, budget ->
             if (textMatrix) QuickAutoRecovery().runTextMatrix(input, saved, budget)
             else QuickAutoRecovery().run(input, saved, budget)
-        }): Extension {
+        },
+        retryContrast: (QuickAutoRecoveryResult, LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult =
+            { original, input, saved, budget ->
+                QuickAutoRecovery().retryLocalContrast(original, input, saved, budget, InitialGridDetection::normalizedBoundaries)
+            }): Extension {
         val mode = checkNotNull(nextRetry) { "Automatic retry sequence is complete" }
         nextRetry = if (mode == QuickAutoRetryMode.EXTENDED) QuickAutoRetryMode.UNLIMITED else null
         val bounded = mode == QuickAutoRetryMode.EXTENDED
@@ -58,7 +62,9 @@ internal class AutomaticRepairDiagnosticSession(
             if (extendedSettings.manualQuad == null) extendedSettings = settingsForRetry(trace,
                 RecoveryCancellation(budget::stopped), timeLimitsEnabled = bounded, estimateGrid = estimateGrid)
             else trace.event("INITIAL_GRID_RETRY", "REUSED")
-            recover(image, extendedSettings, budget)
+            val original = recover(image, extendedSettings, budget)
+            // A bounded retry may spend its remaining time on corrected pixels, as the import does.
+            if (bounded && !textMatrix) retryContrast(original, image, extendedSettings, budget) else original
         } catch (_: RecoveryCancelledException) {
             QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), diagnosticReport = trace.report(),
                 failureReason = if (stopped()) QuickAutoFailureReason.INTERRUPTED else QuickAutoFailureReason.TIME_LIMIT,

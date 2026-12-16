@@ -164,6 +164,36 @@ test('sampling treats a large uniform occlusion as unknown only when enabled',()
  const disabled=run({action:'sample',width:size,height:size,pixels,settings});assert.ok(cells(disabled).every(v=>v==='0'));
  const enabled=run({action:'sample',width:size,height:size,pixels,settings:{...settings,uniformUnknown:true}});assert.ok(cells(enabled).every(v=>v==='?'));
 });
+test('shift-sensitive modules are estimated from center brightness only when enabled and survive QRR re-export',()=>{
+ const matrix=run({action:'demo',damage:false}),rows=matrix.text.split('\n'),n=rows.length,pitch=8,margin=16,shift=3,size=n*pitch+2*margin;
+ // Draw modules about a third of a module away from the sampled grid; neighboring readings then change under small shifts.
+ const pixels=new Uint32Array(size*size).map((_,i)=>{const x=Math.floor((i%size-margin-shift)/pitch),y=Math.floor((Math.floor(i/size)-margin-shift)/pitch);
+  return x>=0&&y>=0&&x<n&&y<n&&rows[y][x]==='1'?0:0xffffff;});
+ const c=margin+pitch/2,e=c+(n-1)*pitch,settings={version:(n-17)/4,quad:[c,c,e,c,e,e,c,e],automatic:false,black:64,white:192,quietZone:false,polarity:'NORMAL',photographicSource:true};
+ const sample=enabled=>run({action:'sample',width:size,height:size,pixels,settings:{...settings,shiftSensitiveCells:enabled}}).matrix.text.split('\n');
+ const before=sample(false),after=sample(true);
+ assert.ok(before.some(row=>row.includes('?')));
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)assert.equal(after[y][x],rows[y][x],`${x},${y}`);
+ const history=[{label:'Original',matrix,source:matrix,settings:{version:settings.version,shiftSensitiveCells:false,localContrast:false}},
+  {label:'Estimated',matrix,source:matrix,settings:{version:settings.version,shiftSensitiveCells:true,localContrast:true}}];
+ const restored=run({action:'qrrDecode',...run({action:'qrrEncode',id:'shift-sensitive',history:JSON.stringify(history),cursor:1})});
+ assert.deepEqual(restored.history.map(h=>h.settings.shiftSensitiveCells),[false,true]);
+ assert.deepEqual(restored.history.map(h=>h.settings.localContrast),[false,true]);
+});
+test('local-contrast sampling reads cells under a strong lighting gradient only when enabled',()=>{
+ const matrix=run({action:'demo',damage:false}),rows=matrix.text.split('\n'),n=rows.length,pitch=8,margin=16,size=n*pitch+2*margin;
+ // Light falls off across the image, so light modules on the dark side fall below a fixed black limit.
+ const pixels=new Uint32Array(size*size).map((_,i)=>{const px=i%size,x=Math.floor((px-margin)/pitch),y=Math.floor((Math.floor(i/size)-margin)/pitch);
+  const light=Math.round((x>=0&&y>=0&&x<n&&y<n&&rows[y][x]==='1'?20:255)*(0.15+0.85*px/(size-1)));return light*0x010101;});
+ const c=margin+pitch/2,e=c+(n-1)*pitch,settings={version:(n-17)/4,quad:[c,c,e,c,e,e,c,e],automatic:false,black:64,white:192,quietZone:false,polarity:'NORMAL'};
+ const sample=enabled=>run({action:'sample',width:size,height:size,pixels,settings:{...settings,localContrast:enabled}}).matrix.text.split('\n');
+ const wrong=(read)=>read.reduce((sum,row,y)=>sum+[...row].filter((v,x)=>v!=='?'&&v!==rows[y][x]).length,0);
+ const unread=(read)=>read.reduce((sum,row)=>sum+[...row].filter(v=>v==='?').length,0);
+ const before=sample(false),after=sample(true);
+ assert.ok(wrong(before)+unread(before)>n*n/10);
+ assert.equal(wrong(after),0);
+ assert.ok(unread(after)<unread(before));
+});
 test('uniform occlusion sampling includes covered Finder modules in either polarity',()=>{
  const matrix=run({action:'demo',damage:false}),rows=matrix.text.split('\n'),n=rows.length,pitch=6,margin=12,size=n*pitch+2*margin;
  for(const inverted of [false,true]){
@@ -245,6 +275,14 @@ test('failed automatic image repair keeps uniform-region detection enabled for d
  const width=64,pixels=new Uint32Array(width*width).fill(0xffffff);
  const result=run({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1,uniformUnknown:false},firstRun:true});
  assert.equal(result.automatic.selectedIndex,-1);assert.equal(result.settings.uniformUnknown,true);
+});
+test('quick image repair starts without earlier center-brightness or corrected readings',()=>{
+ const width=64,pixels=new Uint32Array(width*width).fill(0xffffff);
+ const result=run({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1,shiftSensitiveCells:true,localContrast:true},firstRun:true});
+ assert.equal(result.automatic.selectedIndex,-1);
+ for(const settings of [result.settings,result.retrySettings,result.editorSettings]){
+  assert.equal(settings.shiftSensitiveCells,false);assert.equal(settings.localContrast,false);
+ }
 });
 
 test('QRR correctable fixed cells become hard pins when corrections are disabled again',()=>{

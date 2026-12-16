@@ -31,6 +31,11 @@ class QuickAutoRecoveryTest {
         }
         assertEquals(payload, recovered.selected?.text)
         assertEquals(GridPreprocessing.LOCAL_CONTRAST, recovered.contrastGrid?.preprocessing)
+        // The selected reading records the corrected pixels so detailed repair can analyze the same copy.
+        val reading = recovered.recovery.entries.single { it.candidate.identity() == recovered.selected?.identity() }.profile!!.settings
+        assertTrue(reading.localContrastSampling)
+        assertTrue(reading.decideShiftSensitiveCells)
+        assertFalse(settings.localContrastSampling)
         assertArrayEquals(pixels, image.pixels)
         assertNull(settings.manualQuad)
         fun untouched(result: QuickAutoRecoveryResult) = assertSame(result,

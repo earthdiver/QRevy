@@ -1,5 +1,6 @@
 package io.github.earthdiver.qrrepair.ui
 
+import io.github.earthdiver.qrrepair.core.analysisImage
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -53,6 +54,14 @@ object BitmapUtils {
     /** Geometry first, tones last: restoring and editing use exactly the same pipeline. */
     fun forSettings(source: Prepared, settings: io.github.earthdiver.qrrepair.core.PreprocessSettings,
                     quietModules: Double = 1.0): Prepared {
+        val prepared = displayedForSettings(source, settings, quietModules)
+        // Analysis may use a locally contrast-adjusted copy; the displayed bitmap stays unchanged.
+        return if (settings.localContrastSampling)
+            prepared.copy(luma = settings.analysisImage(prepared.luma), displayedLuma = prepared.luma) else prepared
+    }
+
+    private fun displayedForSettings(source: Prepared, settings: io.github.earthdiver.qrrepair.core.PreprocessSettings,
+                    quietModules: Double): Prepared {
         // Retain the exact historical raster when opening an unchanged legacy session.
         if (settings.legacyImageRotationDegrees != null &&
             settings.rotationDegrees == settings.legacyImageRotationDegrees) {
@@ -95,7 +104,8 @@ object BitmapUtils {
     /** Longest side of the reduced copy used to locate symbol content for the initial crop. */
     private const val EXTENT_DIMENSION = 1_024
     private const val MAX_TRANSFORM_DIMENSION = 2_600
-    data class Prepared(val bitmap: Bitmap, val luma: LumaImage)
+    /** [luma] is the analyzed image; automatic grid detection uses [displayedLuma], the tones of [bitmap]. */
+    data class Prepared(val bitmap: Bitmap, val luma: LumaImage, val displayedLuma: LumaImage = luma)
     data class Rectified(val prepared: Prepared, val qrQuad: io.github.earthdiver.qrrepair.core.ImageQuad)
 
     /** Composites transparency before tones. The caller owns any returned copy and the source. */

@@ -325,6 +325,8 @@ internal object RecoverySessionPayloadCodec {
         writeGeometry(out, settings.lmGeometry)
         out.writeBoolean(settings.lmCorrectionEnabled)
         out.writeBoolean(settings.useUniformRegionUnknowns)
+        out.writeBoolean(settings.decideShiftSensitiveCells)
+        out.writeBoolean(settings.localContrastSampling)
     }
 
     private fun readPreprocessSettings(input: DataInputStream, formatVersion: Int): PreprocessSettings {
@@ -485,6 +487,16 @@ internal object RecoverySessionPayloadCodec {
                 useUniformRegionUnknowns = if (formatVersion >= 43) {
                     val flag = input.readUnsignedByte()
                     requireCorrupt(flag in 0..1, "invalid uniform-region flag")
+                    flag == 1
+                } else false,
+                decideShiftSensitiveCells = if (formatVersion >= 44) {
+                    val flag = input.readUnsignedByte()
+                    requireCorrupt(flag in 0..1, "invalid shift-sensitive cell flag")
+                    flag == 1
+                } else false,
+                localContrastSampling = if (formatVersion >= 44) {
+                    val flag = input.readUnsignedByte()
+                    requireCorrupt(flag in 0..1, "invalid local-contrast sampling flag")
                     flag == 1
                 } else false,
                 rotationDegrees = rotation,

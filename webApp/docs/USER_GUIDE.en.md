@@ -52,7 +52,7 @@ To adjust a text matrix as an image, choose **Adjust as an image (new workspace)
 
 For images and camera input, the app first tries ordinary QR reading. If it succeeds, the decoded text is shown with **Copy content**, **Detailed analysis**, and **Close**; this text is not a repair candidate. **Ordinary reading result** shows it again while the workspace is open. If ordinary reading fails, the app tries a short automatic repair. If Quick automatic repair is disabled, an unreadable input opens in the repair settings instead.
 
-Quick automatic repair of an image turns on **Treat large uniform 0/1 regions as unknown (?)** (see [Tones and reading](#tones-and-reading)), and the setting stays on in detailed analysis.
+Quick automatic repair of an image turns on **Treat large uniform 0/1 regions as unknown (?)** (see [Tones and reading](#tones-and-reading)), and the setting stays on in detailed analysis. If no grid yields a candidate, it also tries a reading with **Estimate cells that change with position as 0/1 from their center brightness** on; if that reading confirms a candidate, the setting is also on in detailed analysis.
 
 To stop automatic repair and adjust the grid or cells yourself, choose **Detailed analysis** during processing. If loading is still in progress, the screen changes when it finishes.
 
@@ -115,6 +115,8 @@ Readings update while you drag a threshold slider, and releasing it records one 
 | --- | --- |
 | **Treat detected color clusters as unknown (?)** | Colored damage was detected and those areas should be unknown. Available only when color clusters are detected. |
 | **Treat large uniform 0/1 regions as unknown (?)** | Paper, glare, ink, or another object covers an area that reads as all `0` or all `1`. Areas of at least 5×5 cells, including covered Finder, timing, and alignment patterns, become `?`. If that area is clearly darker or lighter than ordinary cells, narrower connected parts and separate groups of at least 3 cells with the same brightness also become `?`. Other small or narrow damage may not be detected; mark it by hand if needed. Fixed edits stay protected. Quick automatic repair of an image turns this on; for other new inputs it starts off. See [Detecting large uniform regions](../../docs/RECOVERY_STRATEGY.en.md#detecting-large-uniform-regions) for the detection rules. |
+| **Estimate cells that change with position as 0/1 from their center brightness** | Many cells are `?` because blur or a slightly offset grid changes their reading when the reading position moves slightly. Such cells are estimated from the brightness at the cell center and treated as low confidence. |
+| **Read cells from a locally contrast-adjusted image** | Uneven lighting, shadows, or glare make light and dark cells very different in brightness from place to place. Cells are read and the grid is corrected on a copy normalized to the surrounding brightness; the displayed and saved image does not change. If quick automatic repair confirms a candidate with this reading, the setting is also on in detailed analysis. |
 | **Automatically fine-tune sampling position** (under **Sampling options**) | The grid is roughly aligned but readings may miss cell centers. Repair also tries small position changes, which takes longer. |
 
 **Additional image adjustments** contains **Invert**, **Brightness**, **Contrast**, and **Thresholding**. For a code with reversed black and white, choose **Thresholding → Inverted**; when Finder patterns establish the polarity, that takes precedence. Under **Image rotation and perspective**, enter an angle in **Image rotation** and choose **Rotate**; perspective correction is kept. **Reset rotation** returns only the angle to zero. **Save debug input PNG** saves the image used for reading, not a recovered QR code.
@@ -234,7 +236,7 @@ Changes are saved automatically in this browser. Use **Menu → Open a saved wor
 | **Save** / **Restore saved checkpoint** | Record a checkpoint, and return to it after further edits. |
 | **Operation history** | Return to an earlier state. Reopening an automatic repair result keeps the conditions used for that result. |
 | **Export backup** (`.qrpwa`) | Saves the workspace, settings, history, and source image, for backups or transfer to another device. Files up to 32 MiB (mebibytes, about 34 MB) can be imported. |
-| **Export Android-compatible QRR** (`.qrr`) | Saves in QRR, the saved-work format of QRevy for Android, without the source image. The app reads QRR versions 23–43 and writes version 43. The Android app's standard screens do not import or export QRR files. |
+| **Export Android-compatible QRR** (`.qrr`) | Saves in QRR, the saved-work format of QRevy for Android, without the source image. The app reads QRR versions 23–44 and writes version 44. The Android app's standard screens do not import or export QRR files. |
 | **Save pre-repair TXT matrix** (`.txt`) | Saves the input cell values as a text matrix, without the image, edit types, or history. |
 
 **Save PNG** in the repair result saves the selected candidate as a QR image; it cannot be reopened as a workspace.

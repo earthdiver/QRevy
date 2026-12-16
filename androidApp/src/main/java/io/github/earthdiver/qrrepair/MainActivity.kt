@@ -2308,6 +2308,14 @@ class MainActivity : Activity() {
             // A displayed candidate is not an automatic-success decision. Keep retained
             // candidates available for inspection even when the automatic trial is unresolved.
             val displayIndex = recovery.entries.indexOfFirst { it.candidate.identity() == selected }.coerceAtLeast(0)
+            // A selection read with center-brightness guesses or corrected pixels keeps that reading for detailed repair.
+            val reading = recovery.entries[displayIndex].profile?.settings?.takeIf { selected != null }
+            if (reading != null && (reading.decideShiftSensitiveCells && !preprocessSettings.decideShiftSensitiveCells ||
+                    reading.localContrastSampling && !preprocessSettings.localContrastSampling)) {
+                preprocessSettings = preprocessSettings.copy(
+                    decideShiftSensitiveCells = preprocessSettings.decideShiftSensitiveCells || reading.decideShiftSensitiveCells,
+                    localContrastSampling = preprocessSettings.localContrastSampling || reading.localContrastSampling)
+            }
             recoveryState.showResults(recovery, displayIndex)
         } else recovery.bestAttempt?.let { attempt ->
             recoveryState.showAttempt(recovery.attempts.indexOf(attempt), attempt.hypothesis.geometry,

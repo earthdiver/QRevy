@@ -11,11 +11,13 @@ internal data class SavedCorrectionPreview(
     val correction: DistortionPreviewState.Snapshot,
 ) {
     data class ImageKey(val adjustment: ImageAdjustment, val rotation: Float, val perspective: ImageQuad?,
-        val version: Int, val width: Int, val height: Int, val legacyImageRotation: Float? = null) {
+        val version: Int, val width: Int, val height: Int, val legacyImageRotation: Float? = null,
+        val localContrast: Boolean = false) {
         companion object {
+            // A preview fitted on the locally contrast-adjusted copy does not apply to the displayed tones.
             fun from(settings: PreprocessSettings, width: Int, height: Int) = ImageKey(
                 settings.imageAdjustment, settings.rotationDegrees, settings.perspectiveCorrectionQuad,
-                settings.version, width, height, settings.legacyImageRotationDegrees)
+                settings.version, width, height, settings.legacyImageRotationDegrees, settings.localContrastSampling)
         }
     }
 }

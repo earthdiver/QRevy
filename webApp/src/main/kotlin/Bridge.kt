@@ -100,7 +100,7 @@ internal fun settings(o: JSObject): PreprocessSettings {
         formatMismatchLimitMode=fm,dataEccMismatchLimitMode=dm,formatMismatchLimit=o.int("formatLimit",6),dataEccMismatchLimit=o.int("dataLimit",20),
         partialBitSearchLimit=o.int("partial",12),listDecodingAdditionalErrors=o.int("list",1),knownBitErrorLimit=o.int("known",0),
         prioritySearchLimit=o.int("priorityLimit",4),quietZoneCorrection=o.bool("quietZone",true),distortionCorrection=o.bool("curved"),searchQuadNeighborhood=o.bool("neighborhood"),
-        useUnknownColorClusters=o.bool("colorUnknown"),useUniformRegionUnknowns=o.bool("uniformUnknown"),unknownColorClusters=run {
+        useUnknownColorClusters=o.bool("colorUnknown"),useUniformRegionUnknowns=o.bool("uniformUnknown"),decideShiftSensitiveCells=o.bool("shiftSensitiveCells"),localContrastSampling=o.bool("localContrast"),unknownColorClusters=run {
             val a=o.obj("colorClusters");require(Interop.length(a)<=16 && Interop.length(a)%4==0)
             (0 until Interop.length(a)/4).map { i -> UnknownColorCluster(Interop.item(a,i*4).toInt(),Interop.item(a,i*4+1).toInt(),Interop.item(a,i*4+2).toInt(),Interop.item(a,i*4+3).toInt()) }
         }).let { s -> if(s.manualQuad!=null && ImageRecovery.hasPreviewGeometry(s,o)) s.copy(previewGeometry=ImageRecovery.geometryWithWarp(s,o)) else s }
@@ -222,7 +222,7 @@ object Bridge {
                 "confirmedPolarity" to (e?.confirmedPolarity?.name?:"UNKNOWN"),"polarity" to when(e?.confirmedPolarity){FinderPolarity.INVERTED->"INVERTED";FinderPolarity.NORMAL->"NORMAL";else->"AUTO"})
         }
         "finder" -> run finder@{
-            val s=settings(o.obj("settings"));val img=image(o);val hint=PointD(o.num("x"),o.num("y"))
+            val s=settings(o.obj("settings"));val img=s.analysisImage(image(o));val hint=PointD(o.num("x"),o.num("y"))
             val role=if(o.bool("alignGrid")) when(o.int("role",-1)){0->FinderRole.TOP_LEFT;1->FinderRole.TOP_RIGHT;3->FinderRole.BOTTOM_LEFT;else->error("Invalid Finder role")} else null
             // Only a grid assigned before this tap places the role's Finder; a provisional one does not.
             val physical=quad(o.obj("physicalGrid"))
@@ -242,7 +242,7 @@ object Bridge {
         }
         "sample", "refine" -> {
             val stopped={Interop.stopped(o.obj("stop"))};if(stopped())throw RecoveryCancelledException()
-            val img=image(o);val raw=settings(o.obj("settings"));val estimate=if(o.bool("refreshThresholds") || o.bool("refreshPolarity"))InitialThresholdEstimator.estimate(adjustedBitmap(o))else null;val s=raw.copy(confirmedFinderPolarity=if(o.bool("refreshPolarity"))run {
+            val raw=settings(o.obj("settings"));val img=raw.analysisImage(image(o));val estimate=if(o.bool("refreshThresholds") || o.bool("refreshPolarity"))InitialThresholdEstimator.estimate(adjustedBitmap(o))else null;val s=raw.copy(confirmedFinderPolarity=if(o.bool("refreshPolarity"))run {
                 val probe=raw.copy(confirmedFinderPolarity=FinderPolarity.UNKNOWN,polarity=PolarityMode.AUTO)
                 val local=raw.manualFinders.values.mapNotNull { refineFinder(img,probe,it)?.polarity }.filter { it!=FinderPolarity.UNKNOWN }.distinct()
                 // Like Android, only assigned Finders are re-measured. Brightness and contrast keep the
