@@ -140,8 +140,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
     internal fun retryLocalContrast(original: QuickAutoRecoveryResult, image: LumaImage,
         settings: PreprocessSettings, budget: AutomaticScanBudget,
         detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): QuickAutoRecoveryResult {
-        if (original.selected != null || original.recovery.entries.isNotEmpty() ||
-            original.recovery.discoveredCandidates != RecoveryDiscoveryCount.Exact(0) ||
+        if (original.selected != null ||
             original.failureReason == QuickAutoFailureReason.INTERNAL_ERROR ||
             original.failureReason == QuickAutoFailureReason.INTERRUPTED ||
             budget.stopped() || !LocalGridSearch.supports(image) ||

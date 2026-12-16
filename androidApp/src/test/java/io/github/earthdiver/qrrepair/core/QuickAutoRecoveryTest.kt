@@ -41,8 +41,15 @@ class QuickAutoRecoveryTest {
         fun untouched(result: QuickAutoRecoveryResult) = assertSame(result,
             engine.retryLocalContrast(result, image, settings, budget) { _, _ -> error("Unexpected second scan") })
         untouched(recovered)
-        untouched(recovered.copy(selected = null))
-        untouched(missing.copy(recovery = missing.recovery.copy(discoveredCandidates = RecoveryDiscoveryCount.AtLeast(0))))
+        // Retained but unselected candidates do not prevent a corrected trial; only a corrected selection replaces them.
+        var scanned = false
+        val unresolved = recovered.copy(selected = null)
+        val replaced = engine.retryLocalContrast(unresolved, image, settings, budget) { _, _ ->
+            scanned = true
+            GridBoundaries(emptyList(), GridDetectionBackend.ZXING_JAVA)
+        }
+        assertTrue(scanned)
+        assertEquals(payload, replaced.selected?.text)
         val interrupted = engine.retryLocalContrast(missing, image, settings, budget) { _, _ ->
             now = AutomaticScanBudget.REPAIR_MILLIS
             GridBoundaries(emptyList(), GridDetectionBackend.UNKNOWN)

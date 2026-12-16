@@ -171,6 +171,28 @@ class ImageImportControllerTest {
         result.source.bitmap.recycle()
     }
 
+    @Test fun enhancedReadingRunsOnlyAfterBothReadersFailAndReplacesRepair() {
+        var delivered: PreparedImageImport? = null
+        val order = mutableListOf<String>()
+        val enhanced = Result("ENHANCED", null, null, BarcodeFormat.QR_CODE)
+        val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
+            Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
+            nativeScan = { order += "native"; ZxingCppGridDetector.Scan(emptyList()) },
+            standardScan = { order += "standard"; null },
+            localContrastScan = { image, allowed ->
+                assertTrue(allowed())
+                assertTrue(image.width > 0)
+                order += "enhanced"; enhanced
+            },
+            automaticScan = { _, _, _ -> error("A standard reading must bypass quick repair") })
+        controller.prepare(1, bitmap(), null, ImageAdjustment(), stopRequested = { false }, automaticRepair = true) { delivered = it }
+        val result = requireNotNull(delivered)
+        assertEquals(listOf("native", "standard", "enhanced"), order)
+        assertSame(enhanced, result.standardResult)
+        assertNull(result.automaticResult)
+        result.source.bitmap.recycle()
+    }
+
     @Test fun nativeSuccessSkipsGridAndRecoveryUntilDetailsAreOpened() {
         val callbacks = ArrayDeque<() -> Unit>()
         var imported: PreparedImageImport? = null

@@ -20,7 +20,7 @@ Each import is saved automatically (see [Save, resume, and export](#5-save-resum
 
 ### Quick automatic repair
 
-When ordinary reading fails, the app first tries a short automatic repair. Turn this on or off with **Menu → Quick automatic repair**. It is ON by default, and the choice is kept for later imports.
+If the original image cannot be read, ordinary reading also tries the standard readers on copies with local contrast correction, brightness adjustment, edge sharpening, or reduction, for up to about 1.5 seconds. The copies are never shown or saved. When ordinary reading fails, the app first tries a short automatic repair. Turn this on or off with **Menu → Quick automatic repair**. It is ON by default, and the choice is kept for later imports.
 
 - While it runs, choose **Detailed analysis** to stop it and adjust the grid, cells, and settings yourself.
 - If ordinary reading succeeds, the content is shown. Choose **Repair** on that screen to open detailed analysis.

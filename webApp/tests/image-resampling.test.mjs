@@ -85,7 +85,9 @@ test('ordinary native text preserves Unicode, whitespace, and URLs without creat
   const result=JSON.parse(execute(request));
   assert.equal(result.ordinary.text,text);assert.equal(result.ordinary.reader,'ZXing-C++');assert.equal(result.candidates,undefined);assert.equal(calls,1);
   request.action='ordinaryRead';request.pixels=new Uint32Array(width*width).fill(0xffffff);
-  assert.equal(JSON.parse(execute(request)).ordinary,null);assert.equal(calls,2);
+  // Enhanced copies may be read as well, but the blank original is scanned once and forges no text.
+  let originalScans=0;globalThis.qrevyNativeScan=(pixels,...rest)=>{calls++;if(pixels===request.pixels)originalScans++;return scan(pixels,...rest);};
+  assert.equal(JSON.parse(execute(request)).ordinary,null);assert.equal(originalScans,1);assert.ok(calls>2);
  }finally{delete globalThis.qrevyNativeScan;}
 });
 
@@ -171,6 +173,9 @@ test('bulk corrected pixels match the box-statistics reference and preserve the 
    assert.deepEqual(requests[binary+1],{pixels:expected,width,height});
   }
   JSON.parse(execute({action:'ordinaryRead',width,height,pixels}));
-  assert.equal(requests.length,3,'corrected scans must not evict the original image');
+  // Enhanced copies are scanned transiently; the original image is answered from its cache.
+  const original=JSON.stringify(Array.from(pixels));
+  assert.ok(requests.length>3);
+  assert.ok(requests.slice(3).every(r=>JSON.stringify(r.pixels)!==original),'corrected scans must not evict the original image');
  }finally{delete globalThis.qrevyNativeScan;}
 });

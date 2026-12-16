@@ -3,6 +3,7 @@ import io.github.earthdiver.qrrepair.core.*
 import org.teavm.jso.JSObject
 
 internal object ImageRecovery {
+    private const val ENHANCED_READ_MILLIS=1500L
     // Browser sampling has no JVM SHA-256 cache; orchestration and failure handling are shared.
     private val workflow=RecoveryWorkflow(RecoveryEngine()) { image,check ->
         { grid,profile ->
@@ -46,8 +47,37 @@ internal object ImageRecovery {
         }
         if(!allowFallback())return null
         val argb=IntArray(w*h){Interop.item(pixels,it).toInt()}
-        val decoded=StandardQrDecoder.decode(w,h,argb)?:return null
-        return mapOf("text" to decoded.text,"dataCodewords" to decoded.rawBytes?.map{it.toInt() and 255},"reader" to "ZXing Java")
+        StandardQrDecoder.decode(w,h,argb)?.let { decoded ->
+            return mapOf("text" to decoded.text,"dataCodewords" to decoded.rawBytes?.map{it.toInt() and 255},"reader" to "ZXing Java")
+        }
+        // Uneven lighting can defeat the readers' own binarization; read a locally contrast-normalized copy.
+        if(!allowFallback())return null
+        val img=image(o)
+        if(!LocalGridSearch.supports(img))return null
+        val stop=RecoveryCancellation{!allowFallback()}
+        fun read(copy:LumaImage,label:String):Map<String,Any?>? {
+            val argbCopy=LocalGridSearch.argbPixels(copy,stop)
+            val request=Interop.grayRequest(copy.width,copy.height,argbCopy)
+            val local=Interop.nativeScan(request,request.obj("pixels"),copy.width,copy.height).obj("decoded")
+            if(local.str("reader").isNotEmpty()) {
+                val bytes=local.obj("bytes")
+                return mapOf("text" to local.str("text"),"payloadBytes" to (0 until Interop.length(bytes)).map{Interop.item(bytes,it).toInt()},
+                    "reader" to local.str("reader")+" ($label)")
+            }
+            if(!allowFallback())return null
+            val decoded=StandardQrDecoder.decode(copy.width,copy.height,argbCopy)?:return null
+            return mapOf("text" to decoded.text,"dataCodewords" to decoded.rawBytes?.map{it.toInt() and 255},"reader" to "ZXing Java ($label)")
+        }
+        return try {
+            read(LocalGridSearch.normalize(img,false,stop),"local contrast")?.let { return it }
+            // Further enhanced copies get a bounded share of the import allowance.
+            val started=System.nanoTime()/1_000_000
+            for(copy in EnhancedReadingCopies.copies(img)) {
+                if(!allowFallback() || System.nanoTime()/1_000_000-started>ENHANCED_READ_MILLIS)break
+                read(copy.create(stop),copy.label)?.let { return it }
+            }
+            null
+        } catch(_:RecoveryCancelledException){ null }
     }
 
     fun hasPreviewGeometry(s: PreprocessSettings,o: JSObject): Boolean =

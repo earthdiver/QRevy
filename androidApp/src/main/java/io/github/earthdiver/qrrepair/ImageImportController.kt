@@ -21,6 +21,8 @@ import io.github.earthdiver.qrrepair.core.QuickAutoRecoveryResult
 import io.github.earthdiver.qrrepair.core.QuickAutoFailureReason
 import io.github.earthdiver.qrrepair.core.ImageQuad
 import io.github.earthdiver.qrrepair.core.LumaImage
+import io.github.earthdiver.qrrepair.core.LocalGridSearch
+import io.github.earthdiver.qrrepair.core.EnhancedReadingCopies
 import io.github.earthdiver.qrrepair.core.RecoveryCancellation
 import io.github.earthdiver.qrrepair.core.RecoveryCancelledException
 import io.github.earthdiver.qrrepair.ui.BitmapUtils
@@ -106,6 +108,9 @@ internal class ImageImportController(
     private val onError: (Throwable) -> Unit,
     private val nativeScan: (Bitmap) -> ZxingCppGridDetector.Scan = ZxingCppGridDetector::scan,
     private val standardScan: (Bitmap) -> Result? = ::decodeStandardQr,
+    private val localContrastScan: (LumaImage, () -> Boolean) -> Result? = { image, allowed ->
+        decodeEnhancedQr(image, allowed, ZxingCppGridDetector::scan, ::decodeStandardQr)
+    },
     private val estimateGrid: ((LumaImage, List<ImageQuad>, RecoveryCancellation) -> InitialGridEstimate?)? = null,
     private val automaticScan: (LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult = QuickAutoRecovery()::run,
     private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000 },
@@ -182,7 +187,10 @@ internal class ImageImportController(
                 val native = nativeScan(adjusted.bitmap)
                 trace?.event("NATIVE_SCAN", "durationMs=${trace.elapsedMillis - nativeStarted} decoded=${native.decoded != null} boundaries=${native.boundaries}")
                 val standardStarted = trace?.elapsedMillis ?: 0L
-                val standardResult = native.decoded ?: if (!automaticRepair || !budget.stopped()) standardScan(adjusted.bitmap) else null
+                val standardResult = native.decoded ?: (if (!automaticRepair || !budget.stopped()) standardScan(adjusted.bitmap) else null)
+                    // Uneven lighting can defeat the readers' own binarization; read a locally contrast-normalized copy.
+                    ?: (if (!automaticRepair || !budget.stopped())
+                        localContrastScan(adjusted.luma) { !automaticRepair || !budget.stopped() } else null)
                 trace?.event("STANDARD_SCAN", "durationMs=${trace.elapsedMillis - standardStarted} decoded=${standardResult != null}")
                 val initialization = InitialImageAnalysis(p, adjusted, PreprocessSettings(
                     photographicSource = true,
@@ -297,6 +305,33 @@ internal class ImageImportController(
             }
         } finally { decoded.recycle() }
     }
+}
+
+/** Enhanced copies get a bounded share of the import allowance. */
+internal const val ENHANCED_READ_MILLIS = 1_500L
+
+/**
+ * Standard readers on a locally contrast-normalized copy, then on a fixed set of enhanced copies.
+ * The readers verify their own decoding; the copies are never shown or saved.
+ */
+internal fun decodeEnhancedQr(image: LumaImage, allowed: () -> Boolean,
+    scan: (Bitmap) -> ZxingCppGridDetector.Scan, standard: (Bitmap) -> Result?,
+    clockMillis: () -> Long = { System.nanoTime() / 1_000_000 }): Result? {
+    if (!LocalGridSearch.supports(image)) return null
+    val stop = RecoveryCancellation { !allowed() }
+    fun read(copy: LumaImage): Result? {
+        val bitmap = Bitmap.createBitmap(LocalGridSearch.argbPixels(copy, stop), copy.width, copy.height, Bitmap.Config.ARGB_8888)
+        return try { scan(bitmap).decoded ?: if (allowed()) standard(bitmap) else null } finally { bitmap.recycle() }
+    }
+    return try {
+        read(LocalGridSearch.normalize(image, false, stop))?.let { return it }
+        val started = clockMillis()
+        for (copy in EnhancedReadingCopies.copies(image)) {
+            if (!allowed() || clockMillis() - started > ENHANCED_READ_MILLIS) break
+            read(copy.create(stop))?.let { return it }
+        }
+        null
+    } catch (_: RecoveryCancelledException) { null }
 }
 
 internal fun decodeStandardQr(bitmap: Bitmap): Result? = runCatching {

@@ -111,7 +111,8 @@ class AutomaticRepairDiagnosticSessionTest {
         val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline")
         session.extend(AutomaticScanTrace(), { false }, estimateGrid = { _, _, _, _ -> null },
             recover = { _, _, _ -> QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()),
-                failureReason = QuickAutoFailureReason.TIME_LIMIT) })
+                failureReason = QuickAutoFailureReason.TIME_LIMIT) },
+            retryContrast = { result, _, _, _ -> result })
         var stop = false
         val result = session.extend(AutomaticScanTrace(), { stop }, estimateGrid = { _, _, cancellation, _ ->
             stop = true
