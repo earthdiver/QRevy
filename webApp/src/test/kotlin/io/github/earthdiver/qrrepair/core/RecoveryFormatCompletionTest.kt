@@ -26,7 +26,7 @@ class RecoveryFormatCompletionTest {
                     result.candidates.map { it.knownBitMismatchesAfterCorrection }.toSet())
             }
         }
-        assertEquals(11, ErrorLimitPolicy.automaticScanData(1))
+        assertEquals(15, ErrorLimitPolicy.automaticScanData(1))
     }
 
     @Test fun interruptionAfterFindingAPriorityListCandidateStillPreventsAutomaticSuccess() {

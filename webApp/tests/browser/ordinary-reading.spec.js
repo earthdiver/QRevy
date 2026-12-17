@@ -40,7 +40,7 @@ for(const asset of ['boundary.js','boundary.wasm'])test(`Java ordinary reading r
  await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();
  await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();
  await expect(page.locator('#ordinaryDialog')).toBeVisible();await expect(page.locator('#ordinaryText')).toHaveText('QRevy repaired.');
- await expect.poll(()=>page.evaluate(()=>window.ordinaryReader)).toBe('ZXing Java');
+ await expect.poll(()=>page.evaluate(()=>window.ordinaryReader)).toMatch(/^ZXing Java \(.+\)$/);
 });
 
 const savedSessions=page=>page.evaluate(async()=>(await import('/storage.js')).listSessions());
@@ -173,7 +173,7 @@ for(const native of [true,false])test(`inverted ordinary QR reads with native re
  await page.locator('#imageFile').setInputFiles({name:'synthetic-inverted.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await page.locator('#cropApply').click();
  await expect(page.locator('#ordinaryDialog')).toBeVisible();await expect(page.locator('#ordinaryText')).toHaveText('QRevy repaired.');
- await expect.poll(()=>page.evaluate(()=>window.ordinaryReader)).toBe(native?'ZXing-C++':'ZXing Java');
+ await expect.poll(()=>page.evaluate(()=>window.ordinaryReader)).toMatch(native?/^ZXing-C\+\+$/:/^ZXing Java \(.+\)$/);
  await expect(page.locator('#automaticDialog')).not.toBeVisible();
 });
 

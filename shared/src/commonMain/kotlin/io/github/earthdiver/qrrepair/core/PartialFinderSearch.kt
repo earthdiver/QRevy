@@ -55,7 +55,7 @@ internal class PartialFinderSearch(image: LumaImage, private val cancellation: R
 
     private data class Ring(val center: PointD, val pitch: Double, val angle: Double, val score: Double)
     private data class Proposal(val a: PointD, val b: PointD, val c: PointD, val version: Int,
-        val pitch: Double, val timing: Double, val score: Double) {
+        val pitch: Double, val score: Double) {
         val span = 10.0 + 4 * version // Finder center to Finder center, in modules
     }
 
@@ -173,7 +173,6 @@ internal class PartialFinderSearch(image: LumaImage, private val cancellation: R
 
     private fun propose(rings: List<Ring>): Proposal? {
         var best: Proposal? = null
-        var runnerUp = Double.NEGATIVE_INFINITY
         for (a in rings) for (b in rings) {
             cancellation.check()
             val ab = a.center.distanceTo(b.center)
@@ -194,15 +193,13 @@ internal class PartialFinderSearch(image: LumaImage, private val cancellation: R
                     val timing = timing(a.center, b.center, c.center, span, pitch)
                     val score = (a.score + b.score + c.score) / 3 + .75 * timing - error
                     if (!score.isFinite()) continue
-                    if (best == null || best.score < score) {
-                        runnerUp = best?.score ?: runnerUp
-                        best = Proposal(a.center, b.center, c.center, version, pitch, timing, score)
-                    } else runnerUp = max(runnerUp, score)
+                    if (best == null || best.score < score)
+                        best = Proposal(a.center, b.center, c.center, version, pitch, score)
                 }
             }
         }
-        // Include weaker versions in the ambiguity test. V1 has no independent alignment check.
-        return best?.takeIf { it.version > 1 && it.score >= 1.4 && it.timing >= .62 && it.score - runnerUp >= .06 }
+        // The alignment check below confirms the proposal; V1 has no alignment pattern to check.
+        return best?.takeIf { it.version > 1 && it.score >= 1.4 }
     }
 
     /** Move the inferred fourth Finder center in quarter-module increments. The actual alignment

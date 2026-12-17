@@ -83,7 +83,7 @@ class RecoverySessionCodecTest {
             assertEquals(11, restored.preprocessSettings!!.effectiveDataEccMismatchLimit)
             val actual = QuickAutoRecovery.executionSettings(restored.preprocessSettings, assumption,
                 restored.automaticScanListExtension)
-            assertEquals(if (assumption == AutomaticScanAssumption.EXACT_KNOWN_BITS) 0 else 11,
+            assertEquals(if (assumption == AutomaticScanAssumption.EXACT_KNOWN_BITS) 0 else 15,
                 actual.effectiveDataEccMismatchLimit)
             assertEquals(if (assumption == AutomaticScanAssumption.EXACT_KNOWN_BITS) 0 else extension,
                 actual.listDecodingAdditionalErrors)

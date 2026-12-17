@@ -50,7 +50,7 @@ class ErrorLimitSessionCodecTest {
             if (mode != ErrorLimitMode.AUTOMATIC) assertEquals(settings, actual)
             assertEquals(assumption, snapshot.automaticScanAssumption)
             val execution = QuickAutoRecovery.executionSettings(actual, assumption, snapshot.automaticScanListExtension)
-            assertEquals(if (assumption == AutomaticScanAssumption.EXACT_KNOWN_BITS) 0 else 11,
+            assertEquals(if (assumption == AutomaticScanAssumption.EXACT_KNOWN_BITS) 0 else 15,
                 execution.effectiveDataEccMismatchLimit)
         }
     }

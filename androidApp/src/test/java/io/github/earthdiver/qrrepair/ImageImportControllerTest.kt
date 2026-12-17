@@ -59,7 +59,7 @@ class ImageImportControllerTest {
         var imported: PreparedImageImport? = null
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
-            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
+            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, enhancedScan = { _, _ -> null },
             estimateGrid = { _, _, cancellation -> now = AutomaticScanBudget.PREPARATION_MILLIS; cancellation.check(); null },
             automaticScan = { _, saved, budget ->
                 assertNull(saved.manualQuad)
@@ -83,7 +83,7 @@ class ImageImportControllerTest {
             PointD(30.0, 30.0), PointD(1.0, 30.0)), InitialGridSource.PERIODICITY)
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
-            nativeScan = { now += 3000; ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
+            nativeScan = { now += 3000; ZxingCppGridDetector.Scan(emptyList()) }, enhancedScan = { _, _ -> null },
             estimateGrid = { _, _, cancellation -> now += 3000; cancellation.check(); grid },
             automaticScan = { _, saved, budget ->
                 assertEquals(grid.moduleCenterQuad, saved.manualQuad)
@@ -111,7 +111,7 @@ class ImageImportControllerTest {
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { work = it }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
             nativeScan = { now += 1_000; ZxingCppGridDetector.Scan(emptyList()) },
-            standardScan = { now += 1_000; null },
+            enhancedScan = { _, _ -> now += 1_000; null },
             estimateGrid = { _, _, cancellation -> now += 900; cancellation.check(); grid },
             automaticScan = { _, settings, budget ->
                 repairCalls++
@@ -140,7 +140,7 @@ class ImageImportControllerTest {
         var delivered: PreparedImageImport? = null
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
-            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
+            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, enhancedScan = { _, _ -> null },
             estimateGrid = { _, _, _ -> stop = true; null },
             automaticScan = { _, _, _ -> error("A stop request must survive the stage transition") })
         controller.prepare(1, bitmap(), null, ImageAdjustment(), stopRequested = { stop }) { delivered = it }
@@ -156,7 +156,7 @@ class ImageImportControllerTest {
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
             nativeScan = { reads++; ZxingCppGridDetector.Scan(emptyList()) },
-            standardScan = { reads++; null },
+            enhancedScan = { _, _ -> reads++; null },
             estimateGrid = { _, _, cancellation -> cancellation.check(); estimates++; null },
             automaticScan = { _, _, _ -> error("Disabled automatic repair must not run") })
         controller.prepare(1, bitmap(), null, ImageAdjustment(), stopRequested = { true }, automaticRepair = false) { delivered = it }
@@ -171,15 +171,14 @@ class ImageImportControllerTest {
         result.source.bitmap.recycle()
     }
 
-    @Test fun enhancedReadingRunsOnlyAfterBothReadersFailAndReplacesRepair() {
+    @Test fun enhancedReadingRunsOnlyAfterTheOriginalFailsAndReplacesRepair() {
         var delivered: PreparedImageImport? = null
         val order = mutableListOf<String>()
         val enhanced = Result("ENHANCED", null, null, BarcodeFormat.QR_CODE)
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) },
             nativeScan = { order += "native"; ZxingCppGridDetector.Scan(emptyList()) },
-            standardScan = { order += "standard"; null },
-            localContrastScan = { image, allowed ->
+            enhancedScan = { image, allowed ->
                 assertTrue(allowed())
                 assertTrue(image.width > 0)
                 order += "enhanced"; enhanced
@@ -187,7 +186,7 @@ class ImageImportControllerTest {
             automaticScan = { _, _, _ -> error("A standard reading must bypass quick repair") })
         controller.prepare(1, bitmap(), null, ImageAdjustment(), stopRequested = { false }, automaticRepair = true) { delivered = it }
         val result = requireNotNull(delivered)
-        assertEquals(listOf("native", "standard", "enhanced"), order)
+        assertEquals(listOf("native", "enhanced"), order)
         assertSame(enhanced, result.standardResult)
         assertNull(result.automaticResult)
         result.source.bitmap.recycle()
@@ -201,7 +200,7 @@ class ImageImportControllerTest {
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { callbacks.addLast(it) }, { 1 }, { false }, {}, { throw AssertionError(it) },
             nativeScan = { ZxingCppGridDetector.Scan(emptyList(), nativeResult) },
-            standardScan = { error("Native success must bypass the compatibility reader") },
+            enhancedScan = { _, _ -> error("Native success must bypass enhanced copies") },
             estimateGrid = { _, _, _ -> estimates++; null },
             automaticScan = { _, _, _ -> error("Native success must bypass recovery") })
         controller.prepare(1, bitmap(), null, ImageAdjustment()) { imported = it }
@@ -228,7 +227,7 @@ class ImageImportControllerTest {
             PointD(30.0, 30.0), PointD(1.0, 30.0)), InitialGridSource.PERIODICITY)
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { callbacks.addLast(it) }, { 1 }, { false }, {}, { throw AssertionError(it) },
-            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
+            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, enhancedScan = { _, _ -> null },
             estimateGrid = { _, _, _ -> estimates++; grid },
             automaticScan = { _, saved, _ ->
                 calls++
@@ -260,7 +259,7 @@ class ImageImportControllerTest {
         val grid = InitialGridEstimate(2, quad, InitialGridSource.ZXING_CPP, unverifiedTimingMismatch = .3)
         val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
             Executor { it.run() }, { callbacks.addLast(it) }, { 1 }, { false }, {}, { throw AssertionError(it) },
-            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, standardScan = { null },
+            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, enhancedScan = { _, _ -> null },
             estimateGrid = { _, _, _ -> grid },
             automaticScan = { _, saved, _ ->
                 assertEquals(quad, saved.manualQuad)

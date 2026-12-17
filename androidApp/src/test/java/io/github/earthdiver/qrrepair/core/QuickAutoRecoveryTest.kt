@@ -144,10 +144,10 @@ class QuickAutoRecoveryTest {
         }
     }
 
-    @Test fun automaticAndDetailedDefaultAllowancesAreFivePercent() {
-        assertEquals(listOf(11, 18, 28, 40), (1..4).map(ErrorLimitPolicy::automaticScanData))
+    @Test fun automaticAllowanceIsSevenPercentWhileDetailedDefaultsStayAtFivePercent() {
+        assertEquals(listOf(15, 25, 40, 56), (1..4).map(ErrorLimitPolicy::automaticScanData))
         assertEquals(listOf(11, 18, 28, 40), (1..4).map { PreprocessSettings(version = it).withInitialErrorLimits().effectiveDataEccMismatchLimit })
-        for (version in 1..40) assertEquals(ErrorLimitPolicy.listDecodingData(version), ErrorLimitPolicy.automaticScanData(version))
+        for (version in 1..40) assertEquals(ErrorLimitPolicy.defaultData(version), ErrorLimitPolicy.listDecodingData(version))
     }
 
     @Test fun eightOrientationsRecoverObservedErrorsAboveTheOldDefaultAndPreserveSavedLm() {
@@ -174,7 +174,7 @@ class QuickAutoRecoveryTest {
             assertEquals("AUTO 42", result.selected?.text)
             assertEquals(AutomaticScanAssumption.NONE, result.assumption)
             assertEquals(RecoveryDiscoveryCount.Exact(1), result.recovery.discoveredCandidates)
-            assertEquals(11, result.selected?.displayConditions?.dataEccLimit)
+            assertEquals(15, result.selected?.displayConditions?.dataEccLimit)
             assertEquals(0, result.selected?.displayConditions?.partialBitSearchLimit)
             assertFalse(result.recovery.searchDiagnostic!!.knownBitSearchAttempted)
             assertEquals(0L, result.recovery.searchDiagnostic.knownBitTrials)
@@ -220,22 +220,22 @@ class QuickAutoRecoveryTest {
         assertFalse(QuickAutoRecovery.canReport(next))
     }
 
-    @Test fun slicesAndAllStagesShareOneDeadlineAndStopRequest() {
+    @Test fun allStagesShareOneDeadlineAndStopRequest() {
         var now = 100L
         var stop = false
         val budget = AutomaticScanBudget(stopRequested = { stop }, clockMillis = { now })
-        now += AutomaticScanBudget.REPAIR_MILLIS - 100 // Earlier repair trials consumed this part of the allowance.
-        val first = budget.slice(200)
-        assertFalse(first())
-        now += 100
-        assertTrue(first())
-        assertTrue(budget.slice(200)())
+        now += AutomaticScanBudget.REPAIR_MILLIS - 1 // Earlier repair trials consumed this part of the allowance.
+        assertFalse(budget.stopped())
+        now += 1
+        assertTrue(budget.stopped())
+        assertTrue(budget.stopIsTimeLimit())
         now = 100
         stop = true
         assertTrue(budget.stopped())
+        assertFalse(budget.stopIsTimeLimit())
     }
 
-    @Test fun missingAlignmentVerifiesTheOriginalAfterCurvesAndBeforeLm() {
+    @Test fun missingAlignmentGeneratesCurvesBeforeLm() {
         val image = LumaImage(29, 29, IntArray(29 * 29) { 128 })
         val settings = PreprocessSettings(manualQuad = ImageQuad(PointD(4.0, 4.0), PointD(24.0, 4.0),
             PointD(24.0, 24.0), PointD(4.0, 24.0)), blackMax = 80, whiteMin = 175,
@@ -248,9 +248,7 @@ class QuickAutoRecoveryTest {
         assertTrue(report, report.contains("DECODE: DEFER reason=IMAGE_CORRECTION_FIRST"))
         assertTrue(report, report.indexOf("CURVE_GENERATION: START") >= 0)
         assertTrue(report, report.indexOf("CURVE_GENERATION: START") < report.indexOf("LM: START"))
-        assertTrue(report, report.indexOf("CURVE_GENERATION: START") < report.indexOf("UNCORRECTED_GRID: VERIFY"))
-        assertTrue(report, report.indexOf("UNCORRECTED_GRID: VERIFY") < report.indexOf("DECODE: START"))
-        assertTrue(report, report.indexOf("DECODE: START") < report.indexOf("LM: START"))
+        assertTrue(report, report.contains("LM: DEFER reason=CURVED_CORRECTION_FIRST"))
         assertNull(result.selected)
         assertFalse(settings.lmCorrectionEnabled)
     }

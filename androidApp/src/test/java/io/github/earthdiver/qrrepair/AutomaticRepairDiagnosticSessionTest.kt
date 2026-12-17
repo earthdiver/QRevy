@@ -64,11 +64,8 @@ class AutomaticRepairDiagnosticSessionTest {
                         assertTrue(budget.stopped())
                     } else {
                         assertEquals(Long.MAX_VALUE, budget.remainingMillis)
-                        val slice = budget.slice(200)
                         now += 100_000
                         assertFalse(budget.stopped())
-                        assertFalse(slice())
-                        assertFalse(budget.curveGenerationStopped())
                         assertEquals(Long.MAX_VALUE, budget.listDecodingBudget().limitMillis)
                     }
                     QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()),

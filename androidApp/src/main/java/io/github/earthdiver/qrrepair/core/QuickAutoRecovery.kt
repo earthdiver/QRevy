@@ -8,7 +8,6 @@ class AutomaticScanBudget(
     val timeLimitsEnabled: Boolean = true,
     val trace: AutomaticScanTrace? = null,
     val firstRun: Boolean = false,
-    private val sliceMultiplier: Int = if (firstRun) 2 else 1,
 ) {
     companion object {
         /** Image preparation, including initial-grid estimation. */
@@ -18,7 +17,6 @@ class AutomaticScanBudget(
         /** Shared by any missing initial-grid estimation and repair in the bounded retry. */
         const val EXTENDED_RETRY_MILLIS = 20_000L
         private const val STARTUP_EXTRA_MILLIS = 1_500L
-        private const val DECODE_RESERVE_MILLIS = 900L
 
         /** Image preparation. Called on the worker, so queueing does not consume processing time. */
         fun forImport(firstRun: Boolean, stopRequested: () -> Boolean = { false },
@@ -36,15 +34,13 @@ class AutomaticScanBudget(
         fun forRetry(stopRequested: () -> Boolean = { false },
             clockMillis: () -> Long = { System.nanoTime() / 1_000_000 }, trace: AutomaticScanTrace? = null,
             timeLimitsEnabled: Boolean = true) =
-            AutomaticScanBudget(EXTENDED_RETRY_MILLIS, stopRequested, clockMillis, timeLimitsEnabled, trace,
-                sliceMultiplier = 3)
+            AutomaticScanBudget(EXTENDED_RETRY_MILLIS, stopRequested, clockMillis, timeLimitsEnabled, trace)
     }
 
     private val started = clockMillis()
     init {
         require(limitMillis >= 0)
-        require(sliceMultiplier in 1..3)
-        trace?.event("TIME_BUDGET", "limitMs=$limitMillis firstRun=$firstRun timeLimits=$timeLimitsEnabled sliceMultiplier=$sliceMultiplier")
+        trace?.event("TIME_BUDGET", "limitMs=$limitMillis firstRun=$firstRun timeLimits=$timeLimitsEnabled")
     }
     private val elapsedMillis: Long get() = (clockMillis() - started).coerceAtLeast(0)
     internal val remainingMillis: Long get() =
@@ -57,44 +53,18 @@ class AutomaticScanBudget(
         return AutomaticScanBudget(repairMillis, stopRequested, clockMillis, timeLimitsEnabled, trace, firstRun)
     }
 
-    internal fun curveGenerationStopped(): Boolean = stopped() || remainingMillis <= DECODE_RESERVE_MILLIS
     fun stopReason(): String? = when {
         stopRequested() -> "STOP_REQUESTED"
         timeLimitsEnabled && clockMillis() - started >= limitMillis -> "TOTAL_TIME_LIMIT"
         else -> null
     }
     fun stopped(): Boolean = stopReason() != null
-    /** Called only after a slice stopped: a slice can expire before the total allowance. */
+    /** Called only after a trial stopped: either the allowance ended or the user stopped. */
     internal fun stopIsTimeLimit(): Boolean = !stopRequested()
-    fun slice(millis: Long): () -> Boolean {
-        val start = clockMillis()
-        val allowance = millis * sliceMultiplier
-        return { stopped() || (timeLimitsEnabled && clockMillis() - start >= allowance) }
-    }
 
-    internal fun listDecodingBudget(): ListDecodingBudget = if (timeLimitsEnabled)
-        ListDecodingBudget(limitMillis = 700L * sliceMultiplier, clockMillis = clockMillis)
-    else ListDecodingBudget(limitMillis = Long.MAX_VALUE, clockMillis = { 0L })
-
-    /** Finish checking alternative formats before spending time on another geometry. */
-    internal fun exactVerificationSlice(counter: RecoveryDiscoveryCounter): () -> Boolean {
-        val initialSlice = slice(600)
-        var extended = false
-        return {
-            when {
-                stopped() -> true
-                !initialSlice() -> false
-                counter.snapshot != RecoveryDiscoveryCount.Exact(1) -> true
-                else -> {
-                    if (!extended) {
-                        extended = true
-                        trace?.event("EXACT_VERIFICATION", "CONTINUE reason=ONE_CANDIDATE_WITHIN_TOTAL_BUDGET")
-                    }
-                    false
-                }
-            }
-        }
-    }
+    /** Every trial runs until the shared allowance ends; list decoding has no separate time budget. */
+    internal fun listDecodingBudget(): ListDecodingBudget =
+        ListDecodingBudget(limitMillis = Long.MAX_VALUE, clockMillis = { 0L })
 }
 
 enum class AutomaticScanAssumption { NONE, UTF8, SINGLE_SEGMENT, EXACT_KNOWN_BITS, UTF8_SINGLE_SEGMENT }
@@ -226,11 +196,9 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         val counters = AutomaticScanAssumption.entries.associateWith { RecoveryDiscoveryCounter() }
         val allDiscovered = RecoveryDiscoveryCounter()
         var countingIncomplete = false
-        // A frozen list clock also disables its internal first-pass time slices, not search/memory caps.
+        // List decoding stops with the shared allowance, not after its own time budget.
         val listBudget = budget.listDecodingBudget()
         val sampled = mutableListOf<AutomaticScanSample>()
-        // Retain only grids already tried with +1; wider lists must not displace ordinary work.
-        val widerListSamples = mutableListOf<AutomaticScanSample>()
         var internalError = false
         var timeLimited = false
         trace?.event("MEMORY", "retainedLimitBytes=${retention.limitBytes} workingLimitBytes=${retention.workingLimitBytes}")
@@ -261,20 +229,9 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         }
 
         fun trial(sample: AutomaticScanSample, policy: RecoveryExecutionPolicy,
-            assumptions: List<AutomaticScanAssumption> = payloadAssumptions,
-            listExtension: Int = 1): QuickAutoRecoveryResult? {
-            // Center-brightness readings are guesses; never widen mismatch or list limits for them.
-            if (sample.decided && policy == RecoveryExecutionPolicy.AUTOMATIC_EXTENDED) return null
-            if (policy == RecoveryExecutionPolicy.AUTOMATIC_EXTENDED && listExtension == 1 &&
-                widerListSamples.none { it === sample }) {
-                widerListSamples += sample
-                widerListSamples.sortWith(compareBy<AutomaticScanSample> { it.rankingUnknownCount }
-                    .thenBy { it.hypothesis.quickScore })
-                if (widerListSamples.size > 8) widerListSamples.removeAt(widerListSamples.lastIndex)
-            }
+            assumptions: List<AutomaticScanAssumption> = payloadAssumptions): QuickAutoRecoveryResult? {
             for (assumption in assumptions) {
                 if (budget.stopped()) return null
-                if (listExtension == 2 && listBudget.exhausted) return null
                 partialSpacing.deliverWithheld()
                 if (policy == RecoveryExecutionPolicy.AUTOMATIC_BASIC && assumption == AutomaticScanAssumption.NONE &&
                     needsExactFormatTrial(sample.matrix, settings.formatConstraint)) {
@@ -286,18 +243,15 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     sample.basicStarted = true
                 if (assumption in listOf(AutomaticScanAssumption.SINGLE_SEGMENT, AutomaticScanAssumption.UTF8_SINGLE_SEGMENT) &&
                     !engine.hasTrustablePayloadHeader(sample.matrix, settings.formatConstraint, 6)) continue
-                val request = executionSettings(settings, assumption, listExtension).let {
+                val request = executionSettings(settings, assumption).let {
                     if (textMatrix) it.copy(lmCorrectionEnabled = false, distortionCorrection = false) else it
                 }.let { if (sample.decided) it.copy(decideShiftSensitiveCells = true) else it }
                     .let { if (sample.profile.settings.localContrastSampling) it.copy(localContrastSampling = true) else it }
                 val trialStarted = trace?.elapsedMillis ?: 0L
-                // Only candidates found in this invocation can extend its verification time.
                 val exactTrial = policy == RecoveryExecutionPolicy.AUTOMATIC_EXACT
                 val discoveryCounter = if (exactTrial) RecoveryDiscoveryCounter() else counters.getValue(assumption)
-                val stop = if (exactTrial) budget.exactVerificationSlice(discoveryCounter) else budget.slice(when (policy) {
-                    RecoveryExecutionPolicy.AUTOMATIC_EXTENDED -> 450
-                    else -> 200
-                })
+                // Every trial may use the rest of the shared allowance.
+                val stop = budget::stopped
                 trace?.event("DECODE", "START policy=$policy assumption=$assumption curved=${sample.hypothesis.geometry.warp != null} " +
                     "inverted=${sample.profile.inverted} thresholds=${sample.stats.thresholds} " +
                     "unknown=${sample.unknownCount} dataEccLimit=${request.effectiveDataEccMismatchLimit} " +
@@ -308,7 +262,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                         trustKnownPayloadCount = request.trustKnownPayloadCount,
                         assumeUtf8ByteSegments = request.assumeUtf8ByteSegments,
                         formatConstraint = request.formatConstraint,
-                        maxFormatMismatches = 6,
+                        maxFormatMismatches = 5,
                         maxKnownDataEccMismatches = request.effectiveDataEccMismatchLimit,
                         listDecodingAdditionalErrors = request.listDecodingAdditionalErrors,
                         knownBitErrorLimit = request.knownBitErrorLimit,
@@ -347,7 +301,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 if (trialStopped && budget.stopIsTimeLimit()) timeLimited = true
                 val reportable = canReport(outcome)
                 trace?.event("DECODE", "END durationMs=${(trace.elapsedMillis - trialStarted)} " +
-                    "stop=${budget.stopReason() ?: if (trialStopped) "TRIAL_TIME_LIMIT" else "NONE"} " +
+                    "stop=${budget.stopReason() ?: "NONE"} " +
                     "candidates=${outcome.discoveredCandidates} retainedCandidates=${outcome.candidates.size} reportable=$reportable failure=${outcome.failure?.reason} " +
                     "incomplete=${outcome.searchDiagnostic.incompleteReasons} unresolved=${outcome.searchDiagnostic.unresolvedCalculations} " +
                     "rejected=${outcome.searchDiagnostic.candidateRejections} " +
@@ -361,25 +315,6 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     if (accumulator.result().entries.any { it.candidate.identity() == candidate.identity() })
                         return result(RecoveryResultEntry(attempt, candidate, profile), assumption)
                     trace?.event("SELECTION", "Candidate omitted by outer retention")
-                }
-                // A short decoding slice may expire before producing candidates even on a good
-                // grid. Confirm format/header evidence before moving that grid to image correction.
-                if (policy == RecoveryExecutionPolicy.AUTOMATIC_BASIC && assumption == AutomaticScanAssumption.NONE &&
-                    !budget.stopped()) {
-                    val multiple = outcome.candidates.count { it.isSelectableRecovery } >= 2
-                    val confirmedFormat = if (!multiple && trialStopped) {
-                        settings.formatConstraint?.takeIf { it.candidateCount == 1 }
-                            ?: FormatSolver.trustedCandidate(sample.matrix)?.takeIf {
-                                settings.formatConstraint?.permits(it.ecLevel, it.dataMask) != false
-                            }?.let { QrFormatConstraint(it.ecLevel, it.dataMask) }
-                    } else null
-                    val timedOutWithHeader = confirmedFormat != null &&
-                        engine.hasTrustablePayloadHeader(sample.matrix, confirmedFormat, 6)
-                    if (multiple || timedOutWithHeader) {
-                        trace?.event("ASSUMPTION_PRIORITY", "reason=" + if (multiple) "MULTIPLE_VALID_CANDIDATES"
-                            else "TRIAL_TIME_LIMIT_WITH_CONFIRMED_HEADER")
-                        return trial(sample, policy, payloadAssumptions.drop(1))
-                    }
                 }
             }
             return null
@@ -440,7 +375,6 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             }
             // Correct the image before trying additional payload assumptions. Stream useful
             // curved mappings and keep only two sampled candidates for later extended trials.
-            var curveReserveReached = false
             for (input in sampled.sortedBy { it.hypothesis.quickScore }.take(2)) {
                 if (budget.stopped()) break
                 if (textMatrix) {
@@ -450,27 +384,14 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     continue
                 }
                 var refinedInput: AutomaticScanSample? = null
-                var uncorrectedVerified = false
                 fun tryLm(): QuickAutoRecoveryResult? {
-                    if (budget.stopped() || curveReserveReached) return null
-                    val verifyOriginal = needsUncorrectedGridVerification(image, input.profile,
-                        input.hypothesis.geometry, budget::stopped)
                     if (budget.stopped()) return null
-                    if (verifyOriginal && !uncorrectedVerified) {
-                        trace?.event("UNCORRECTED_GRID", "VERIFY reason=AT_MOST_TWO_FINDERS_AND_NO_ALIGNMENT")
-                        uncorrectedVerified = true
-                        trial(input, RecoveryExecutionPolicy.AUTOMATIC_BASIC,
-                            if (input.basicStarted) payloadAssumptions.drop(1)
-                            else payloadAssumptions)?.let { return it }
-                        if (budget.stopped()) return null
-                    }
-                    val lmStop = budget.slice(250)
                     val lmStarted = trace?.elapsedMillis ?: 0L
                     trace?.event("LM", "START")
-                    val refined = projectivePatternHypothesis(image, input.profile, listOf(input.hypothesis), lmStop)
-                    if (lmStop() && budget.stopIsTimeLimit()) timeLimited = true
+                    val refined = projectivePatternHypothesis(image, input.profile, listOf(input.hypothesis), budget::stopped)
+                    if (budget.stopped() && budget.stopIsTimeLimit()) timeLimited = true
                     trace?.event("LM", "END durationMs=${trace.elapsedMillis - lmStarted} candidate=${refined != null} " +
-                        "stop=${budget.stopReason() ?: if (lmStop()) "LM_TIME_LIMIT" else "NONE"}")
+                        "stop=${budget.stopReason() ?: "NONE"}")
                     refinedInput = if (refined != null && !budget.stopped()) sample(refined, input.profile) else null
                     return refinedInput?.let(::earlyTrial)
                 }
@@ -483,18 +404,12 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 var seedIndex = 0
                 while (seedIndex < curveSeeds.size) {
                     val seed = curveSeeds[seedIndex++]
-                    if (budget.curveGenerationStopped()) {
-                        curveReserveReached = !budget.stopped()
-                        if (curveReserveReached) timeLimited = true
-                        if (curveReserveReached) trace?.event("CURVE_GENERATION",
-                            "DEFER reason=DECODE_RESERVE remainingMs=${budget.remainingMillis}")
-                        break
-                    }
+                    if (budget.stopped()) break
                     trace?.event("CURVE_GENERATION", "START progressive=true")
-                    val detector = CurvedGridDetector(image, input.profile, stopRequested = budget::curveGenerationStopped)
+                    val detector = CurvedGridDetector(image, input.profile, stopRequested = budget::stopped)
                     val iterator = detector.progressiveCandidates(seed).iterator()
                     var generated = 0
-                    while (!budget.curveGenerationStopped()) {
+                    while (!budget.stopped()) {
                         val generationStarted = trace?.elapsedMillis ?: 0L
                         if (!iterator.hasNext()) break
                         val geometry = iterator.next()
@@ -513,12 +428,6 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     }
                     trace?.event("CURVE_GENERATION", "END candidates=$generated memoryLimited=${detector.contourMemoryLimited} " +
                         "stop=${budget.stopReason() ?: "NONE"}")
-                    if (budget.curveGenerationStopped() && !budget.stopped()) {
-                        curveReserveReached = true
-                        timeLimited = true
-                        trace?.event("CURVE_GENERATION", "DEFER reason=DECODE_RESERVE remainingMs=${budget.remainingMillis}")
-                        break
-                    }
                     if (input.prefersImageCorrection && seedIndex == 1) {
                         tryLm()?.let { return it }
                         refinedInput?.hypothesis?.geometry?.takeIf { it !in curveSeeds }?.let(curveSeeds::add)
@@ -526,7 +435,6 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 }
                 for (candidate in ranked + listOfNotNull(refinedInput) + input) {
                     if (budget.stopped()) break
-                    if (candidate === input && uncorrectedVerified) continue
                     trial(candidate, RecoveryExecutionPolicy.AUTOMATIC_BASIC,
                         if (candidate.basicStarted) payloadAssumptions.drop(1)
                         else payloadAssumptions)?.let { return it }
@@ -541,29 +449,6 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 val input = sample(hypothesis, profile)
                 trial(input, RecoveryExecutionPolicy.AUTOMATIC_BASIC)?.let { return it }
                 if (textMatrix) trial(input, RecoveryExecutionPolicy.AUTOMATIC_EXTENDED)?.let { return it }
-            }
-            // When no grid produced any candidate, re-read the best grids once with shift-sensitive modules
-            // classified from their center brightness. Selection criteria remain unchanged.
-            if (!textMatrix && !settings.decideShiftSensitiveCells && !budget.stopped() && allDiscovered.snapshot.value == 0) {
-                val grids = (widerListSamples + sampled).distinctBy { it.hypothesis.geometry to it.profile.inverted }.take(4)
-                trace?.event("DECIDED_SAMPLING", "START grids=${grids.size}")
-                for (source in grids) {
-                    if (budget.stopped()) break
-                    val decided = sample(source.hypothesis, source.profile.copy(
-                        settings = source.profile.settings.copy(decideShiftSensitiveCells = true)))
-                    trace?.event("DECIDED_SAMPLING", "unknown=${decided.unknownCount} from=${source.unknownCount}")
-                    trial(decided, RecoveryExecutionPolicy.AUTOMATIC_BASIC)?.let { return it }
-                }
-                trace?.event("DECIDED_SAMPLING", "END stop=${budget.stopReason() ?: "NONE"}")
-            }
-            if (!budget.stopped() && !listBudget.exhausted && widerListSamples.isNotEmpty()) {
-                trace?.event("WIDER_LIST", "START extension=2 grids=${widerListSamples.size}")
-                for (candidate in widerListSamples) {
-                    if (budget.stopped() || listBudget.exhausted) break
-                    trial(candidate, RecoveryExecutionPolicy.AUTOMATIC_EXTENDED, listExtension = 2)?.let { return it }
-                }
-                trace?.event("WIDER_LIST", "END stop=${budget.stopReason() ?: if (listBudget.exhausted)
-                    "LIST_DECODING_TIME_LIMIT" else "NONE"}")
             }
         } catch (_: RecoveryCancelledException) {
             trace?.event("CANCELLED", "stop=${budget.stopReason() ?: "CANCELLATION"}")
@@ -597,7 +482,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 distortionCorrection = true, lmCorrectionEnabled = true,
                 knownBitErrorLimit = 0,
                 listDecodingAdditionalErrors = if (assumption == AutomaticScanAssumption.EXACT_KNOWN_BITS) 0 else listExtension,
-                formatMismatchLimitMode = ErrorLimitMode.MANUAL, formatMismatchLimit = 6,
+                formatMismatchLimitMode = ErrorLimitMode.MANUAL, formatMismatchLimit = 5,
                 dataEccMismatchLimitMode = ErrorLimitMode.MANUAL,
                 dataEccMismatchLimit = if (assumption == AutomaticScanAssumption.EXACT_KNOWN_BITS) 0 else ErrorLimitPolicy.automaticScanData(saved.version),
                 assumeUtf8ByteSegments = assumption in listOf(AutomaticScanAssumption.UTF8, AutomaticScanAssumption.UTF8_SINGLE_SEGMENT),

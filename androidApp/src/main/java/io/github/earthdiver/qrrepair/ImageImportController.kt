@@ -107,8 +107,7 @@ internal class ImageImportController(
     private val onFinished: (Int) -> Unit,
     private val onError: (Throwable) -> Unit,
     private val nativeScan: (Bitmap) -> ZxingCppGridDetector.Scan = ZxingCppGridDetector::scan,
-    private val standardScan: (Bitmap) -> Result? = ::decodeStandardQr,
-    private val localContrastScan: (LumaImage, () -> Boolean) -> Result? = { image, allowed ->
+    private val enhancedScan: (LumaImage, () -> Boolean) -> Result? = { image, allowed ->
         decodeEnhancedQr(image, allowed, ZxingCppGridDetector::scan, ::decodeStandardQr)
     },
     private val estimateGrid: ((LumaImage, List<ImageQuad>, RecoveryCancellation) -> InitialGridEstimate?)? = null,
@@ -187,10 +186,9 @@ internal class ImageImportController(
                 val native = nativeScan(adjusted.bitmap)
                 trace?.event("NATIVE_SCAN", "durationMs=${trace.elapsedMillis - nativeStarted} decoded=${native.decoded != null} boundaries=${native.boundaries}")
                 val standardStarted = trace?.elapsedMillis ?: 0L
-                val standardResult = native.decoded ?: (if (!automaticRepair || !budget.stopped()) standardScan(adjusted.bitmap) else null)
-                    // Uneven lighting can defeat the readers' own binarization; read a locally contrast-normalized copy.
-                    ?: (if (!automaticRepair || !budget.stopped())
-                        localContrastScan(adjusted.luma) { !automaticRepair || !budget.stopped() } else null)
+                // Enhanced copies follow when the original image cannot be read.
+                val standardResult = native.decoded ?: (if (!automaticRepair || !budget.stopped())
+                    enhancedScan(adjusted.luma) { !automaticRepair || !budget.stopped() } else null)
                 trace?.event("STANDARD_SCAN", "durationMs=${trace.elapsedMillis - standardStarted} decoded=${standardResult != null}")
                 val initialization = InitialImageAnalysis(p, adjusted, PreprocessSettings(
                     photographicSource = true,
@@ -212,7 +210,7 @@ internal class ImageImportController(
                     if (automaticRepair && !stopped()) {
                         val repair = budget.repairAfterPreparation()
                         val original = automaticScan(adjusted.luma, initialization.settings, repair)
-                        if (estimateGrid == null && initialization.boundaries.size <= 1)
+                        if (estimateGrid == null)
                             QuickAutoRecovery().retryLocalContrast(original, adjusted.luma, initialization.settings,
                                 repair, InitialGridDetection::normalizedBoundaries)
                         else original
@@ -307,16 +305,12 @@ internal class ImageImportController(
     }
 }
 
-/** Enhanced copies get a bounded share of the import allowance. */
-internal const val ENHANCED_READ_MILLIS = 1_500L
-
 /**
- * Standard readers on a locally contrast-normalized copy, then on a fixed set of enhanced copies.
+ * Both standard readers on a fixed set of enhanced copies, while the import allowance lasts.
  * The readers verify their own decoding; the copies are never shown or saved.
  */
 internal fun decodeEnhancedQr(image: LumaImage, allowed: () -> Boolean,
-    scan: (Bitmap) -> ZxingCppGridDetector.Scan, standard: (Bitmap) -> Result?,
-    clockMillis: () -> Long = { System.nanoTime() / 1_000_000 }): Result? {
+    scan: (Bitmap) -> ZxingCppGridDetector.Scan, standard: (Bitmap) -> Result?): Result? {
     if (!LocalGridSearch.supports(image)) return null
     val stop = RecoveryCancellation { !allowed() }
     fun read(copy: LumaImage): Result? {
@@ -324,10 +318,8 @@ internal fun decodeEnhancedQr(image: LumaImage, allowed: () -> Boolean,
         return try { scan(bitmap).decoded ?: if (allowed()) standard(bitmap) else null } finally { bitmap.recycle() }
     }
     return try {
-        read(LocalGridSearch.normalize(image, false, stop))?.let { return it }
-        val started = clockMillis()
         for (copy in EnhancedReadingCopies.copies(image)) {
-            if (!allowed() || clockMillis() - started > ENHANCED_READ_MILLIS) break
+            if (!allowed()) break
             read(copy.create(stop))?.let { return it }
         }
         null

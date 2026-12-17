@@ -3,7 +3,6 @@ import io.github.earthdiver.qrrepair.core.*
 import org.teavm.jso.JSObject
 
 internal object ImageRecovery {
-    private const val ENHANCED_READ_MILLIS=1500L
     // Browser sampling has no JVM SHA-256 cache; orchestration and failure handling are shared.
     private val workflow=RecoveryWorkflow(RecoveryEngine()) { image,check ->
         { grid,profile ->
@@ -36,7 +35,10 @@ internal object ImageRecovery {
         }, GridDetectionBackend.ZXING_CPP)
     }
 
-    /** Try native reading first, then the same Java fallback as Android. */
+    /**
+     * Native reading of the image, then of a fixed set of enhanced copies with both standard readers.
+     * The readers verify their own decoding; the copies are never shown or saved.
+     */
     fun ordinaryRead(o: JSObject, allowFallback: () -> Boolean = { true }): Map<String,Any?>? {
         val w=o.int("width");val h=o.int("height");val pixels=o.obj("pixels")
         require(w in 1..4096 && h in 1..4096 && w.toLong()*h<=8_000_000 && Interop.length(pixels)==w*h)
@@ -45,12 +47,6 @@ internal object ImageRecovery {
             val bytes=native.obj("bytes")
             return mapOf("text" to native.str("text"),"payloadBytes" to (0 until Interop.length(bytes)).map{Interop.item(bytes,it).toInt()},"reader" to native.str("reader"))
         }
-        if(!allowFallback())return null
-        val argb=IntArray(w*h){Interop.item(pixels,it).toInt()}
-        StandardQrDecoder.decode(w,h,argb)?.let { decoded ->
-            return mapOf("text" to decoded.text,"dataCodewords" to decoded.rawBytes?.map{it.toInt() and 255},"reader" to "ZXing Java")
-        }
-        // Uneven lighting can defeat the readers' own binarization; read a locally contrast-normalized copy.
         if(!allowFallback())return null
         val img=image(o)
         if(!LocalGridSearch.supports(img))return null
@@ -69,11 +65,8 @@ internal object ImageRecovery {
             return mapOf("text" to decoded.text,"dataCodewords" to decoded.rawBytes?.map{it.toInt() and 255},"reader" to "ZXing Java ($label)")
         }
         return try {
-            read(LocalGridSearch.normalize(img,false,stop),"local contrast")?.let { return it }
-            // Further enhanced copies get a bounded share of the import allowance.
-            val started=System.nanoTime()/1_000_000
             for(copy in EnhancedReadingCopies.copies(img)) {
-                if(!allowFallback() || System.nanoTime()/1_000_000-started>ENHANCED_READ_MILLIS)break
+                if(!allowFallback())break
                 read(copy.create(stop),copy.label)?.let { return it }
             }
             null

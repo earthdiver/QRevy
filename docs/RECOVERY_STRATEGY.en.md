@@ -64,7 +64,7 @@ For a manually edited cell, the entered `0 / 1 / ?` replaces the value sampled f
 
 ### Initial grid estimation and sampling refinements
 
-Initial estimation uses the QR detection library ZXing-C++ to detect the QR code's outer boundary in the image. The app builds a grid from that boundary and checks whether Finders and other patterns can be read at their expected positions and with their expected shapes.
+Initial estimation uses the QR detection library ZXing-C++ to detect the QR code's outer boundary in the image. The app builds a grid from that boundary and checks whether Finders and other patterns can be read at their expected positions and with their expected shapes. The grid is verified when the Finder and timing-pattern mismatches are both at most 25%. Grids built from three Finders test many version and orientation hypotheses, so their limit is 20%.
 
 If that grid cannot be accepted, the app estimates a grid from the repeating cell spacing, then considers estimates using three or two Finders found in the image if necessary. It may decline an estimate when, for example, boundaries of different QR codes are detected or normal and inverted readings give conflicting estimates. Text decoded by the detection library is not used as the recovery result.
 
@@ -78,9 +78,9 @@ Three Finders can form a grid even when one of them is partly covered, for examp
 
 With only two Finders, the app compares grids for each version, side, and logical orientation. When the two Finders are diagonal, sufficient timing evidence on both axes and intact Finders and separators can establish both observed roles. When they are adjacent, the timing pattern between them and the one leading toward the missing Finder must both be consistent and clearly better than every alternative; this rejects the mirrored side even when the alignment pattern is lost. A partly damaged Finder ring is judged only at its fitted position, and one of the two Finders may be detected only around its core when the other is complete. Such a grid does not assign Finder roles, so its logical orientation still needs confirmation. Otherwise, an intact alignment pattern can support a provisional grid.
 
-Quick automatic repair, detailed analysis and **Estimate grid automatically** first look for ZXing-C++ boundaries, then use ZXing Java geometry if none are found. With no boundary, quick repair spends up to about 120 ms checking for a verified three-Finder grid on the original image before trying local brightness correction and adaptive binarization. The longer Finder search remains available if the fast checks fail. A single structurally verified boundary supplies corners for the original image. If neither adjustment succeeds, intact sections of three Finder rings can suggest a grid when timing lines and the lower-right alignment pattern agree. Quick repair tries these routes before the more expensive search for a symbol window. Independent editor and crop estimates try the original spacing and Finder routes first. Partial rings yield an unverified proposal and cannot set the automatic crop.
+Quick automatic repair, detailed analysis and **Estimate grid automatically** first look for ZXing-C++ boundaries, then use ZXing Java geometry if none are found. With no boundary, quick repair spends up to about 120 ms checking for a verified three-Finder grid on the original image before trying local brightness correction and adaptive binarization. The longer Finder search remains available if the fast checks fail. A single structurally verified boundary supplies corners for the original image. If neither adjustment succeeds, intact sections of three Finder rings can suggest a grid when the lower-right alignment pattern agrees. Quick repair tries these routes before the more expensive search for a symbol window. Independent editor and crop estimates try the original spacing and Finder routes first. Partial rings yield an unverified proposal and cannot set the automatic crop.
 
-Initial sampling uses the original image. If a fresh quick import or the 20-second extended retry selects no candidate, it can spend the remaining repair time estimating a grid and sampling cells on a locally contrast-adjusted image. On that image, cells whose reading changes under small sampling shifts are estimated from their center brightness. This trial uses the same selection checks. Its result replaces the original only when it selects a candidate; otherwise the original candidates are kept. It cannot change the editable image or consume a separate extension. When it confirms a candidate, detailed analysis opens with **Read cells from a locally contrast-adjusted image** and **Estimate cells that change with position as 0/1 from their center brightness** ON, so that it analyzes the same corrected copy; the source image is unchanged. A manual extension starts from the original image and its saved settings. The recorded origin distinguishes the grid method, reader and preprocessing. Editing corners or changing version invalidates the original verification.
+Initial sampling uses the original image. If a fresh quick import or the 20-second extended retry selects no candidate, it can spend the remaining repair time estimating a grid and sampling cells on a locally contrast-adjusted image. See [Image correction and trial order](#image-correction-and-trial-order) for the procedure and selection checks. It cannot change the editable image or consume a separate extension. A manual extension starts from the original image and its saved settings. The recorded origin distinguishes the grid method, reader and preprocessing. Editing corners or changing version invalidates the original verification.
 
 If verified routes fail, quick automatic repair and detailed analysis can both use an **unverified grid** as a starting point. A boundary or three Finders can supply a grid with up to 35% timing mismatch. If none is available, two Finders with supporting timing and alignment or separator evidence can also supply a proposal. Near ties between different grids and multiple ungrouped boundaries prevent selection. Unverified proposals do not assign Finder roles or polarity, never set the automatic crop, and do not relax any repair checks. Detailed analysis retains the proposed version and adjustable corners, including after a quick repair or retry. Confirm the orientation before repairing.
 
@@ -484,20 +484,61 @@ Passing RS, QR-structure, and input-condition checks and decoding the content do
 
 Quick automatic repair is a short recovery workflow for inputs that ordinary reading could not decode. It uses the same core decoding and validation as detailed analysis. See the [User Guide](USER_GUIDE.en.md#quick-automatic-repair) for operations.
 
+### Overall flow
+
+An imported image goes through the following stages. User cancellation takes precedence at every stage.
+
+| Stage | What happens | Time allowance | Continues when |
+| --- | --- | --- | --- |
+| 1. Ordinary reading | Standard readers read the original image and enhanced copies ([Ordinary reading](#ordinary-reading)). | Within the 5-second preparation | Nothing could be read |
+| 2. Initial grid estimation | Estimate a grid from boundaries, periodicity, Finders and similar evidence ([Section 2](#initial-grid-estimation-and-sampling-refinements)). | Within the 5-second preparation | A grid is found. Otherwise the run reports a failure. |
+| 3. Repair | Decode while varying orientation, grid correction and assumptions ([Image correction and trial order](#image-correction-and-trial-order)). | 5 seconds for repair | No single candidate is confirmed |
+| 4. Retry with local contrast correction | Estimate the grid and sample cells again on a corrected image. | The rest of the 5-second repair | If nothing is confirmed, the original result is shown. |
+
+After a failure, the user can choose the 20-second retry or the retry without time limits. TXT matrices skip stages 1, 2 and 4 and run only stage 3.
+
+### Ordinary reading
+
+ZXing-C++ reads the original image. If that fails, the following eight enhanced copies are tried in order. Each copy is read with ZXing-C++ first and then with ZXing Java.
+
+| Copy | 100% | 75% | 50% |
+| --- | --- | --- | --- |
+| Original brightness | (already read as the original) | ✓ | ✓ |
+| Darker (gamma 2.6) | ✓ | ✓ | ✓ |
+| Brighter (gamma 0.6) | ✓ | ✓ | ✓ |
+
+- Reductions use area averaging. A reduction whose shorter side would be under 21 pixels is skipped.
+- Only results that pass the reader's own verification are used. Copies are never shown or saved.
+- The copies have no separate time allowance; they continue within the 5-second preparation.
+
+Example: a photo that came out too light can sometimes be read from the darker copy, and a photo with crushed blacks from the brighter copy.
+
 ### Decoding conditions and success
 
 | Item | Automatic behavior |
 | --- | --- |
 | Unconfirmed format | First try assuming that observed data/ECC bits are correct. Explicit format selections remain enforced. |
-| Error limits | Zero data/ECC errors in that trial; otherwise 5% of all data/ECC bits, rounded up. The format-information limit is 6 bits. |
+| Error limits | Zero data/ECC errors in that trial. Otherwise 7% of all data/ECC bits, rounded up, and 5 bits of format information. |
 | Assumptions | Try UTF-8 and single-segment assumptions separately and together when applicable. Record the accepted assumption with the result. |
 | Decoding methods | Use conventional RS, bit constraints, and list decoding without tentative assignments. Do not assign ordinary `?` cells tentatively or run known-bit error search. |
 | TXT cells marked `*` | If ordinary recovery is insufficient, try 0/1 assignments, including RS and list decoding using those assignments. Do not apply a cell-count limit. |
 | RS solution enumeration | Preserve observed bits. Allow at most 8 free bits per block after QR structural constraints and 16,384 search nodes per decoding invocation. The zero-error trial does not enumerate remaining free bits. |
-| List-decoding extension | Prioritize +1 symbol per block; if unsuccessful and time remains, try +2 on promising grids. |
+| List-decoding extension | +1 symbol per block. |
 | Saved settings | Keep automatic execution conditions with the result without overwriting detailed-analysis settings. |
 
-Reporting success requires one candidate in a trial with the necessary validation completed. A second valid candidate ends that search early. Unresolved formats or combinations, time or memory limits, and omitted candidates prevent automatic success even when one candidate remains. Candidate identity and per-format outcomes follow the common rules in the preceding sections.
+Examples of the error limit:
+
+| Version | Data/ECC bits | Quick automatic repair limit (7%) | Detailed-analysis default (5%) |
+| --- | --- | --- | --- |
+| 1 | 208 | 15 | 11 |
+| 2 | 352 | 25 | 18 |
+| 4 | 800 | 56 | 40 |
+
+Reporting success requires all of the following:
+
+- Exactly one candidate remains in a trial. A second valid candidate ends that search early.
+- The necessary validation is complete. Unresolved formats or combinations, time or memory limits, and omitted candidates prevent automatic success even when one candidate remains.
+- Candidate identity and per-format outcomes follow the common rules in the preceding sections.
 
 With a zero error limit, one provably inconsistent RS block excludes that input, even if other blocks have free bits. No enumeration is needed. This check also applies to detailed analysis and to inputs after conditions such as the single-segment assumption have been applied. A contradiction in one derived input cannot exclude another unchecked input. Diagnostics retain the assumptions and `*` assignments used.
 
@@ -505,15 +546,22 @@ With a zero error limit, one provably inconsistent RS block excludes that input,
 
 For images, determine orientation and try rotations and mirrors as needed. Enable LM and curved-grid correction without changing saved LM choices or grids. TXT matrices already specify cell positions and values, so skip automatic thresholds, LM correction, and curved-grid correction.
 
-Quick automatic image repair samples cells with **Treat large uniform 0/1 regions as unknown (?)** ON. Covered Finder, timing, and other function patterns are included; cells set to **Fixed (no correction)** remain protected. The option stays ON when opening detailed analysis. This image-region detection does not apply to TXT matrices. See [Detecting large uniform regions](#detecting-large-uniform-regions) for its detection rules.
+A cell is read only when all slightly shifted readings agree; otherwise it is `?`. Quick automatic image repair turns **Treat large uniform 0/1 regions as unknown (?)** ON. Covered Finder, timing, and other function patterns are included. Cells set to **Fixed (no correction)** remain protected, and the option stays ON when opening detailed analysis. It does not apply to TXT matrices. See [Detecting large uniform regions](#detecting-large-uniform-regions) for its detection rules.
 
-A cell is read only when all slightly shifted readings agree; otherwise it is `?`. If no grid of an image import yields any candidate, quick automatic repair re-reads up to four of the best grids once with **Estimate cells that change with position as 0/1 from their center brightness** ON. These estimates are image guesses with a margin of 0, so trials on such readings use only the ordinary error limits, never the wider limits or the additional list-decoding pass. Selection checks are unchanged. When a candidate is confirmed from such a reading, the option is ON in detailed analysis so that the same reading can be reproduced there.
+Each promising grid is tried in this order:
 
-When at most two Finders can be verified and no alignment pattern is detected, quick automatic repair first tries applicable assumptions on the grid before LM correction. Under the same conditions, detailed analysis with LM enabled checks the grid before correction in addition to the displayed corrected grid. Both use the same manual edits, fixed cells, and explicit decoding conditions. Count Finders from image evidence, not manual assignments.
+1. If the format is unconfirmed, a zero-error trial checks the format.
+2. Decode with conventional RS and bit constraints, without assumptions. Grids with more than half their cells unknown defer this decoding.
+3. Apply LM correction and try the corrected grid without assumptions. If the initial grid has more than half its cells unknown, curved correction comes first.
+4. Generate curved candidates progressively and decode them while keeping the two grids with the fewest unknown cells. Try Finder/alignment correction, timing-pattern refinement, then Finder-only correction; search contours at other resolutions only when needed.
+5. Decode the kept grids, the LM-corrected grid and the initial grid with UTF-8 and single-segment assumptions added.
+6. On the same grids, add image-derived temporary erasures and list decoding without tentative assignments.
 
-Generate and evaluate curved candidates progressively. Try Finder/alignment correction, timing-pattern refinement, then Finder-only correction; search contours at other resolutions only when needed. Defer decoding grids with more than half their cells unknown. If the initial grid has this condition, try curved correction before LM. Reuse the sampled values of the two best grids for later trials.
+Each trial may continue until the overall repair allowance ends or the user cancels.
 
-When a grid has multiple valid candidates, try additional assumptions before image correction. Do the same after an individual decoding timeout if the format is confirmed or explicitly selected and the required header is readable. Otherwise, try image correction first. The overall deadline and user cancellation take precedence.
+The local contrast correction in stage 4 normalizes each pixel by the brightness around it, within a square whose radius is 1/18 of the shorter image side. On the corrected image, cells whose reading changes under small sampling shifts are estimated from their center brightness. Selection checks are unchanged. The result replaces the original only when it confirms a candidate; otherwise the original candidates are kept. When it confirms a candidate, detailed analysis opens with **Read cells from a locally contrast-adjusted image** and **Estimate cells that change with position as 0/1 from their center brightness** ON so that it can reproduce the same reading. The editable image is unchanged.
+
+In detailed analysis, when at most two Finders can be verified and no alignment pattern is detected, LM-enabled analysis checks the grid before correction in addition to the displayed corrected grid. Both use the same manual edits, fixed cells, and explicit decoding conditions. Finders are counted from image evidence, not manual assignments.
 
 ### Time and resource limits
 
@@ -525,10 +573,31 @@ When a grid has multiple valid candidates, try additional assumptions before ima
 | 20-second retry | 20 seconds shared by any missing initial-grid estimation and repair. |
 | Retry without time limits | Remove time limits; retain search-count, memory, and validation constraints. |
 
-The first eligible input is the first image analysis with automatic repair ON, or TXT automatic repair. Image, camera, and TXT inputs share this allowance; screen rotation does not reset it. Individual decoding, LM, and list-decoding time allowances are doubled on the first run and tripled for the 20-second retry. Queueing time is excluded. Work already in progress can exceed the allowance before it checks for cancellation.
+- The first eligible input is the first image analysis with automatic repair ON, or TXT automatic repair. Image, camera, and TXT inputs share this allowance; screen rotation does not reset it.
+- Each allowance covers a whole stage. Individual decoding, LM correction, list decoding and curved-candidate generation have no separate allowances; they stop when the overall allowance ends.
+- Queueing time is excluded. Work already in progress can exceed the allowance before it checks for cancellation.
+- During initial grid estimation with no boundary, the check of three Finders on the original image stops after about 120 milliseconds so that faster routes such as local brightness correction can run.
 
-The cumulative list-decoding allowance is 700 milliseconds normally, 1,400 milliseconds on the first run, and 2,100 milliseconds for the 20-second retry. These calculations must also fit within the overall repair allowance. Retrying without time limits removes the list-decoding time allowance as well.
+### Thresholds and margins
 
-Stop generating curved candidates when about 900 milliseconds remain, reserving time to decode grids already obtained. If the short zero-error trial finds one candidate, continue checking formats on the same grid within the remaining overall repair allowance. Retries without time limits do not use these time-based cutoffs.
+The main thresholds, with the range over which success counts and decoded text did not change when each value was moved on the development evaluation images (about 100 images). These ranges depend on the evaluation images and are only a guide. Correctness is established by validation after repair. Values marked **fragile** are values for which some images read only near that value, so the best value is likely to move with different images.
+
+| Threshold | Value | Range without change | Notes |
+| --- | --- | --- | --- |
+| Structural mismatch limit (Finder, timing) | 25% for boundaries, 20% for three Finders | 25% only for boundaries | 20% for boundaries loses one image; 30% loses another. At 25%, three Finders accept a wrong-version grid as verified on a synthetic image. |
+| Unverified-grid timing mismatch limit | 35% | 30–60% | At 45% and above, failing runs take longer. |
+| Grid-candidate ambiguity margin | 0.03 | 0–0.06 | |
+| Advance check of three Finders | about 120 ms | 5–3,000 ms | Removing the cutoff loses one image. |
+| Data/ECC error limit | 7% | 7% (5–6% loses one image; 3–4% loses more) | 2,400 synthetic symbols showed no misreads up to 12%. |
+| Format-information error limit | 5 bits | 5–6 bits | 4 and 7 bits both lose images. |
+| Darker copy | gamma 2.6 | 2.6 only | **Fragile.** 2.2 loses one image; 2.0 and 3.0 lose another. |
+| Brighter copy | gamma 0.6 | 0.55–0.6 | **Fragile.** One image reads only near 0.6. |
+| 75% reduced copy | 75% | 60–97% | |
+| 50% reduced copy | 50% | 50% only | **Fragile.** Other values from 40% to 60% lose an image that reads at 50%. |
+| Local contrast radius | 1/18 of the shorter side | 1/18 only | **Fragile.** 1/15 and 1/22 also lose images and take longer. |
+| Uniform-region seed | 5×5 cells | 4–8 cells | |
+| Preparation allowance | 5 seconds | 1.5–20 seconds | Success counts do not change; only the time spent on failures does. |
+| Repair allowance | 5 seconds | 5–6 seconds | 4 seconds can lose one time-critical image. |
+| Retry allowance | 20 seconds | 20–25 seconds | 15 seconds loses one image. |
 
 For limits and scheduling, see [QuickAutoRecovery.kt](../androidApp/src/main/java/io/github/earthdiver/qrrepair/core/QuickAutoRecovery.kt). For grid reuse during retries, see [AutomaticRepairDiagnosticSession.kt](../androidApp/src/main/java/io/github/earthdiver/qrrepair/AutomaticRepairDiagnosticSession.kt).

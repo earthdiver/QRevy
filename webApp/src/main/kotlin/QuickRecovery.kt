@@ -14,7 +14,7 @@ internal object QuickRecovery {
         val clockMillis={System.nanoTime()/1_000_000-presentationMillis}
         val text=o.str("action")=="quickRecover"
         val budget=if(unlimited)AutomaticScanBudget.forRetry(stopped,clockMillis,trace,timeLimitsEnabled=false)
-            else if(o.num("timeLimitMillis")>0)AutomaticScanBudget(o.num("timeLimitMillis").toLong().coerceIn(1,AutomaticScanBudget.EXTENDED_RETRY_MILLIS),stopped,clockMillis=clockMillis,trace=trace,sliceMultiplier=3)
+            else if(o.num("timeLimitMillis")>0)AutomaticScanBudget(o.num("timeLimitMillis").toLong().coerceIn(1,AutomaticScanBudget.EXTENDED_RETRY_MILLIS),stopped,clockMillis=clockMillis,trace=trace)
             else if(text)AutomaticScanBudget.forTextImport(o.bool("firstRun"),stopped,clockMillis=clockMillis,trace=trace)
             else AutomaticScanBudget.forImport(o.bool("firstRun"),stopped,clockMillis=clockMillis,trace=trace)
         if(!text && o.bool("tryOrdinary")) {
@@ -24,7 +24,6 @@ internal object QuickRecovery {
         var s=settings(o.obj("settings"))
         val img:LumaImage
         val initial:QrMatrix
-        var allowContrast=false
         if(text){
             initial=readMatrix(o.obj("matrix"))
             val n=initial.dimension;val size=(n+8)*8
@@ -45,22 +44,18 @@ internal object QuickRecovery {
             // Center-brightness and corrected readings are outcomes of this run, never inputs from earlier work.
             s=s.copy(useUniformRegionUnknowns=true,decideShiftSensitiveCells=false,localContrastSampling=false)
             img=image(o)
-            val reusedGrid=o.bool("retry")&&s.manualQuad!=null
             if(s.manualQuad==null){
                 s=prepareImageSettings(s,RecoveryCancellation{budget.stopped()},retry=o.bool("retry"),
                     thresholds={InitialThresholdEstimator.estimate(adjustedBitmap(o))},
                     colors={InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))},
                     estimateGrid={cancellation->
                         val detected=ImageRecovery.boundaryDetection(o,img,cancellation)
-                        allowContrast=detected.boundaries.size<=1
                         BrowserInitialGridEstimator.estimate(img,detected,cancellation,trace?.gridObserver(),unverifiedFallback=true,boundedImport=true,
                         detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)})
             }else if(o.bool("retry")&&o.bool("unverifiedGrid")){
                 // A retry reuses the earlier grid from its settings; keep reporting that it was unverified.
                 s=s.copy(unverifiedInitialGrid=true)
             }
-            // A bounded retry may also spend its remaining time on corrected pixels.
-            if(reusedGrid)allowContrast=true
             initial=s.manualQuad?.takeUnless{budget.stopped()}?.let{io.github.earthdiver.qrrepair.PreRecoveryPreviewSampler().sample(img,geometry(s),SamplingProfile(s,samplingInverted(s)),s.logicalGridAssigned).first}?:QrMatrix(17+4*s.version)
         }
         val checkpoints=RecoveryCheckpoints()
@@ -76,7 +71,7 @@ internal object QuickRecovery {
             } finally { presentationMillis+=System.nanoTime()/1_000_000-started }
         })else null
         val result=if(text)QuickAutoRecovery().runTextMatrix(img,s,budget,partial)
-            else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial,allowContrast=allowContrast,extendedRetry=!unlimited&&o.num("timeLimitMillis")>0)
+            else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial,extendedRetry=!unlimited&&o.num("timeLimitMillis")>0)
         ResultInspection.clear()
         return ImageRecovery.formatResult(result.recovery,initial,s,o,result)
     }
@@ -105,11 +100,11 @@ internal object QuickRecovery {
 
     /** Preserve a missing grid's preparation timeout when repair receives a fresh allowance. */
     internal fun runPreparedImage(image:LumaImage,settings:PreprocessSettings,
-        preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean,onPartialResult:((AutoRecoveryResult)->Unit)?=null,allowContrast:Boolean=false,extendedRetry:Boolean=false):QuickAutoRecoveryResult {
+        preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean,onPartialResult:((AutoRecoveryResult)->Unit)?=null,extendedRetry:Boolean=false):QuickAutoRecoveryResult {
         val repairBudget=if(separateRepairBudget)preparationBudget.repairAfterPreparation()else preparationBudget
         val engine=QuickAutoRecovery()
         val original=engine.run(image,settings,repairBudget,onPartialResult)
-        val result=if(allowContrast&&(separateRepairBudget||extendedRetry))
+        val result=if(separateRepairBudget||extendedRetry)
             engine.retryLocalContrast(original,image,settings,repairBudget,BrowserInitialGridEstimator::normalizedBoundaries)
         else original
         return if(result.selected==null&&settings.manualQuad==null&&preparationBudget.stopReason()=="TOTAL_TIME_LIMIT"&&

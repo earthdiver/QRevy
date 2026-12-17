@@ -12,8 +12,8 @@ class EnhancedReadingCopiesTest {
     @Test fun copiesUseFixedFiltersAndScalesWithoutChangingTheSource() {
         val source = image.pixels.copyOf()
         val copies = EnhancedReadingCopies.copies(image)
-        // Six filters at three scales, without the unchanged original at full size.
-        assertEquals(17, copies.size)
+        // Three tones at three scales, without the unchanged original at full size.
+        assertEquals(8, copies.size)
         assertEquals(copies.map { it.label }.distinct().size, copies.size)
         val sizes = copies.map { it.create(RecoveryCancellation.NONE) }.map { it.width to it.height }.distinct().toSet()
         assertEquals(setOf(120 to 80, 90 to 60, 60 to 40), sizes)
@@ -27,17 +27,13 @@ class EnhancedReadingCopiesTest {
         assertTrue(EnhancedReadingCopies.copies(small).all { it.label.endsWith("%").not() || it.label.endsWith("75%") })
     }
 
-    @Test fun gammaKeepsOrderAndUnsharpMaskIncreasesEdgeContrast() {
+    @Test fun gammaKeepsOrderAndEndpoints() {
         val ramp = LumaImage(256, 1, IntArray(256) { it })
-        for (exponent in listOf(.4, .6, 1.6, 2.2)) {
+        for ((exponent, darker) in listOf(.6 to false, 2.6 to true)) {
             val adjusted = EnhancedReadingCopies.gamma(ramp, exponent, RecoveryCancellation.NONE).pixels
             assertTrue((1 until 256).all { adjusted[it] >= adjusted[it - 1] })
             assertEquals(0, adjusted[0]); assertEquals(255, adjusted[255])
+            assertEquals(darker, adjusted[128] < 128)
         }
-        val edge = LumaImage(40, 40, IntArray(1600) { if (it % 40 < 20) 80 else 160 })
-        val sharpened = EnhancedReadingCopies.unsharp(edge, RecoveryCancellation.NONE)
-        assertTrue(sharpened.pixels[20 * 40 + 19] < 80)
-        assertTrue(sharpened.pixels[20 * 40 + 20] > 160)
-        assertEquals(80, sharpened.pixels[20 * 40 + 5])
     }
 }

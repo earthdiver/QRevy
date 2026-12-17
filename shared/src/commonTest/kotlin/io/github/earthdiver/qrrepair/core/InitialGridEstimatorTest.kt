@@ -477,7 +477,7 @@ class InitialGridEstimatorTest {
         assertEquals("", nativeRejection(accepted))
         val (_, displaced) = traced(render(5, q), listOf(shift(q, 5.0)))
         assertTrue(Regex("^(FINDER|TIMING|FINDER_AND_TIMING) polarity=(NORMAL|INVERTED) version=\\d+ rotation=\\d " +
-            "finder=[0-9.]+ timing=[0-9.]+ separator=[0-9.]+ limit=0.2 other=(NORMAL|INVERTED):\\w+$")
+            "finder=[0-9.]+ timing=[0-9.]+ separator=[0-9.]+ limit=0.25 other=(NORMAL|INVERTED):\\w+$")
             .matches(nativeRejection(displaced)), nativeRejection(displaced))
         val cropped = ImageQuad(PointD(-3.0, -1.0), PointD(81.0, -1.0), PointD(81.0, 83.0), PointD(-3.0, 83.0))
         val outside = nativeRejection(traced(render(1, cropped, size = 82), listOf(cropped)).second)

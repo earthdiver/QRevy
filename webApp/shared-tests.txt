@@ -11,11 +11,11 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/core/FinderCornerAlignmen
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/FinderPlacementRefinementTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/PatternSampleCacheTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoFailureReasonTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoListRadiusTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoRecoveryTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoSchedulingTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoTextMatrixTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoTimingTest.kt
-androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoWiderListTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/RecoveryFormatProgressTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/RecoveryObservationCacheTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/RecoveryRequestTest.kt

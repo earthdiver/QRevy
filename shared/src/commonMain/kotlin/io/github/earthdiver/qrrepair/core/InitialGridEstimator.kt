@@ -538,6 +538,16 @@ object InitialGridEstimator {
      * selection after repair remains the only proof of a result.
      */
     internal const val UNVERIFIED_TIMING_LIMIT = 0.35
+    /**
+     * Mean Finder mismatch and timing mismatch accepted for a verified boundary grid. Unrelated
+     * grids average 0.5; repair must still verify the result.
+     */
+    internal const val STRUCTURE_MISMATCH_LIMIT = 0.25
+    /**
+     * The same limit for grids proposed by Finder triplets. They test many version and rotation
+     * hypotheses, so a looser limit would let a wrong version pass and hide the correct unverified grid.
+     */
+    internal const val FINDER_TRIPLET_MISMATCH_LIMIT = 0.20
 
     /**
      * Proposes outer boundaries from three detected Finders, one of which may be only partially
@@ -573,7 +583,7 @@ object InitialGridEstimator {
                     tally?.count("GEOMETRY")
                     continue
                 }
-                fromBoundary(image, inverse, boundary, cancellation, g.version..g.version,
+                fromBoundary(image, inverse, boundary, cancellation, g.version..g.version, FINDER_TRIPLET_MISMATCH_LIMIT,
                     tally?.let { t -> { r: GridRejection -> t.add(if ("version=" in r.detail) r
                         else r.copy(detail = "version=${g.version} ${r.detail}".trimEnd())) } },
                     unverified?.let { p -> { e: InitialGridEstimate, score: Double ->
@@ -714,6 +724,7 @@ object InitialGridEstimator {
 
     private fun fromBoundary(image: LumaImage, inverse: LumaImage, boundary: ImageQuad,
         cancellation: RecoveryCancellation = RecoveryCancellation.NONE, versions: IntRange = 1..40,
+        structureLimit: Double = STRUCTURE_MISMATCH_LIMIT,
         reject: ((GridRejection) -> Unit)? = null,
         unverified: ((InitialGridEstimate, Double) -> Unit)? = null): InitialGridEstimate? {
         var normalUnverified: Pair<InitialGridEstimate, Double>? = null
@@ -722,10 +733,10 @@ object InitialGridEstimator {
         var invertedRejection: GridRejection? = null
         val normal = fromNormalizedBoundary(image, boundary, cancellation, versions,
             reject?.let { { r: GridRejection -> normalRejection = r } },
-            unverified?.let { { e: InitialGridEstimate, score: Double -> normalUnverified = e to score } })
+            unverified?.let { { e: InitialGridEstimate, score: Double -> normalUnverified = e to score } }, structureLimit)
         val inverted = fromNormalizedBoundary(inverse, boundary, cancellation, versions,
             reject?.let { { r: GridRejection -> invertedRejection = r } },
-            unverified?.let { { e: InitialGridEstimate, score: Double -> invertedUnverified = e to score } })
+            unverified?.let { { e: InitialGridEstimate, score: Double -> invertedUnverified = e to score } }, structureLimit)
         // A unverified grid needs one unambiguous polarity and no verified grid for this boundary.
         if (unverified != null && normal == null && inverted == null) {
             val n = normalUnverified; val i = invertedUnverified
@@ -756,7 +767,8 @@ object InitialGridEstimator {
     private fun fromNormalizedBoundary(image: LumaImage, boundary: ImageQuad,
         cancellation: RecoveryCancellation, versions: IntRange = 1..40,
         reject: ((GridRejection) -> Unit)? = null,
-        unverified: ((InitialGridEstimate, Double) -> Unit)? = null): InitialGridEstimate? {
+        unverified: ((InitialGridEstimate, Double) -> Unit)? = null,
+        structureLimit: Double = STRUCTURE_MISMATCH_LIMIT): InitialGridEstimate? {
         cancellation.check()
         val points = boundary.asList()
         if (points.any { !it.x.isFinite() || !it.y.isFinite() }) {
@@ -841,8 +853,8 @@ object InitialGridEstimator {
                     val score = .55 * finderMismatch + .45 * timingMismatch
                     allScores += score // Include rejected alternatives when measuring the assignment margin.
                     // Conservative structural gate; agreement is a heuristic, not a probability.
-                    if (finderMismatch > .20 || timingMismatch > .20) {
-                        if (unverified != null && finderMismatch <= .20 && timingMismatch <= UNVERIFIED_TIMING_LIMIT)
+                    if (finderMismatch > structureLimit || timingMismatch > structureLimit) {
+                        if (unverified != null && finderMismatch <= structureLimit && timingMismatch <= UNVERIFIED_TIMING_LIMIT)
                             timingOnly += Choice(version, rotation, ImageQuad(centers[0], centers[1], centers[2], centers[3]),
                                 score, worstFinderMismatch, timingMismatch, separatorMismatch)
                         if (reject != null && gated.let { it == null || score < it.mismatch })
@@ -872,12 +884,12 @@ object InitialGridEstimator {
                 reject(when {
                     // Here worstFinderMismatch holds the mean Finder mismatch tested by the gate.
                     g != null -> GridRejection(when {
-                        g.worstFinderMismatch > .20 && g.timingMismatch > .20 -> "FINDER_AND_TIMING"
-                        g.worstFinderMismatch > .20 -> "FINDER"
+                        g.worstFinderMismatch > structureLimit && g.timingMismatch > structureLimit -> "FINDER_AND_TIMING"
+                        g.worstFinderMismatch > structureLimit -> "FINDER"
                         else -> "TIMING"
                     }, "version=${g.version} rotation=${g.rotation} finder=${diagnosticNumber(g.worstFinderMismatch)} " +
                         "timing=${diagnosticNumber(g.timingMismatch)} separator=${diagnosticNumber(g.separatorMismatch)} " +
-                        "limit=0.2", g.mismatch)
+                        "limit=$structureLimit", g.mismatch)
                     outsideCenters > 0 -> GridRejection("OUTSIDE_IMAGE", "versionsTested=${versions.count() - smallVersions}")
                     smallVersions > 0 -> GridRejection("MODULE_TOO_SMALL", "versions=${versions.first}..${versions.last}")
                     else -> GridRejection("GEOMETRY", "projection")

@@ -15,11 +15,8 @@ object EnhancedReadingCopies {
     fun copies(image: LumaImage): List<Copy> {
         val filters = listOf<Pair<String, ((LumaImage, RecoveryCancellation) -> LumaImage)?>>(
             "original" to null,
-            "brighter" to { i, c -> gamma(i, .4, c) },
-            "darker" to { i, c -> gamma(i, 2.2, c) },
-            "sharpened" to { i, c -> unsharp(i, c) },
-            "slightly brighter" to { i, c -> gamma(i, .6, c) },
-            "slightly darker" to { i, c -> gamma(i, 1.6, c) },
+            "darker" to { i, c -> gamma(i, 2.6, c) },
+            "brighter" to { i, c -> gamma(i, .6, c) },
         )
         val result = mutableListOf<Copy>()
         for (scale in listOf(1.0, .75, .5)) for ((name, filter) in filters) {
@@ -54,33 +51,5 @@ object EnhancedReadingCopies {
         cancellation.check()
         val table = IntArray(256) { (255 * (it / 255.0).pow(exponent)).roundToInt().coerceIn(0, 255) }
         return LumaImage(image.width, image.height, IntArray(image.pixels.size) { table[image.pixels[it]] })
-    }
-
-    /** Unsharp mask with a box blur whose radius follows the image size. */
-    fun unsharp(image: LumaImage, cancellation: RecoveryCancellation): LumaImage {
-        val w = image.width; val h = image.height
-        val radius = max(1, (min(w, h) / 150.0).roundToInt())
-        val integral = LongArray((w + 1) * (h + 1))
-        for (y in 0 until h) {
-            cancellation.check()
-            var row = 0L
-            for (x in 0 until w) {
-                row += image.pixels[y * w + x]
-                integral[(y + 1) * (w + 1) + x + 1] = integral[y * (w + 1) + x + 1] + row
-            }
-        }
-        val out = IntArray(w * h)
-        for (y in 0 until h) {
-            cancellation.check()
-            val y0 = max(0, y - radius); val y1 = min(h, y + radius + 1)
-            for (x in 0 until w) {
-                val x0 = max(0, x - radius); val x1 = min(w, x + radius + 1)
-                val n = (x1 - x0) * (y1 - y0)
-                val sum = integral[y1 * (w + 1) + x1] - integral[y0 * (w + 1) + x1] - integral[y1 * (w + 1) + x0] + integral[y0 * (w + 1) + x0]
-                val v = image.pixels[y * w + x]
-                out[y * w + x] = (v + 2.0 * (v - sum.toDouble() / n)).roundToInt().coerceIn(0, 255)
-            }
-        }
-        return LumaImage(w, h, out)
     }
 }

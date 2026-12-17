@@ -36,7 +36,7 @@ test('bundled native reader provides geometry to the browser estimator',async()=
  const ordinary=JSON.parse(execute({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1},tryOrdinary:true}));
  assert.equal(ordinary.ordinary.text,'NATIVE BOUNDARY');assert.equal(ordinary.ordinary.reader,'ZXing-C++');assert.deepEqual(ordinary.ordinary.payloadBytes,Array.from(new TextEncoder().encode('NATIVE BOUNDARY')));assert.equal(ordinary.ordinary.dataCodewords,undefined);assert.equal(ordinary.automatic,undefined);assert.equal(calls,2);}
  finally{delete globalThis.qrevyNativeScan;}
- const fallback=JSON.parse(execute({action:'ordinaryRead',width,height:width,pixels}));assert.equal(fallback.ordinary.text,'NATIVE BOUNDARY');assert.equal(fallback.ordinary.reader,'ZXing Java');assert.ok(fallback.ordinary.dataCodewords.length);assert.equal(fallback.ordinary.payloadBytes,undefined);
+ const fallback=JSON.parse(execute({action:'ordinaryRead',width,height:width,pixels}));assert.equal(fallback.ordinary.text,'NATIVE BOUNDARY');assert.match(fallback.ordinary.reader,/^ZXing Java \(.+\)$/);assert.ok(fallback.ordinary.dataCodewords.length);assert.equal(fallback.ordinary.payloadBytes,undefined);
  assert.deepEqual(detect(new Uint32Array(100).fill(0xffffff),10,10),{boundaries:[],decoded:null});
  assert.deepEqual(detect([],4097,1),{boundaries:[],decoded:null});
 });
@@ -115,7 +115,7 @@ test('aligned import tiles preserve whole-image means including transparency and
 });
 
 
-test('native and Java ordinary readers preserve inverted payloads and input pixels',async()=>{
+test('native reading and Java reading of enhanced copies preserve inverted payloads and input pixels',async()=>{
  const scan=await loadNativeScanner({wasmBinary:await readFile(new URL('../web/native/boundary.wasm',import.meta.url))});
  const text='INVERTED QR 42';
  const rows=JSON.parse(execute({action:'demo',text,damage:false})).text.split('\n');
@@ -127,7 +127,7 @@ test('native and Java ordinary readers preserve inverted payloads and input pixe
   if(native)globalThis.qrevyNativeScan=scan;else delete globalThis.qrevyNativeScan;
   try{
    const result=JSON.parse(execute({action:'ordinaryRead',width,height:width,pixels}));
-   assert.equal(result.ordinary.text,text);assert.equal(result.ordinary.reader,native?'ZXing-C++':'ZXing Java');
+   assert.equal(result.ordinary.text,text);if(native)assert.equal(result.ordinary.reader,'ZXing-C++');else assert.match(result.ordinary.reader,/^ZXing Java \(.+\)$/);
    assert.deepEqual(pixels,original);
    const blank=JSON.parse(execute({action:'ordinaryRead',width:80,height:80,pixels:new Uint32Array(6400)}));
    assert.equal(blank.ordinary,null);

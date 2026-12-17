@@ -102,27 +102,16 @@ class AutomaticExactRecoveryTest {
     }
 
     @Test fun aSlowFirstCandidateKeepsItsFormatVerificationWithinTheTotalBudget() {
-        fun recover(continueVerification: Boolean): Pair<RecoveryOutcome, String> {
-            var now = 0L
-            val trace = AutomaticScanTrace { now }
-            val budget = AutomaticScanBudget(clockMillis = { now }, trace = trace)
-            val counter = RecoveryDiscoveryCounter(onChanged = { now = 650L })
-            val stop = if (continueVerification) budget.exactVerificationSlice(counter) else budget.slice(600)
-            val result = RecoveryEngine().recoverWithDiagnostics(missingFormat(),
-                maxKnownDataEccMismatches = 0, maxFormatMismatches = 6,
-                executionPolicy = RecoveryExecutionPolicy.AUTOMATIC_EXACT,
-                discoveryCounter = counter, stopRequested = stop)
-            return result to trace.report()
-        }
-        val interrupted = recover(false).first
-        assertEquals(RecoveryDiscoveryCount.Exact(1), interrupted.discoveredCandidates)
-        assertTrue(interrupted.formatAttempts < 32)
-        assertFalse(QuickAutoRecovery.canReport(interrupted))
-        val (completed, trace) = recover(true)
+        var now = 0L
+        val budget = AutomaticScanBudget(clockMillis = { now })
+        val counter = RecoveryDiscoveryCounter(onChanged = { now = AutomaticScanBudget.REPAIR_MILLIS - 1 })
+        val completed = RecoveryEngine().recoverWithDiagnostics(missingFormat(),
+            maxKnownDataEccMismatches = 0, maxFormatMismatches = 6,
+            executionPolicy = RecoveryExecutionPolicy.AUTOMATIC_EXACT,
+            discoveryCounter = counter, stopRequested = budget::stopped)
         assertEquals(32, completed.formatAttempts)
         assertEquals(text, completed.candidates.single().text)
         assertTrue(QuickAutoRecovery.canReport(completed))
-        assertEquals(1, trace.lines().count { it.contains("EXACT_VERIFICATION: CONTINUE") })
     }
 
     @Test fun exactVerificationStillStopsAtTheTotalDeadlineOrUserCancellation() {
@@ -137,28 +126,11 @@ class AutomaticExactRecoveryTest {
             val outcome = RecoveryEngine().recoverWithDiagnostics(missingFormat(),
                 maxKnownDataEccMismatches = 0, maxFormatMismatches = 6,
                 executionPolicy = RecoveryExecutionPolicy.AUTOMATIC_EXACT,
-                discoveryCounter = counter, stopRequested = budget.exactVerificationSlice(counter))
+                discoveryCounter = counter, stopRequested = budget::stopped)
             assertEquals(RecoveryDiscoveryCount.Exact(1), outcome.discoveredCandidates)
             assertFalse(QuickAutoRecovery.canReport(outcome))
             assertEquals(if (cancel) "STOP_REQUESTED" else "TOTAL_TIME_LIMIT", budget.stopReason())
         }
-    }
-
-    @Test fun emptyOrAmbiguousTrialsDoNotReceiveExtraVerificationTime() {
-        var now = 0L
-        val budget = AutomaticScanBudget(clockMillis = { now })
-        val counter = RecoveryDiscoveryCounter()
-        val stop = budget.exactVerificationSlice(counter)
-        now = 600L
-        assertTrue(stop())
-        counter.record(exact(missingFormat()).candidates.single())
-        assertFalse(stop())
-        counter.record(exact(missingFormat("ANOTHER EXACT QR 123")).candidates.single())
-        assertTrue(stop())
-        // A subsequent trial cannot borrow an earlier trial's discovery.
-        val next = budget.exactVerificationSlice(RecoveryDiscoveryCounter())
-        now = 1_200L
-        assertTrue(next())
     }
 
     @Test fun uncertainAlternativePayloadsAndResourceLimitsPreventAutomaticSelection() {

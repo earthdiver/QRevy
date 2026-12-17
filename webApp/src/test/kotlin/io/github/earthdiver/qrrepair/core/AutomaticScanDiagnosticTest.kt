@@ -11,8 +11,8 @@ class AutomaticScanDiagnosticTest {
         for (elapsed in listOf(201L, 3_001L)) for (userStop in listOf(false, true)) {
             var now = 0L
             var requested = false
-            val budget = AutomaticScanBudget(clockMillis = { now }, stopRequested = { requested })
-            val slice = budget.slice(200)
+            val budget = AutomaticScanBudget(limitMillis = 200, clockMillis = { now }, stopRequested = { requested })
+            val slice = budget::stopped
             val outcome = RecoveryEngine().recoverWithDiagnostics(matrix.copy(),
                 executionPolicy = RecoveryExecutionPolicy.AUTOMATIC_EXTENDED, allowAutomaticPrioritySearch = true,
                 trustKnownPayloadCount = true, maxFormatMismatches = 6, maxKnownDataEccMismatches = 2,
@@ -75,17 +75,15 @@ class AutomaticScanDiagnosticTest {
         assertFalse(saved.distortionCorrection)
     }
 
-    @Test fun disablingTimeLimitsAlsoDisablesSlicesButKeepsCancellation() {
+    @Test fun disablingTimeLimitsKeepsCancellation() {
         var now = 0L
         var stop = false
         val budget = AutomaticScanBudget(clockMillis = { now }, stopRequested = { stop }, timeLimitsEnabled = false)
-        val slice = budget.slice(200)
         now = 1_000_000
         assertFalse(budget.stopped())
-        assertFalse(slice())
         stop = true
         assertEquals("STOP_REQUESTED", budget.stopReason())
-        assertTrue(slice())
+        assertTrue(budget.stopped())
     }
 
     @Test fun missingGridIsNotReportedAsADecoderFailure() {
