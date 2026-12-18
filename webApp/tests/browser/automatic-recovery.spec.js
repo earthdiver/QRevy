@@ -204,6 +204,9 @@ test('image imports run automatic repair and retain the image and selected conte
   expect(saved.session.history.some(h=>h.automaticScanAssumption)).toBe(true);
   expect(saved.session.history[saved.session.cursor].settings.uniformUnknown).toBe(true);
   await page.locator('[data-tab="results"]').click();await expect(page.locator('#payload')).toHaveValue('QRevy repaired.');
+  // The conditions are those of the automatic trial that produced the candidate, not the editor defaults.
+  await expect(page.locator('#executedSettings')).not.toContainText(/Default settings|初期設定/);
+  await expect(page.locator('#executedSettings')).toContainText(/uniform|連続領域/i);
 });
 
 test('automatic image repair keeps uniform regions enabled after failure and restores a saved OFF choice',async({page})=>{

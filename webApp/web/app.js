@@ -335,7 +335,7 @@ let updateWorkflow=()=>{};
 function render(){
   $('reopenOrdinary').hidden=tab!=='input'||ordinaryResult?.workspaceId!==state.id;
   renderAutomaticStatus();
-  updateWorkflow({state,tab,result,stale:resultIsStale()});
+  updateWorkflow({state,tab,result,stale:resultIsStale(),candidate:result?.candidates?.[candidateIndex]});
   renderNextResultAction();
   scheduleEligibility();
   if(tab==='edit'&&$('inputDataPanel').open)queueMicrotask(updateInputData);
@@ -1167,7 +1167,7 @@ updateWorkflow=setupWorkflow({navigate:setTab,showResult:setResultView,defaults,
 $('resultDiagnosticSection').ontoggle=()=>{if($('resultDiagnosticSection').open)updateTailAnalysis();};
 // Progress belongs to the running operation, independent of the selected pane or viewport.
 document.body.append($('progress'));
-updateWorkflow({state,tab,result,stale:resultIsStale()});
+updateWorkflow({state,tab,result,stale:resultIsStale(),candidate:result?.candidates?.[candidateIndex]});
 document.body.dataset.resultView='content';
 // Render only after all state and event handlers have been initialized.
 syncSettings();render();renderHistory();
