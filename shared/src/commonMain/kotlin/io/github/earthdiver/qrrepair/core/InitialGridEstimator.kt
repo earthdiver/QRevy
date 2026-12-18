@@ -134,7 +134,7 @@ object InitialGridEstimator {
                 probing = false
             }
             additionalGrid()?.let { return it }
-            partial?.let { return it }
+            probingFallback(localUnverified, partial)?.let { return it }
         }
         val unverified = if (unverifiedFallback) UnverifiedGrids() else null
         val native = nativeEstimate(image, detectedBoundaries, finders, cancellation, trace, unverified)
@@ -180,6 +180,13 @@ object InitialGridEstimator {
                 "validation=${fallback.validation} backend=${fallback.backend} preprocessing=${fallback.preprocessing}")
         return fallback
     }
+
+    /**
+     * A partial-ring proposal ends the quick import's early routes before the costly symbol-window search.
+     * A locally contrast-adjusted proposal from the same routes ranks above it, as in the final selection.
+     */
+    internal fun probingFallback(localUnverified: InitialGridEstimate?, partial: InitialGridEstimate?): InitialGridEstimate? =
+        partial?.let { localUnverified ?: it }
 
     private class FinderSearch(private val image: LumaImage, private val cancellation: RecoveryCancellation,
         private val trace: GridEstimationTrace?) {

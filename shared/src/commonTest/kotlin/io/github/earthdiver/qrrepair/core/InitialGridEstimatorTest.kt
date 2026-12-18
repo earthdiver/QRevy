@@ -845,4 +845,14 @@ class InitialGridEstimatorTest {
             assertTrue(stages.none { "AMBIGUOUS" in it }, stages.joinToString("\n"))
         }
     }
+
+    @Test fun quickImportEarlyFallbackPrefersTheLocalContrastProposalOverAPartialRing() {
+        val quad = ImageQuad(PointD(10.0, 10.0), PointD(90.0, 10.0), PointD(90.0, 90.0), PointD(10.0, 90.0))
+        val local = InitialGridEstimate(2, quad, InitialGridSource.LOCAL_CONTRAST, validation = GridValidation.UNVERIFIED)
+        val partial = InitialGridEstimate(2, quad, InitialGridSource.PARTIAL_FINDER, validation = GridValidation.UNVERIFIED)
+        assertEquals(local, InitialGridEstimator.probingFallback(local, partial))
+        assertEquals(partial, InitialGridEstimator.probingFallback(null, partial))
+        // Without a partial ring the early routes do not end; the full search and final selection decide.
+        assertNull(InitialGridEstimator.probingFallback(local, null))
+    }
 }
