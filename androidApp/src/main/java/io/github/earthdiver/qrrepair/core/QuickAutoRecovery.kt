@@ -79,6 +79,11 @@ data class QuickAutoRecoveryResult(
     val contrastGrid: InitialGridEstimate? = null,
     /** The repaired grid started from an unverified initial grid; selection was not relaxed. */
     val unverifiedInitialGrid: Boolean = false,
+    /**
+     * The retry on locally contrast-adjusted pixels ran out of time. [failureReason] still describes
+     * the original attempt; more time may let the retry finish.
+     */
+    val correctedRetryTimedOut: Boolean = false,
 )
 
 internal data class AutomaticScanSample(val hypothesis: GeometryHypothesis, val profile: SamplingProfile,
@@ -119,13 +124,11 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         val trace = budget.trace
         trace?.event("CONTRAST_RETRY", "START remainingMs=${budget.remainingMillis}")
         fun keepOriginal(): QuickAutoRecoveryResult {
-            val failure = when (budget.stopReason()) {
-                "STOP_REQUESTED" -> QuickAutoFailureReason.INTERRUPTED
-                "TOTAL_TIME_LIMIT" -> QuickAutoFailureReason.TIME_LIMIT
-                else -> original.failureReason
-            }
-            trace?.event("CONTRAST_RETRY", "END selected=false failure=$failure")
-            return original.copy(failureReason = failure, diagnosticReport = trace?.report())
+            // A timed-out retry keeps the original reason, so that a missing grid is not reported as a time limit.
+            val timedOut = budget.stopReason() == "TOTAL_TIME_LIMIT"
+            val failure = if (budget.stopReason() == "STOP_REQUESTED") QuickAutoFailureReason.INTERRUPTED else original.failureReason
+            trace?.event("CONTRAST_RETRY", "END selected=false failure=$failure timedOut=$timedOut")
+            return original.copy(failureReason = failure, diagnosticReport = trace?.report(), correctedRetryTimedOut = timedOut)
         }
         try {
             val corrected = LocalGridSearch.normalize(image, false, stop)

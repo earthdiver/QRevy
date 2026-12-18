@@ -54,7 +54,11 @@ class QuickAutoRecoveryTest {
             now = AutomaticScanBudget.REPAIR_MILLIS
             GridBoundaries(emptyList(), GridDetectionBackend.UNKNOWN)
         }
-        assertEquals(QuickAutoFailureReason.TIME_LIMIT, interrupted.failureReason)
+        // A retry that runs out of time keeps the original reason and only marks that more time may help.
+        assertNotEquals(QuickAutoFailureReason.TIME_LIMIT, missing.failureReason)
+        assertEquals(missing.failureReason, interrupted.failureReason)
+        assertTrue(interrupted.correctedRetryTimedOut)
+        assertFalse(missing.correctedRetryTimedOut)
         assertSame(missing.recovery, interrupted.recovery)
         untouched(missing)
     }

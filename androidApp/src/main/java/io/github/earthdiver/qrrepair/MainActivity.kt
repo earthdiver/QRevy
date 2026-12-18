@@ -2346,9 +2346,15 @@ class MainActivity : Activity() {
         statusText.text = listOf(reason.message(),
             if (recoveryState.workingMatrix != null) searchResultDescription() else "")
             .filter(String::isNotBlank).joinToString("\n\n")
-        val retryMode = session?.nextRetry?.takeIf { reason == io.github.earthdiver.qrrepair.core.QuickAutoFailureReason.TIME_LIMIT }
+        // A corrected-pixel retry that ran out of time keeps the original reason but still merits more time.
+        val retryMode = session?.nextRetry?.takeIf {
+            reason == io.github.earthdiver.qrrepair.core.QuickAutoFailureReason.TIME_LIMIT || result.correctedRetryTimedOut
+        }
         val termination = result.recovery.searchDiagnostic?.terminationText().orEmpty()
-        val message = listOf(reason.message(), termination).filter(String::isNotBlank).joinToString("\n\n") + "\n\n" + when (retryMode) {
+        val correctedRetry = if (result.correctedRetryTimedOut) ui(
+            "局所コントラスト補正した画像での再試行は、時間内に終わりませんでした。",
+            "The retry on a locally contrast-adjusted image did not finish within the time allowance.") else ""
+        val message = listOf(reason.message(), correctedRetry, termination).filter(String::isNotBlank).joinToString("\n\n") + "\n\n" + when (retryMode) {
             QuickAutoRetryMode.EXTENDED -> ui(
                 "同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。",
                 "Retry the same input and grid from the beginning with a time allowance of up to 20 seconds. You can switch to detailed analysis at any time.")
