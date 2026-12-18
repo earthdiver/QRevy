@@ -584,16 +584,21 @@ object InitialGridEstimator {
                     tally?.count("GEOMETRY")
                     continue
                 }
+                // The affine and corner-fitted boundaries of one hypothesis describe the same grid. Offer only
+                // the better of their unverified grids, so that they never compete as an ambiguity.
+                var hypothesisOffer: Pair<InitialGridEstimate, Double>? = null
                 fun check(candidate: ImageQuad, record: Boolean) = fromBoundary(image, inverse, candidate, cancellation,
                     g.version..g.version, FINDER_TRIPLET_MISMATCH_LIMIT,
                     tally?.takeIf { record }?.let { t -> { r: GridRejection -> t.add(if ("version=" in r.detail) r
                         else r.copy(detail = "version=${g.version} ${r.detail}".trimEnd())) } },
-                    unverified?.let { p -> { e: InitialGridEstimate, score: Double ->
-                        p.offer(e.copy(source = InitialGridSource.THREE_FINDER, backend = GridDetectionBackend.INTERNAL), score) } })
+                    unverified?.let { { e: InitialGridEstimate, score: Double ->
+                        if (hypothesisOffer.let { it == null || score < it.second }) hypothesisOffer = e to score } })
                 // Strong perspective defeats the affine boundary; retry with a boundary fitted to the measured
                 // Finder corners. It must pass the same checks, and its rejections are not tallied twice.
                 val found = check(boundary, true) ?: FinderCornerFit.boundary(if (polarityIndex == 0) image else inverse, g)
                     ?.let { fitted -> check(fitted, false)?.also { cornerFitAccepted++ } }
+                hypothesisOffer?.let { (e, score) -> unverified?.offer(e.copy(source = InitialGridSource.THREE_FINDER,
+                    backend = GridDetectionBackend.INTERNAL), score) }
                 found?.let { estimates += it.copy(source = InitialGridSource.THREE_FINDER, backend = GridDetectionBackend.INTERNAL); accepted++ }
             }
             if (trace != null) trace.record("THREE_FINDER_CHECK",

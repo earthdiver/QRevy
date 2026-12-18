@@ -830,4 +830,19 @@ class InitialGridEstimatorTest {
         }
     }
 
+
+    @Test fun affineAndCornerFittedOffersOfOneHypothesisDoNotMakeTheUnverifiedGridAmbiguous() {
+        // Mild perspective with a damaged timing pattern: both boundaries of the same Finder triplet are
+        // unverified offers of one grid, a fraction of a module apart, with nearly equal scores.
+        val q = ImageQuad(PointD(50.0, 40.0), PointD(350.0, 50.0), PointD(340.0, 350.0), PointD(60.0, 340.0))
+        for ((version, flip) in listOf(2 to 3, 2 to 4, 2 to 5, 5 to 3)) {
+            val stages = mutableListOf<String>()
+            val result = assertNotNull(InitialGridEstimator.estimate(render(version, q, timingFlip = flip), emptyList(),
+                trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, unverifiedFallback = true),
+                "version $version flip $flip\n" + stages.joinToString("\n"))
+            assertEquals(version, result.version)
+            assertEquals(GridValidation.UNVERIFIED, result.validation)
+            assertTrue(stages.none { "AMBIGUOUS" in it }, stages.joinToString("\n"))
+        }
+    }
 }
