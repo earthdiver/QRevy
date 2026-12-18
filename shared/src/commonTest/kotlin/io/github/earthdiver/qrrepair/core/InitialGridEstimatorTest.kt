@@ -92,6 +92,30 @@ class InitialGridEstimatorTest {
     private val perspective = ImageQuad(PointD(55.0, 45.0), PointD(330.0, 65.0),
         PointD(305.0, 350.0), PointD(85.0, 305.0))
 
+    @Test fun strongPerspectiveThreeFinderGridsUseTheMeasuredFinderCorners() {
+        // An affine fit through the three Finder centers cannot represent this foreshortening.
+        val quads = listOf(
+            ImageQuad(PointD(40.0, 60.0), PointD(360.0, 20.0), PointD(330.0, 380.0), PointD(90.0, 300.0)),
+            ImageQuad(PointD(30.0, 30.0), PointD(370.0, 70.0), PointD(300.0, 330.0), PointD(100.0, 330.0)))
+        for (q in quads) for (version in 1..4) {
+            val result = assertNotNull(InitialGridEstimator.estimate(render(version, q), emptyList()), "version $version $q")
+            assertEquals(version, result.version)
+            assertEquals(InitialGridSource.THREE_FINDER, result.source)
+            assertEquals(GridValidation.VERIFIED, result.validation)
+            val n = 17 + 4 * version
+            val h = Homography.fromCorrespondences(listOf(PointD(0.0, 0.0), PointD(n.toDouble(), 0.0),
+                PointD(n.toDouble(), n.toDouble()), PointD(0.0, n.toDouble())), q.asList())
+            val corners = result.moduleCenterQuad.asList()
+            // Compare as a set, since the labelling may start at another Finder. Corners at the three
+            // Finders lie within half a local module; the extrapolated fourth within two modules.
+            val errors = listOf(.5 to .5, n - .5 to .5, n - .5 to n - .5, .5 to n - .5).map { (x, y) ->
+                val e = h.map(x, y)
+                corners.minOf { it.distanceTo(e) } / e.distanceTo(h.map(if (x < 1) x + 1 else x - 1, y))
+            }
+            assertTrue(errors.count { it < .5 } >= 3 && errors.all { it < 2 }, "module errors $errors, corners $corners")
+        }
+    }
+
     @Test fun quietZoneDoesNotTurnAnInvertedBackgroundIntoAConflictingQrGrid() {
         for (version in listOf(1, 4, 7)) for (margin in listOf(10, 20, 40)) {
             val span = (17 + 4 * version) * 5

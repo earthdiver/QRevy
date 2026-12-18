@@ -567,6 +567,7 @@ object InitialGridEstimator {
             val tally = trace?.let { GridRejectionTally() }
             var hypotheses = 0
             var accepted = 0
+            var cornerFitAccepted = 0
             for (fit in GeometryFitter.threeFinderHypotheses(finders)) {
                 cancellation.check()
                 hypotheses++
@@ -583,17 +584,22 @@ object InitialGridEstimator {
                     tally?.count("GEOMETRY")
                     continue
                 }
-                fromBoundary(image, inverse, boundary, cancellation, g.version..g.version, FINDER_TRIPLET_MISMATCH_LIMIT,
-                    tally?.let { t -> { r: GridRejection -> t.add(if ("version=" in r.detail) r
+                fun check(candidate: ImageQuad, record: Boolean) = fromBoundary(image, inverse, candidate, cancellation,
+                    g.version..g.version, FINDER_TRIPLET_MISMATCH_LIMIT,
+                    tally?.takeIf { record }?.let { t -> { r: GridRejection -> t.add(if ("version=" in r.detail) r
                         else r.copy(detail = "version=${g.version} ${r.detail}".trimEnd())) } },
                     unverified?.let { p -> { e: InitialGridEstimate, score: Double ->
                         p.offer(e.copy(source = InitialGridSource.THREE_FINDER, backend = GridDetectionBackend.INTERNAL), score) } })
-                    ?.let { estimates += it.copy(source = InitialGridSource.THREE_FINDER, backend = GridDetectionBackend.INTERNAL); accepted++ }
+                // Strong perspective defeats the affine boundary; retry with a boundary fitted to the measured
+                // Finder corners. It must pass the same checks, and its rejections are not tallied twice.
+                val found = check(boundary, true) ?: FinderCornerFit.boundary(if (polarityIndex == 0) image else inverse, g)
+                    ?.let { fitted -> check(fitted, false)?.also { cornerFitAccepted++ } }
+                found?.let { estimates += it.copy(source = InitialGridSource.THREE_FINDER, backend = GridDetectionBackend.INTERNAL); accepted++ }
             }
             if (trace != null) trace.record("THREE_FINDER_CHECK",
                 "polarity=${if (polarityIndex == 0) "NORMAL" else "INVERTED"} detected=${detected.size} usable=${finders.size} " +
                     "complete=${finders.count { it.evidence == FinderEvidence.COMPLETE_CROSS }} hypotheses=$hypotheses " +
-                    "accepted=$accepted rejected=${requireNotNull(tally).summary()}" +
+                    "accepted=$accepted cornerFit=$cornerFitAccepted rejected=${requireNotNull(tally).summary()}" +
                     (tally.closest?.let { " closest=${it.describe()}" } ?: ""))
         }
         return mergeNativeEstimates(estimates).also {

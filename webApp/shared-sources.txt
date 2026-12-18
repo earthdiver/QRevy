@@ -92,6 +92,7 @@ androidApp/src/main/java/io/github/earthdiver/qrrepair/session/RecoverySessionCo
 androidApp/src/main/java/io/github/earthdiver/qrrepair/session/RecoverySessionPayloadCodec.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/ui/CodewordOverlay.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CurvedGridInverse.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/FinderCornerFit.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/FinderDetector.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/GeometryFitter.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/GridEstimationTrace.kt
