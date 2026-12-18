@@ -46,6 +46,7 @@ shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ListDecodingBudg
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ListDecodingLimitTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ListDecodingParameterReuseTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ListDecodingReuseTest.kt
+shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/LumaImageBoundaryHistogramTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/PartialBitSearchLimitTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/PartialBitTrialCursorTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/PartialCandidateRetentionTest.kt

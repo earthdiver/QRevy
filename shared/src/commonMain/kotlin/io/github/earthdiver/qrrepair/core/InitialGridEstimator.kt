@@ -731,12 +731,16 @@ object InitialGridEstimator {
         var invertedUnverified: Pair<InitialGridEstimate, Double>? = null
         var normalRejection: GridRejection? = null
         var invertedRejection: GridRejection? = null
+        // The inverted image is 255 - luma, so its histogram is this one reversed.
+        val histogram by lazy { image.histogramInside(boundary) }
         val normal = fromNormalizedBoundary(image, boundary, cancellation, versions,
             reject?.let { { r: GridRejection -> normalRejection = r } },
-            unverified?.let { { e: InitialGridEstimate, score: Double -> normalUnverified = e to score } }, structureLimit)
+            unverified?.let { { e: InitialGridEstimate, score: Double -> normalUnverified = e to score } }, structureLimit,
+            threshold = { histogram?.let(image::thresholdOf) })
         val inverted = fromNormalizedBoundary(inverse, boundary, cancellation, versions,
             reject?.let { { r: GridRejection -> invertedRejection = r } },
-            unverified?.let { { e: InitialGridEstimate, score: Double -> invertedUnverified = e to score } }, structureLimit)
+            unverified?.let { { e: InitialGridEstimate, score: Double -> invertedUnverified = e to score } }, structureLimit,
+            threshold = { histogram?.let(image::invertedThresholdOf) })
         // A unverified grid needs one unambiguous polarity and no verified grid for this boundary.
         if (unverified != null && normal == null && inverted == null) {
             val n = normalUnverified; val i = invertedUnverified
@@ -768,7 +772,8 @@ object InitialGridEstimator {
         cancellation: RecoveryCancellation, versions: IntRange = 1..40,
         reject: ((GridRejection) -> Unit)? = null,
         unverified: ((InitialGridEstimate, Double) -> Unit)? = null,
-        structureLimit: Double = STRUCTURE_MISMATCH_LIMIT): InitialGridEstimate? {
+        structureLimit: Double = STRUCTURE_MISMATCH_LIMIT,
+        threshold: () -> Int? = { image.thresholdInside(boundary) }): InitialGridEstimate? {
         cancellation.check()
         val points = boundary.asList()
         if (points.any { !it.x.isFinite() || !it.y.isFinite() }) {
@@ -784,10 +789,9 @@ object InitialGridEstimator {
                 return null
             }
         }
-        val threshold = image.thresholdInside(boundary) ?: run {
-            reject?.invoke(GridRejection("THRESHOLD"))
-            return null
-        }
+        // The threshold is needed only once a version and rotation keeps its extreme centers inside the image.
+        var thresholdValue: Int? = null
+        var thresholdReady = false
         data class Choice(val version: Int, val rotation: Int, val quad: ImageQuad, val mismatch: Double,
             val worstFinderMismatch: Double, val timingMismatch: Double, val separatorMismatch: Double)
         val allScores = mutableListOf<Double>()
@@ -817,6 +821,11 @@ object InitialGridEstimator {
                     if (centers.any { !it.x.isFinite() || !it.y.isFinite() || !image.inBounds(it.x, it.y) }) {
                         outsideCenters++
                         continue
+                    }
+                    if (!thresholdReady) { thresholdValue = threshold(); thresholdReady = true }
+                    val threshold = thresholdValue ?: run {
+                        reject?.invoke(GridRejection("THRESHOLD"))
+                        return null
                     }
                     fun mismatch(x: Int, y: Int, black: Boolean): Double {
                         val p = h.map(x + .5, y + .5)
@@ -911,6 +920,8 @@ object InitialGridEstimator {
         val assign = best.worstFinderMismatch <= 2.0 / 49 && best.timingMismatch <= .05 &&
             best.separatorMismatch <= 1.0 / 15 && assignmentMargin >= .08 &&
             (0..3).all { points[it].distanceTo(points[(it + 1) % 4]) / n >= 2.0 }
+        // A choice exists only after the threshold was computed.
+        val threshold = requireNotNull(thresholdValue)
         var finders: Map<FinderRole, PointD> = emptyMap()
         if (assign) {
             val h = Homography.fromCorrespondences(

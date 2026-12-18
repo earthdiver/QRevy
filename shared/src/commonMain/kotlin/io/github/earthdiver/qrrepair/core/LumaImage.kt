@@ -65,22 +65,51 @@ class LumaImage(
     fun isBlack(x: Int, y: Int): Boolean = luma(x, y) <= threshold
 
     /** One threshold inside a clockwise convex boundary; pixels outside it provide no evidence. */
-    internal fun thresholdInside(boundary: ImageQuad): Int? {
+    internal fun thresholdInside(boundary: ImageQuad): Int? = histogramInside(boundary)?.let(::thresholdOf)
+
+    /**
+     * Luminance histogram of the pixels on the inner side of all four boundary edges. The pixels that
+     * pass in one row form a single interval, because they are an intersection of half-planes; each
+     * row counts that interval, with its ends confirmed by the same edge test.
+     */
+    internal fun histogramInside(boundary: ImageQuad): IntArray? {
         val points = boundary.asList()
         if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return null
         val x0 = ceil(points.minOf { it.x }).coerceAtLeast(0.0).toInt()
         val x1 = floor(points.maxOf { it.x }).coerceAtMost((width - 1).toDouble()).toInt()
         val y0 = ceil(points.minOf { it.y }).coerceAtLeast(0.0).toInt()
         val y1 = floor(points.maxOf { it.y }).coerceAtMost((height - 1).toDouble()).toInt()
-        val hist = IntArray(256)
-        for (y in y0..y1) for (x in x0..x1) {
-            if ((0..3).all { i ->
-                    val a = points[i]; val b = points[(i + 1) % 4]
-                    (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) >= 0.0
-                }) hist[luma(x, y).coerceIn(0, 255)]++
+        val ax = DoubleArray(4) { points[it].x }; val ay = DoubleArray(4) { points[it].y }
+        val ex = DoubleArray(4) { points[(it + 1) % 4].x - ax[it] }
+        val ey = DoubleArray(4) { points[(it + 1) % 4].y - ay[it] }
+        fun inside(x: Int, y: Int): Boolean {
+            for (i in 0..3) if (ex[i] * (y - ay[i]) - ey[i] * (x - ax[i]) < 0.0) return false
+            return true
         }
-        return if (hist.count { it > 0 } < 2) null else otsuThreshold(hist)
+        val hist = IntArray(256)
+        for (y in y0..y1) {
+            var lo = x0.toDouble(); var hi = x1.toDouble(); var empty = false
+            for (i in 0..3) {
+                // ex*(y - ay) - ey*(x - ax) >= 0, solved for x.
+                val c = ex[i] * (y - ay[i])
+                if (ey[i] == 0.0) { if (c < 0.0) { empty = true; break } }
+                else if (ey[i] > 0.0) hi = minOf(hi, ax[i] + c / ey[i])
+                else lo = maxOf(lo, ax[i] + c / ey[i])
+            }
+            if (empty || !lo.isFinite() || !hi.isFinite() || lo > hi + 2) continue
+            var xs = maxOf(x0, ceil(lo).toInt() - 1); var xe = minOf(x1, floor(hi).toInt() + 1)
+            while (xs <= xe && !inside(xs, y)) xs++
+            while (xe >= xs && !inside(xe, y)) xe--
+            val row = y * width
+            for (x in xs..xe) hist[pixels[row + x].coerceIn(0, 255)]++
+        }
+        return hist
     }
+
+    internal fun thresholdOf(histogram: IntArray): Int? = if (histogram.count { it > 0 } < 2) null else otsuThreshold(histogram)
+
+    /** Threshold of the inverted image (255 - luma) inside the same boundary, from this image's histogram. */
+    internal fun invertedThresholdOf(histogram: IntArray): Int? = thresholdOf(IntArray(256) { histogram[255 - it] })
 
     private fun otsuThreshold(): Int {
         val hist = IntArray(256)
