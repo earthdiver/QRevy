@@ -855,4 +855,19 @@ class InitialGridEstimatorTest {
         // Without a partial ring the early routes do not end; the full search and final selection decide.
         assertNull(InitialGridEstimator.probingFallback(local, null))
     }
+
+    @Test fun aWrongVersionWhoseSeparatorsReadDarkIsNotAcceptedFromThreeFinders() {
+        // Every fourth timing module is damaged, so the true version 3 fails the timing gate. Version 1 on the
+        // same three Finders matched them and its five timing modules per axis on average, but its module
+        // centers fell on the Finder rings and the separators read dark.
+        val q = ImageQuad(PointD(50.0, 40.0), PointD(350.0, 50.0), PointD(340.0, 350.0), PointD(60.0, 340.0))
+        val image = render(3, q, timingFlip = 4)
+        val stages = mutableListOf<String>()
+        assertNull(InitialGridEstimator.estimate(image, emptyList(), trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }),
+            stages.joinToString("\n"))
+        assertTrue(stages.any { it.startsWith("THREE_FINDER_CHECK") && "SEPARATOR=" in it }, stages.joinToString("\n"))
+        val unverified = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true))
+        assertEquals(3, unverified.version)
+        assertEquals(GridValidation.UNVERIFIED, unverified.validation)
+    }
 }

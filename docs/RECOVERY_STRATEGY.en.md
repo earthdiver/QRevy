@@ -64,7 +64,7 @@ For a manually edited cell, the entered `0 / 1 / ?` replaces the value sampled f
 
 ### Initial grid estimation and sampling refinements
 
-Initial estimation uses the QR detection library ZXing-C++ to detect the QR code's outer boundary in the image. The app builds a grid from that boundary and checks whether Finders and other patterns can be read at their expected positions and with their expected shapes. The grid is verified when the Finder and timing-pattern mismatches are both at most 25%. Grids built from three Finders test many version and orientation hypotheses, so their limit is 20%.
+Initial estimation uses the QR detection library ZXing-C++ to detect the QR code's outer boundary in the image. The app builds a grid from that boundary and checks whether Finders and other patterns can be read at their expected positions and with their expected shapes. The grid is verified when the Finder and timing-pattern mismatches are both at most 25%, and the separator, the white border around each Finder, is also required to have at most 50% mismatch for every Finder. A wrong version can match the Finders and a short timing pattern on average while its module centers fall on the Finder rings, which makes its separators read dark. Grids built from three Finders test many version and orientation hypotheses, so their limit is 20%.
 
 If that grid cannot be accepted, the app estimates a grid from the repeating cell spacing, then considers estimates using three or two Finders found in the image if necessary. It may decline an estimate when, for example, boundaries of different QR codes are detected or normal and inverted readings give conflicting estimates. Text decoded by the detection library is not used as the recovery result.
 
@@ -585,6 +585,7 @@ The main thresholds, with the range over which success counts and decoded text d
 | Threshold | Value | Range without change | Notes |
 | --- | --- | --- | --- |
 | Structural mismatch limit (Finder, timing) | 25% for boundaries, 20% for three Finders | 25% only for boundaries | 20% for boundaries loses one image; 30% loses another. At 25%, three Finders accept a wrong-version grid as verified on a synthetic image. |
+| Separator mismatch limit (each Finder) | 50% | Not measured | 90% of the grids accepted on the evaluation images were at most 6.7%. |
 | Unverified-grid timing mismatch limit | 35% | 30–60% | At 45% and above, failing runs take longer. |
 | Grid-candidate ambiguity margin | 0.03 | 0–0.06 | |
 | Advance check of three Finders | about 120 ms | 5–3,000 ms | Removing the cutoff loses one image. |

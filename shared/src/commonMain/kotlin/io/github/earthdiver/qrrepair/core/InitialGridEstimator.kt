@@ -555,6 +555,12 @@ object InitialGridEstimator {
      * hypotheses, so a looser limit would let a wrong version pass and hide the correct unverified grid.
      */
     internal const val FINDER_TRIPLET_MISMATCH_LIMIT = 0.20
+    /**
+     * Separator mismatch of the worst Finder accepted for a verified or unverified grid. A wrong
+     * version can match the Finders and a short timing pattern by chance on average while its module
+     * centers fall on the Finder rings; the white separators then read dark.
+     */
+    internal const val SEPARATOR_MISMATCH_LIMIT = 0.5
 
     /**
      * Proposes outer boundaries from three detected Finders, one of which may be only partially
@@ -880,8 +886,10 @@ object InitialGridEstimator {
                     val score = .55 * finderMismatch + .45 * timingMismatch
                     allScores += score // Include rejected alternatives when measuring the assignment margin.
                     // Conservative structural gate; agreement is a heuristic, not a probability.
-                    if (finderMismatch > structureLimit || timingMismatch > structureLimit) {
-                        if (unverified != null && finderMismatch <= structureLimit && timingMismatch <= UNVERIFIED_TIMING_LIMIT)
+                    if (finderMismatch > structureLimit || timingMismatch > structureLimit ||
+                        separatorMismatch > SEPARATOR_MISMATCH_LIMIT) {
+                        if (unverified != null && finderMismatch <= structureLimit && timingMismatch <= UNVERIFIED_TIMING_LIMIT &&
+                            separatorMismatch <= SEPARATOR_MISMATCH_LIMIT)
                             timingOnly += Choice(version, rotation, ImageQuad(centers[0], centers[1], centers[2], centers[3]),
                                 score, worstFinderMismatch, timingMismatch, separatorMismatch)
                         if (reject != null && gated.let { it == null || score < it.mismatch })
@@ -913,7 +921,8 @@ object InitialGridEstimator {
                     g != null -> GridRejection(when {
                         g.worstFinderMismatch > structureLimit && g.timingMismatch > structureLimit -> "FINDER_AND_TIMING"
                         g.worstFinderMismatch > structureLimit -> "FINDER"
-                        else -> "TIMING"
+                        g.timingMismatch > structureLimit -> "TIMING"
+                        else -> "SEPARATOR"
                     }, "version=${g.version} rotation=${g.rotation} finder=${diagnosticNumber(g.worstFinderMismatch)} " +
                         "timing=${diagnosticNumber(g.timingMismatch)} separator=${diagnosticNumber(g.separatorMismatch)} " +
                         "limit=$structureLimit", g.mismatch)
