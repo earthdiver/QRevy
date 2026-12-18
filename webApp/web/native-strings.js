@@ -1193,17 +1193,17 @@ export const nativeStrings = {
   "inline:画像をデコードできません": {
     "ja": "画像をデコードできません",
     "en": "Could not decode the image",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:125"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:137"
   },
   "inline:画像の幅または高さが上限を超えています": {
     "ja": "画像の幅または高さが上限を超えています",
     "en": "Image dimensions exceed the supported limit",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:276"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:288"
   },
   "inline:画像をデコードできませんでした": {
     "ja": "画像をデコードできませんでした",
     "en": "Could not decode the image",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:298"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:310"
   },
   "inline:画像の領域をデコードできませんでした": {
     "ja": "画像の領域をデコードできませんでした",
@@ -2048,52 +2048,52 @@ export const nativeStrings = {
   "inline:初期格子を推定": {
     "ja": "初期格子を推定",
     "en": "Estimated initial grid",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2659"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2657"
   },
   "inline:修復設定を保存しました。": {
     "ja": "修復設定を保存しました。",
     "en": "Repair settings saved.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2705"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2703"
   },
   "inline:内容プレビュー: 修復設定を保存しました。修復はまだ実行していません。": {
     "ja": "内容プレビュー: 修復設定を保存しました。修復はまだ実行していません。",
     "en": "Content preview: Repair settings were saved; repair has not started.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2706"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2704"
   },
   "inline:このセルをご確認ください。": {
     "ja": "このセルをご確認ください。",
     "en": " Check this cell.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2851"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2849"
   },
   "inline: 入力済みセルや修復設定をご確認ください。": {
     "ja": " 入力済みセルや修復設定をご確認ください。",
     "en": " Review the entered cells and repair settings.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2854"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2852"
   },
   "inline:\nQRのデータ形式を確認しました\n文字として表示できないデータです。": {
     "ja": "\nQRのデータ形式を確認しました\n文字として表示できないデータです。",
     "en": "\nThe QR data format was verified\nThe data cannot be displayed as text.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2898"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2896"
   },
   "inline:QRのデータ形式を確認しました\n文字として表示できないデータです。": {
     "ja": "QRのデータ形式を確認しました\n文字として表示できないデータです。",
     "en": "The QR data format was verified\nThe data cannot be displayed as text.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2910"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2908"
   },
   "inline:誤り訂正の条件を満たす候補はありますが、内容を読み取れませんでした": {
     "ja": "誤り訂正の条件を満たす候補はありますが、内容を読み取れませんでした",
     "en": "Error-correction candidates exist, but their content could not be read",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2912"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2910"
   },
   "inline:保存するQR行列がありません。": {
     "ja": "保存するQR行列がありません。",
     "en": "No QR matrix is available to save.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2952"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2950"
   },
   "inline:保存する入力画像がありません。": {
     "ja": "保存する入力画像がありません。",
     "en": "No input image is available to save.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:3004"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:3002"
   },
   "inline:通常RSの訂正結果は固定セルまたは誤り上限の条件を満たさないため、解析対象にしていません。": {
     "ja": "通常RSの訂正結果は固定セルまたは誤り上限の条件を満たさないため、解析対象にしていません。",

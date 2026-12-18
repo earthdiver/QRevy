@@ -8,6 +8,7 @@ test.beforeEach(async({page})=>{
   const OriginalWorker=Worker;
   window.Worker=class extends OriginalWorker {
    constructor(...args){super(...args);this.addEventListener('message',e=>{if(e.data.result?.ordinary)window.ordinaryReader=e.data.result.ordinary.reader;});}
+   postMessage(data,...rest){if(data?.request?.action==='detect')(window.detectRequests??=[]).push(data.request.unverifiedGrid);return super.postMessage(data,...rest);}
   };
  });
 });
@@ -215,4 +216,13 @@ test('ordinary imports have a separate retention limit and move to analysis unde
  expect(outcome.after.filter(s=>s.kind==='image-import')).toHaveLength(19);
  expect(outcome.after.filter(s=>s.id==='ordinary-20')).toEqual([{id:'ordinary-20',kind:'analysis'}]);
  expect(outcome.after.some(s=>s.id==='analysis-0')).toBe(false);
+});
+
+test('detailed analysis after a direct read never starts from an unverified grid',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));
+ await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();
+ await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();
+ await expect(page.locator('#ordinaryDialog')).toBeVisible();
+ await page.locator('#ordinaryDetailed').click();await expect(page.locator('#recover')).toBeEnabled();
+ await expect.poll(()=>page.evaluate(()=>window.detectRequests)).toEqual([false]);
 });

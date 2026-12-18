@@ -42,6 +42,18 @@ internal data class PreparedImageImport(
     val automaticSettings: PreprocessSettings = settings,
 )
 
+/**
+ * Initial analysis for detailed analysis after a successful direct read. Ordinary reading already
+ * produced the content, so the grid starts only from verified routes, never from an unverified grid.
+ */
+internal fun directReadInitialAnalysis(source: BitmapUtils.Prepared, adjusted: BitmapUtils.Prepared,
+    settings: PreprocessSettings,
+    estimate: (android.graphics.Bitmap, LumaImage, RecoveryCancellation, Boolean) -> InitialGridEstimate? =
+        { bitmap, image, cancellation, unverified -> InitialGridDetection.estimate(bitmap, image, cancellation, unverifiedFallback = unverified) },
+): InitialImageAnalysis = InitialImageAnalysis(source, adjusted, settings, emptyList(), unverifiedFallback = false) { image, _, cancellation ->
+    estimate(adjusted.bitmap, image, cancellation, false)
+}
+
 /** A null estimate is cached too. Ordinary scans defer this work until detailed analysis is opened. */
 internal class InitialImageAnalysis(
     private val source: BitmapUtils.Prepared,

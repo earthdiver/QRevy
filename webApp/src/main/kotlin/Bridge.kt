@@ -210,7 +210,7 @@ object Bridge {
         }
         "detect" -> {
             val img=image(o);val cancellation=RecoveryCancellation{Interop.stopped(o.obj("stop"))}
-            val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaryDetection(o,img,cancellation),cancellation,unverifiedFallback=true,
+            val e=BrowserInitialGridEstimator.estimate(img,ImageRecovery.boundaryDetection(o,img,cancellation),cancellation,unverifiedFallback=o.bool("unverifiedGrid",true),
                 detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)
             val thresholds=InitialThresholdEstimator.estimate(adjustedBitmap(o))
             val colorEstimate=InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))

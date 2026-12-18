@@ -65,7 +65,8 @@ function showOrdinaryResult(value,open=true){
  if(open&&!$('ordinaryDialog').open)$('ordinaryDialog').showModal();
 }
 $('ordinaryCopy').onclick=()=>navigator.clipboard.writeText(ordinaryResult?.text??'').catch(report);
-async function initializeDetailedAnalysis(){if(!state.matrix)await detect();openDetailedAnalysis();}
+// Detailed analysis after a successful direct read never starts from an unverified grid.
+async function initializeDetailedAnalysis(){if(!state.matrix)await detect({allowUnverified:!state.ordinary});openDetailedAnalysis();}
 $('ordinaryDetailed').onclick=async()=>{ $('ordinaryDialog').close();try{await initializeDetailedAnalysis();}catch(error){report(error);} };
 $('reopenOrdinary').onclick=()=>{if(ordinaryResult?.workspaceId===state.id)showOrdinaryResult(ordinaryResult);};
 $('ordinaryClose').onclick=()=>{$('ordinaryDialog').close();};
@@ -544,12 +545,12 @@ async function importImage(file,initial={}){
 }
 for(const id of ['imageFile','cameraFile'])$(id).onchange=e=>{const f=e.target.files[0];e.target.value='';importImage(f).catch(report);};
 function imageRequest(settings=state.settings){if(!imageElement)throw new Error('画像を読み込んでください');const cacheKey=state.id+':'+settings.brightness+':'+settings.contrast+':'+settings.toneInvert+':'+JSON.stringify(settings.imageOps);if(imagePixelsCache?.key===cacheKey)return imagePixelsCache.request;const c=document.createElement('canvas');const prepared=prepareImage(imageElement,settings.imageOps);c.width=prepared.naturalWidth||prepared.width;c.height=prepared.naturalHeight||prepared.height;const cx=c.getContext('2d');cx.drawImage(prepared,0,0);const rgba=cx.getImageData(0,0,c.width,c.height).data,pixels=new Uint32Array(c.width*c.height),originalPixels=new Uint32Array(c.width*c.height),s=settings;for(let i=0;i<pixels.length;i++){originalPixels[i]=(rgba[i*4]<<16)|(rgba[i*4+1]<<8)|rgba[i*4+2];const gain=2**(s.contrast/50),shift=127.5*(1-gain)+s.brightness*2.55,scale=Math.fround(s.toneInvert?-gain:gain),offset=Math.fround(s.toneInvert?255-shift:shift),channel=j=>Math.max(0,Math.min(255,Math.round(Math.fround(Math.fround(rgba[i*4+j]*scale)+offset))));const rgb=(channel(0)<<16)|(channel(1)<<8)|channel(2);pixels[i]=rgb;}for(let i=0;i<pixels.length;i++){rgba[i*4]=pixels[i]>>>16;rgba[i*4+1]=(pixels[i]>>>8)&255;rgba[i*4+2]=pixels[i]&255;rgba[i*4+3]=255;}cx.putImageData(new ImageData(rgba,c.width,c.height),0,0);imagePreview=c;const request={width:c.width,height:c.height,pixels,originalPixels};imagePixelsCache={key:cacheKey,request};return request;}
-async function detect({recordHistory=true}={}){
+async function detect({recordHistory=true,allowUnverified=true}={}){
  const previous={settings:clone(state.settings),matrix:clone(state.matrix),source:clone(state.source),imageOnly:state.imageOnly};
  const n=previous.matrix?rowsOf(previous.matrix).length:0,map=previous.settings.quad?moduleMap(previous.settings):null;
  const editGrid=previous.settings.grid||(map?Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n))):[]);
  try{
-  const detection=await call({action:'detect',...imageRequest()},'格子を推定');
+  const detection=await call({action:'detect',...imageRequest(),unverifiedGrid:allowUnverified},'格子を推定');
   if(!detection.quad&&previous.matrix){
    toast('格子を自動推定できませんでした。元の設定を保持しました。');return;
   }

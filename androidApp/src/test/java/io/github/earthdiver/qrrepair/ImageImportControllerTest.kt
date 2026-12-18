@@ -357,4 +357,15 @@ class ImageImportControllerTest {
     private fun bitmap() = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
         eraseColor(Color.WHITE)
     }
+
+    @Test fun detailedAnalysisReopenedAfterADirectReadNeverRequestsAnUnverifiedGrid() {
+        val prepared = BitmapUtils.prepare(bitmap())
+        val requested = mutableListOf<Boolean>()
+        val initialization = directReadInitialAnalysis(prepared, prepared, PreprocessSettings(photographicSource = true)) { _, _, _, unverified ->
+            requested += unverified; null
+        }
+        assertFalse(initialization.unverifiedFallback)
+        initialization.initialize()
+        assertEquals(listOf(false), requested)
+    }
 }

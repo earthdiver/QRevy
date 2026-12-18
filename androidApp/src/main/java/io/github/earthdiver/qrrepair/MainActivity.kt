@@ -2644,9 +2644,7 @@ class MainActivity : Activity() {
         if (pendingInitialAnalysis == null && immediateResultShown && preprocessSettings.photographicSource &&
             preprocessSettings.manualQuad == null) {
             val adjusted = analysisPrepared ?: source
-            pendingInitialAnalysis = source to InitialImageAnalysis(source, adjusted, preprocessSettings, emptyList()) { image, _, cancellation ->
-                InitialGridDetection.estimate(adjusted.bitmap, image, cancellation, unverifiedFallback = true)
-            }
+            pendingInitialAnalysis = source to directReadInitialAnalysis(source, adjusted, preprocessSettings)
         }
         pendingInitialAnalysis?.takeIf { it.first === source && !it.second.initialized }?.let { (_, initialization) ->
             val token = beginInputImport(ui("処理中", "Processing"))
