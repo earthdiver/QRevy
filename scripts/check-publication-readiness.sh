@@ -32,8 +32,8 @@ fi
 if ! grep -q 'include(":shared")' settings.gradle.kts; then
   blocker 'KMP shared module is not included in settings.gradle.kts.'
 fi
-if ! grep -q 'id("org.jetbrains.kotlin.multiplatform") version "2.4.21"' build.gradle.kts; then
-  blocker 'Kotlin Multiplatform 2.4.21 pin is missing or changed.'
+if ! grep -q 'id("org.jetbrains.kotlin.multiplatform") version "2.5.0"' build.gradle.kts; then
+  blocker 'Kotlin Multiplatform 2.5.0 pin is missing or changed.'
 fi
 if ! grep -q 'id("com.android.kotlin.multiplatform.library") version "9.5.3"' build.gradle.kts; then
   blocker 'Android-KMP library plugin 9.5.3 pin is missing or changed.'
