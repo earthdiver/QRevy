@@ -51,4 +51,42 @@ class JointPatternRefinerTest {
         assertNull(JointPatternRefiner.refine(image(), seed, intArrayOf(), false, stopped = { true }))
         assertNull(JointPatternRefiner.refine(image(), seed, intArrayOf(), false, maxIterationsPerScale = 1))
     }
+
+    @Test fun userPlacedBottomRightCornerSuppliesThePositionThatFindersDoNotMeasure() {
+        val image = image()
+        val truth = PointD(136.0, 136.0)
+        // Finders lie at the true pitch; only the unsupported corner of the starting grid is wrong.
+        val quad = ImageQuad(PointD(16.0, 16.0), PointD(136.0, 16.0), PointD(141.0, 140.0), PointD(16.0, 136.0))
+        val start = seed.copy(imageQuad = quad).reanchored()
+        fun corner(geometry: GridGeometry) = geometry.moduleToImage(20.0, 20.0).distanceTo(truth) / 6.0
+        val planar = assertNotNull(ProjectivePatternRefiner.refine(image, start, emptyList(), intArrayOf(), false,
+            cornerReferences = mapOf(2 to truth)))
+        assertTrue(corner(planar) < .05)
+        val joint = assertNotNull(JointPatternRefiner.refine(image, start, intArrayOf(), false, cornerReferences = mapOf(2 to truth)))
+        assertTrue(corner(joint.geometry) < .05)
+        assertTrue(joint.residualSumSquares < joint.initialResidualSumSquares)
+        // A placed corner never replaces missing image evidence.
+        val blank = LumaImage(size, size, IntArray(size * size) { 128 })
+        assertNull(ProjectivePatternRefiner.refine(blank, start, emptyList(), intArrayOf(), false, cornerReferences = mapOf(2 to truth)))
+        assertNull(JointPatternRefiner.refine(blank, start, intArrayOf(), false, cornerReferences = mapOf(2 to truth)))
+    }
+
+    @Test fun eachCornerReferencePullsItsOwnCorner() {
+        val image = image()
+        val truth = listOf(PointD(16.0, 16.0), PointD(136.0, 16.0), PointD(136.0, 136.0), PointD(16.0, 136.0))
+        for (index in 0..3) {
+            // The reference disagrees slightly with the image, so each fit must move toward it at that corner only.
+            val target = truth[index] + PointD(1.5, -1.5)
+            val references = mapOf(index to target)
+            fun corner(geometry: GridGeometry) = geometry.moduleCenterQuad().asList()[index].distanceTo(target)
+            val free = assertNotNull(ProjectivePatternRefiner.refine(image, seed, emptyList(), intArrayOf(), false))
+            val planar = assertNotNull(ProjectivePatternRefiner.refine(image, seed, emptyList(), intArrayOf(), false,
+                cornerReferences = references))
+            assertTrue(corner(planar) < corner(free), "planar corner $index: ${corner(planar)} / ${corner(free)}")
+            val joint = JointPatternRefiner.refine(image, seed, intArrayOf(), false, cornerReferences = references)
+            val jointFree = assertNotNull(JointPatternRefiner.refine(image, seed, intArrayOf(), false))
+            if (joint != null) assertTrue(corner(joint.geometry) < corner(jointFree.geometry),
+                "joint corner $index: ${corner(joint.geometry)} / ${corner(jointFree.geometry)}")
+        }
+    }
 }

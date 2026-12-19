@@ -54,6 +54,7 @@ const translations={
 "QRRを検証":"Checking QRR",
 "新しい版を準備しました。作業を保存してアプリを閉じ、開き直してください。":"An update is ready. Save your work, close the app, and reopen it.",
 "QRRを書き出し":"Exported QRR",
+"操作が止まると曲面を再計算":"Curved correction resumes when you pause",
 "曲面の補正点を探索":"Searching for curved-surface correction points",
 "曲面格子を補正":"Refined curved grid",
 "単一セグメント仮定で再実行":"Retried with a single-segment assumption",

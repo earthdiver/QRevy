@@ -327,6 +327,11 @@ internal object RecoverySessionPayloadCodec {
         out.writeBoolean(settings.useUniformRegionUnknowns)
         out.writeBoolean(settings.decideShiftSensitiveCells)
         out.writeBoolean(settings.localContrastSampling)
+        // Bit i marks a stored position for quad corner i.
+        out.writeByte(settings.manualCorners.keys.sumOf { 1 shl it })
+        settings.manualCorners.toSortedMap().values.forEach { point ->
+            out.writeDouble(point.x); out.writeDouble(point.y)
+        }
     }
 
     private fun readPreprocessSettings(input: DataInputStream, formatVersion: Int): PreprocessSettings {
@@ -499,6 +504,17 @@ internal object RecoverySessionPayloadCodec {
                     requireCorrupt(flag in 0..1, "invalid local-contrast sampling flag")
                     flag == 1
                 } else false,
+                manualCorners = if (formatVersion >= 45) {
+                    val corners = input.readUnsignedByte()
+                    requireCorrupt(corners in 0..15 && (corners == 0 || quad != null), "invalid manual corners")
+                    (0..3).filter { corners and (1 shl it) != 0 }.associateWith {
+                        PointD(input.readDouble(), input.readDouble()).also { point ->
+                            requireCorrupt(point.x.isFinite() && point.y.isFinite() &&
+                                kotlin.math.abs(point.x) <= MAX_COORD_ABS && kotlin.math.abs(point.y) <= MAX_COORD_ABS,
+                                "invalid manual corner position")
+                        }
+                    }
+                } else emptyMap(),
                 rotationDegrees = rotation,
                 polarity = polarity,
                 automaticThresholds = automaticThresholds,
@@ -584,6 +600,8 @@ internal object RecoverySessionPayloadCodec {
             kotlin.math.abs(point.x) <= MAX_COORD_ABS && kotlin.math.abs(point.y) <= MAX_COORD_ABS
         settings.manualQuad?.asList()?.forEach { require(validPoint(it)) }
         settings.perspectiveCorrectionQuad?.asList()?.forEach { require(validPoint(it)) }
+        require(settings.manualCorners.isEmpty() || settings.manualQuad != null)
+        settings.manualCorners.values.forEach { require(validPoint(it)) }
         settings.manualFinders.values.forEach { require(validPoint(it)) }
         settings.detectedFinders.forEach { finder ->
             require(validPoint(PointD(finder.centerX, finder.centerY)))

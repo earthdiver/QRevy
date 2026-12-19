@@ -192,6 +192,31 @@ class PreprocessPreviewCoordinatorTest {
         assertEquals(1, changes)
     }
 
+    @Test fun repeatedCornerStepsRefitLmButCurveOnlyAfterThePause() = withEditor { editor, _, _ ->
+        editor.selectLm(true)
+        val workers = ArrayDeque<Runnable>()
+        val preview = PreprocessPreviewCoordinator(editor, Executor { workers.addLast(it) }, { it() }, {})
+        var moved = grid
+        for (step in 1..3) {
+            moved = grid.copy(quad = quad.copy(bottomRight = PointD(220.0 + step, 220.0)), manualCorners = setOf(2))
+            preview.deferCurve()
+            preview.geometryEdited()
+            preview.geometryEditFinished()
+            preview.requestCorrection(controls, moved)
+            assertEquals("Each step starts only its LM fit", 1, workers.size)
+            workers.removeFirst().run()
+            assertTrue(editor.lm.complete)
+            preview.requestCorrection(controls, moved)
+            assertTrue(workers.isEmpty())
+            assertFalse(editor.correctionReady(controls, moved))
+        }
+        preview.resumeCurve()
+        preview.requestCorrection(controls, moved)
+        assertEquals(1, workers.size)
+        workers.removeFirst().run()
+        assertTrue(editor.correctionReady(controls, moved))
+    }
+
     private fun withEditor(temporaryWorking: Boolean = false,
         test: (PreprocessEditorModel, BitmapUtils.Prepared, BitmapUtils.Prepared) -> Unit) {
         fun image() = BitmapUtils.prepare(Bitmap.createBitmap(250, 250, Bitmap.Config.ARGB_8888).apply {

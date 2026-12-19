@@ -239,4 +239,126 @@ class CurvedTimingPolarityTest {
         }
     }
 
+    @Test fun userPlacedBottomRightAnchorsEveryCorrection() {
+        for (inverted in listOf(false, true)) {
+            val normal = render(shapes[1], "blur-noise")
+            val image = if (inverted) LumaImage(size, size, IntArray(size * size) { 255 - normal.pixels[it] }) else normal
+            val target = truth(shapes[1], last, last)
+            val base = seed(0.4).let { it.copy(imageQuad = it.imageQuad!!.copy(bottomRight = target)).reanchored() }
+            val plain = SamplingProfile(PreprocessSettings(version = 4, manualQuad = base.imageQuad,
+                distortionCorrection = true, blackMax = 80, whiteMin = 175), inverted)
+            val profile = plain.copy(settings = plain.settings.copy(manualCorners = mapOf(2 to target)))
+            fun distance(geometry: GridGeometry) = geometry.moduleToImage(last, last).distanceTo(target) / pitch
+            fun lm(p: SamplingProfile) = projectivePatternHypothesis(image, p,
+                listOf(GeometryHypothesis(emptyList(), base, quickGeometryScore(image, base, p)))) { false }?.geometry
+            val anchored = requireNotNull(lm(profile))
+            assertTrue(distance(anchored) < .15)
+            val curves = CurvedGridDetector(image, profile).candidates(anchored)
+            assertTrue(curves.isNotEmpty())
+            assertTrue(curves.all { distance(it) < .05 })
+            val joint = JointPatternRefiner.refine(image, curves.first(), intArrayOf(6, 26), inverted,
+                cornerReferences = mapOf(2 to target))
+            joint?.let { assertTrue(distance(it.geometry) < .15) }
+            val recovered = RecoveryEngine().recover(MatrixSampler(image, profile).sample(curves.minBy {
+                quickGeometryScore(image, it, profile) }).first, listDecodingBudget = ListDecodingBudget(0))
+            assertTrue(recovered.any { it.payloadParsed && it.text == text })
+        }
+    }
+
+    /** Replaces one Finder and its separator with unrelated dark and light blocks. */
+    private fun scrambled(image: LumaImage, corner: Int): LumaImage {
+        val pixels = image.pixels.copyOf()
+        for (i in pixels.indices) {
+            val p = inverse.map((i % size).toDouble(), (i / size).toDouble())
+            val x = if (corner == 1) last - p.x else p.x
+            val y = if (corner == 3) last - p.y else p.y
+            if (x < 7.5 && y < 7.5) {
+                val block = floor((x + 2) / 1.7).toInt() * 31 + floor((y + 2) / 1.7).toInt() * 17
+                pixels[i] = if ((block * 2654435761L ushr 7) and 1L == 0L) 20 else 235
+            }
+        }
+        return LumaImage(size, size, pixels)
+    }
+
+    @Test fun placedCornerReplacesOnlyAFinderThatCannotBeMeasured() {
+        for (corner in listOf(0, 1, 3)) for (damage in listOf("scrambled", "erased")) {
+            val clean = render(shapes[0], "blur-noise")
+            val image = if (damage == "scrambled") scrambled(clean, corner) else scrambled(clean, corner).let { damaged ->
+                LumaImage(size, size, IntArray(size * size) { if (damaged.pixels[it] != clean.pixels[it] || run {
+                    val p = inverse.map((it % size).toDouble(), (it / size).toDouble())
+                    (if (corner == 1) last - p.x else p.x) < 7.5 && (if (corner == 3) last - p.y else p.y) < 7.5
+                }) 128 else clean.pixels[it] })
+            }
+            val base = seed(0.0)
+            val target = quad.asList()[corner]
+            val plain = SamplingProfile(PreprocessSettings(version = 4, manualQuad = base.imageQuad,
+                distortionCorrection = true, blackMax = 80, whiteMin = 175), false)
+            val placed = plain.copy(settings = plain.settings.copy(manualCorners = mapOf(corner to target)))
+            assertEquals(mapOf(corner to target), cornerReferences(image, base, placed) { false })
+            fun distance(geometry: GridGeometry) = geometry.moduleToImage(logical[corner].x, logical[corner].y).distanceTo(target) / pitch
+            val lm = projectivePatternHypothesis(image, placed,
+                listOf(GeometryHypothesis(emptyList(), base, quickGeometryScore(image, base, placed)))) { false }?.geometry
+            if (lm != null) assertTrue("$damage $corner lm=${distance(lm)}", distance(lm) < .15)
+            // All three Finders are otherwise required, so the placement also makes curved candidates available.
+            assertTrue(CurvedGridDetector(image, plain).candidates(base).isEmpty())
+            val curves = CurvedGridDetector(image, placed).candidates(lm ?: base)
+            assertTrue("$damage $corner has no curves", curves.isNotEmpty())
+            assertTrue("$damage $corner curves=${curves.map(::distance)}", curves.all { distance(it) < .15 })
+        }
+    }
+
+    @Test fun readableFinderOverridesAMisplacedCorner() {
+        for (inverted in listOf(false, true)) for (corner in listOf(0, 1, 3)) for (offset in listOf(1.0, 3.0)) {
+            val normal = render(shapes[0], "blur-noise")
+            val image = if (inverted) LumaImage(size, size, IntArray(size * size) { 255 - normal.pixels[it] }) else normal
+            val truth = quad.asList()[corner]
+            val wrong = truth + PointD(offset * pitch, -offset * pitch) * .7
+            val base = seed(0.0).let { it.copy(imageQuad = it.imageQuad!!.withCorner(corner, wrong)).reanchored() }
+            val profile = SamplingProfile(PreprocessSettings(version = 4, manualQuad = base.imageQuad,
+                manualCorners = mapOf(corner to wrong), blackMax = 80, whiteMin = 175), inverted)
+            assertTrue("corner=$corner offset=$offset", cornerReferences(image, base, profile) { false }.isEmpty())
+            if (offset == 1.0) {
+                val lm = projectivePatternHypothesis(image, profile,
+                    listOf(GeometryHypothesis(emptyList(), base, quickGeometryScore(image, base, profile)))) { false }!!.geometry
+                assertTrue(lm.moduleCenterQuad().asList()[corner].distanceTo(truth) / pitch < .15)
+            }
+        }
+    }
+
+    @Test fun placedCornerJoinsUsableLocalMeasurementsAndOtherwiseStandsAlone() {
+        val clean = render(shapes[0], "blur-noise")
+        // Reversing the outer quadrant hides the whole Finder pattern but leaves three local patches readable.
+        val partial = LumaImage(size, size, IntArray(size * size) { i ->
+            val p = inverse.map((i % size).toDouble(), (i / size).toDouble())
+            if (p.x < 2.5 && p.y < 2.5) (if (clean.pixels[i] > 128) 20 else 235) else clean.pixels[i]
+        })
+        val base = seed(0.0)
+        val profile = SamplingProfile(PreprocessSettings(version = 4, manualQuad = base.imageQuad,
+            manualCorners = mapOf(0 to quad.topLeft), distortionCorrection = true, blackMax = 80, whiteMin = 175), false)
+        val corner = PointD(0.0, 0.0)
+        val patches = setOf(PointD(5.0, 1.0), PointD(5.0, 5.0), PointD(1.0, 5.0))
+        for ((image, expected) in listOf(partial to patches + corner, scrambled(clean, 0) to setOf(corner))) {
+            assertEquals(setOf(0), cornerReferences(image, base, profile) { false }.keys)
+            val candidates = CurvedGridDetector(image, profile, maxContourWorkingBytes = 0).candidates(base)
+            assertTrue(candidates.isNotEmpty())
+            for (candidate in candidates) {
+                val landmarks = candidate.warp!!.landmarks.map { PointD(Math.rint(it.position.x * last), Math.rint(it.position.y * last)) }
+                assertEquals(expected, landmarks.filter { it.x < 8 && it.y < 8 }.toSet())
+                assertTrue(candidate.moduleToImage(0.0, 0.0).distanceTo(quad.topLeft) / pitch < .05)
+            }
+        }
+    }
+
+    @Test fun finderSearchPastTheHorizonOfASteepGridKeepsThePlacedCorners() {
+        // The grid narrows so strongly that its vanishing line lies exactly on searched positions outside it.
+        val steep = ImageQuad(PointD(20.0, 20.0), PointD(620.0, 20.0), PointD(120.0, 620.0), PointD(20.0, 620.0))
+        val base = GridGeometry(1, FinderRole.TOP_LEFT, 20.0, 20.0, 30.0, 0.0, steep, GeometryModel.MANUAL_PROJECTIVE).reanchored()
+        val corners = steep.asList().withIndex().associate { it.index to it.value }
+        val profile = SamplingProfile(PreprocessSettings(version = 1, manualQuad = steep, manualCorners = corners,
+            distortionCorrection = true), false)
+        val image = LumaImage(640, 640, IntArray(640 * 640) { 128 })
+        assertEquals(corners, cornerReferences(image, base, profile) { false })
+        assertNull(projectivePatternHypothesis(image, profile,
+            listOf(GeometryHypothesis(emptyList(), base, quickGeometryScore(image, base, profile)))) { false })
+    }
 }

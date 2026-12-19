@@ -5,7 +5,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Image-only landmarks; QR payload, repaired bits and user edits are never fitting targets. */
+/** Image landmarks and user-placed corners that no Finder measures; QR payload, repaired bits and cell edits are never fitting targets. */
 internal class CurvedGridDetector(
     private val image: LumaImage,
     private val profile: SamplingProfile,
@@ -37,20 +37,21 @@ internal class CurvedGridDetector(
 
     private fun candidateSequence(base: GridGeometry, patchesFirst: Boolean): Sequence<GridGeometry> = sequence {
         if (base.warp != null || stopped()) return@sequence
-        if (patchesFirst) yieldAll(patchCandidates(base, preferredFirst = true))
+        val references = cornerReferences(image, base, profile, ::stopped)
+        if (patchesFirst) yieldAll(patchCandidates(base, references, preferredFirst = true))
         if (stopped()) return@sequence
         val contourSeeds = if (patchesFirst) contours.progressiveSeeds(base) else contours.seeds(base).asSequence()
         for (seed in contourSeeds.take(2)) {
             val last = (base.dimension - 1).toDouble()
             val anchors = seed.points.map { p -> WarpLandmark(
                 PointD(p.module.x / last, p.module.y / last), p.image - seed.base.moduleToImage(p.module.x, p.module.y)) }
-            yieldAll(refine(seed.base, anchors, centerAlignment = true, preferredFirst = patchesFirst))
+            yieldAll(refine(seed.base, anchors, references, centerAlignment = true, preferredFirst = patchesFirst))
             if (stopped()) return@sequence
         }
-        if (!patchesFirst) yieldAll(patchCandidates(base))
+        if (!patchesFirst) yieldAll(patchCandidates(base, references))
     }
 
-    private fun patchCandidates(base: GridGeometry, preferredFirst: Boolean = false): Sequence<GridGeometry> = sequence {
+    private fun patchCandidates(base: GridGeometry, references: Map<Int, PointD>, preferredFirst: Boolean = false): Sequence<GridGeometry> = sequence {
         if (base.warp != null || stopped()) return@sequence
         val last = (base.dimension - 1).toDouble()
         fun landmark(x: Double, y: Double, imagePoint: PointD, smoothing: Double = 1e-5): WarpLandmark =
@@ -71,17 +72,28 @@ internal class CurvedGridDetector(
                 measured += landmark(x, y, match.point)
             }
             // A single ambiguous stripe must not displace an entire corner.
-            if (measured.size < 3) return@sequence
+            if (measured.size < 3) {
+                // A user-placed corner stands in for a Finder that cannot be measured.
+                if (cornerFinderRoles.indexOf(role) in references) continue
+                return@sequence
+            }
             anchors += measured
         }
-        yieldAll(refine(base, anchors, preferredFirst = preferredFirst))
+        if (anchors.isEmpty()) return@sequence
+        yieldAll(refine(base, anchors, references, preferredFirst = preferredFirst))
     }
 
-    private fun refine(base: GridGeometry, anchors: List<WarpLandmark>, centerAlignment: Boolean = false,
+    private fun refine(base: GridGeometry, measured: List<WarpLandmark>, references: Map<Int, PointD>,
+        centerAlignment: Boolean = false,
         preferredFirst: Boolean = false): Sequence<GridGeometry> = sequence {
         val last = (base.dimension - 1).toDouble()
         fun landmark(x: Double, y: Double, imagePoint: PointD, smoothing: Double = 1e-5) =
             WarpLandmark(PointD(x / last, y / last), imagePoint - base.moduleToImage(x, y), smoothing)
+        // User-placed corners complement the measurements where no Finder marks the corner.
+        val placed = references.map { (corner, point) ->
+            landmark(if (corner == 1 || corner == 2) last else 0.0, if (corner >= 2) last else 0.0, point)
+        }
+        val anchors = measured.filter { known -> placed.none { it.position == known.position } } + placed
         val first = fit(base, anchors) ?: return@sequence
         val seeds = mutableListOf(first)
         if (!preferredFirst) yield(first)

@@ -204,7 +204,8 @@ internal class PreprocessEditorModel(
             settings.updateProvisionalThresholds(InitialThresholdEstimator.estimate(working.bitmap))
             provisionalImage = working
         }
-        val profile = SamplingProfile(settings.previewSettings(controls), inverted = when (grid.confirmedFinderPolarity) {
+        val profile = SamplingProfile(settings.previewSettings(controls).copy(
+            manualCorners = grid.manualCornerPoints, logicalGridAssigned = grid.logicalGridAssigned), inverted = when (grid.confirmedFinderPolarity) {
             FinderPolarity.INVERTED -> true
             FinderPolarity.NORMAL -> false
             else -> controls.polarity == PolarityMode.INVERTED

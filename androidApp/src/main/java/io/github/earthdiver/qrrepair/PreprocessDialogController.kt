@@ -52,6 +52,9 @@ internal interface PreprocessDialogHost {
     fun saveTextMatrix(matrix: QrMatrix)
 }
 
+/** Pause after the last arrow step before the slower curved correction is recalculated. */
+internal const val CORNER_NUDGE_IDLE_MILLIS = 600L
+
 /** Owns the pre-repair pages, their interactions, and temporary transformed images. */
 internal class PreprocessDialogController(
     private val activity: Activity,
@@ -116,6 +119,7 @@ internal class PreprocessDialogController(
             preprocessSettings.manualQuad?.let {
                 if (preprocessSettings.logicalGridAssigned) setImageQuad(it) else setPhysicalImageQuad(it)
             } ?: if (preprocessSettings.logicalGridAssigned) setImageQuad(imageQuad()) else Unit
+            setManualCorners(preprocessSettings.manualCorners.keys)
             setFinderPoints(preprocessSettings.manualFinders)
             visibleFinderRole = preprocessSettings.visibleFinderRole
             setConfirmedFinderPolarity(preprocessSettings.confirmedFinderPolarity)
@@ -513,6 +517,7 @@ internal class PreprocessDialogController(
         fun geometrySnapshot() = PreprocessGeometrySnapshot(
             logicalGridAssigned = overlay.isLogicalGridAssigned(),
             quad = overlay.imageQuad(),
+            manualCorners = overlay.manualCorners(),
             finders = overlay.finderPoints(),
             visibleFinderRole = overlay.visibleFinderRole,
             confirmedFinderPolarity = overlay.confirmedFinderPolarity(),
@@ -605,6 +610,7 @@ internal class PreprocessDialogController(
             correctionControl.text = when {
                 !overlay.isLogicalGridAssigned() -> ui("曲面補正: QRの向きを指定してください", "Distortion: assign the QR orientation")
                 previewCoordinator.geometryDragging -> ui("曲面補正: 指を離すと再計算", "Distortion: release to recalculate")
+                previewCoordinator.curveDeferred -> ui("曲面補正: 操作が止まると再計算", "Distortion: recalculates when you pause")
                 !state.complete -> ui("曲面補正: 計算中…", "Distortion: calculating…")
                 !state.refinementReady -> ui("曲面補正: 候補 ${state.selectedIndex + 1}/${state.candidates.size} を補正中…",
                     "Distortion: refining candidate ${state.selectedIndex + 1}/${state.candidates.size}…")
@@ -669,6 +675,10 @@ internal class PreprocessDialogController(
             }
         }
         val refreshDraggedGrid = Runnable { if (overlay.isAttachedToWindow) refreshClassificationMatrix() }
+        val resumeCurve = Runnable {
+            previewCoordinator.resumeCurve()
+            if (overlay.isAttachedToWindow) refreshClassificationMatrix()
+        }
         overlay.onFinderGeometryEdited = {
             editor.invalidateCorrections()
             updateCorrectionControl()
@@ -1004,7 +1014,11 @@ internal class PreprocessDialogController(
                 openDetails = { navigatePreprocessPage(PreprocessPage.DETAILS) },
                 openCellEditor = { navigatePreprocessPage(PreprocessPage.CELL_EDITOR) },
                 nudgeCorner = { dx, dy, step ->
-                    overlay.nudgeSelectedCorner(dx * step, dy * step)
+                    overlay.removeCallbacks(resumeCurve)
+                    previewCoordinator.deferCurve()
+                    overlay.nudgeSelectedCorner(dx * step, dy * step).also {
+                        overlay.postDelayed(resumeCurve, CORNER_NUDGE_IDLE_MILLIS)
+                    }
                 },
                 applyPerspectiveCorrection = applyPerspective@{
                     finderSearchGeneration.incrementAndGet()
@@ -1197,6 +1211,7 @@ internal class PreprocessDialogController(
                     return false
                 }
                 if (!editor.correctionReady(controlSnapshot(), geometrySnapshot())) {
+                    previewCoordinator.resumeCurve()
                     refreshClassificationMatrix()
                     Toast.makeText(activity, ui("曲面補正の計算完了後にもう一度操作してください。", "Wait for distortion correction to finish, then try again."), Toast.LENGTH_SHORT).show()
                     return false

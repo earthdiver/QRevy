@@ -10,23 +10,26 @@ internal object SessionSchemaFixtures {
     const val UNIFORM_REGION_SCHEMA = 43
     /** First schema that stores the shift-sensitive cell and local-contrast sampling choices after the uniform-region choice. */
     const val SHIFT_SENSITIVE_CELL_SCHEMA = 44
+    /** First schema that stores manually placed corners after the local-contrast choice. */
+    const val MANUAL_CORNER_SCHEMA = 45
 
     fun raw(encoded: ByteArray): ByteArray =
         GZIPInputStream(ByteArrayInputStream(encoded, 48, encoded.size - 48)).use { it.readBytes() }
 
     /**
-     * Removes the uniform-region, shift-sensitive cell and local-contrast sampling choices from every settings record of a
+     * Removes the uniform-region, shift-sensitive cell and local-contrast sampling choices and manual corners from every settings record of a
      * current raw payload, giving the schema-42 field layout. Positions are found by encoding [payload] with each choice off and on.
      */
     fun withoutUniformRegionChoice(raw: ByteArray, payload: RecoverySessionCodec.Payload): ByteArray {
-        val positions = choicePositions(payload) { copy(useUniformRegionUnknowns = it) } + schema44ChoicePositions(payload)
+        val positions = choicePositions(payload) { copy(useUniformRegionUnknowns = it) } +
+            schema44ChoicePositions(payload) + manualCornerPositions(payload)
         require(raw.size == raw(RecoverySessionCodec.encode(payload)).size)
         return raw.filterIndexed { index, _ -> index !in positions }.toByteArray()
     }
 
-    /** Removes only the schema-44 choices, giving the schema-43 field layout. */
+    /** Removes the schema-44 choices and manual corners, giving the schema-43 field layout. */
     fun withoutShiftSensitiveCellChoice(raw: ByteArray, payload: RecoverySessionCodec.Payload): ByteArray {
-        val positions = schema44ChoicePositions(payload)
+        val positions = schema44ChoicePositions(payload) + manualCornerPositions(payload)
         require(raw.size == raw(RecoverySessionCodec.encode(payload)).size)
         return raw.filterIndexed { index, _ -> index !in positions }.toByteArray()
     }
@@ -37,12 +40,20 @@ internal object SessionSchemaFixtures {
 
     /** Relabels a current session as [version] using the field layout of that older schema. */
     fun downgrade(encoded: ByteArray, version: Int): ByteArray {
-        require(version < SHIFT_SENSITIVE_CELL_SCHEMA)
+        require(version < MANUAL_CORNER_SCHEMA)
         val payload = RecoverySessionCodec.decode(encoded)
-        val legacy = if (version >= UNIFORM_REGION_SCHEMA) withoutShiftSensitiveCellChoice(raw(encoded), payload)
+        val legacy = if (version >= SHIFT_SENSITIVE_CELL_SCHEMA) manualCornerPositions(payload).let { positions ->
+                raw(encoded).filterIndexed { index, _ -> index !in positions }.toByteArray()
+            } else if (version >= UNIFORM_REGION_SCHEMA) withoutShiftSensitiveCellChoice(raw(encoded), payload)
             else withoutUniformRegionChoice(raw(encoded), payload)
         return QrrContainerCodec.encode { it.write(legacy) }.also { ByteBuffer.wrap(it).putInt(4, version) }
     }
+
+    /** The corner mask and its positions directly follow each local-contrast choice. */
+    private fun manualCornerPositions(payload: RecoverySessionCodec.Payload): Set<Int> =
+        choicePositions(payload) { copy(localContrastSampling = it) }.sorted()
+            .zip(payload.historyEntries.mapNotNull { it.snapshot.preprocessSettings })
+            .flatMapTo(hashSetOf()) { (choice, settings) -> choice + 1..choice + 1 + 16 * settings.manualCorners.size }
 
     private fun schema44ChoicePositions(payload: RecoverySessionCodec.Payload): Set<Int> =
         choicePositions(payload) { copy(decideShiftSensitiveCells = it) } + choicePositions(payload) { copy(localContrastSampling = it) }

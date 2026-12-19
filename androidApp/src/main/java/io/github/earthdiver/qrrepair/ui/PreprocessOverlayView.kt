@@ -47,6 +47,8 @@ class PreprocessOverlayView(context: Context) : View(context) {
     private var logicalGridAssigned = false
     private var mirroredInput = false
     private val corners = MutableList(4) { PointD(0.0, 0.0) }
+    /** Corners placed by the user, as opposed to estimated or Finder-aligned ones. */
+    private val manualCorners = mutableSetOf<Int>()
     private val finders = linkedMapOf<FinderRole, PointD>()
     private val autoDetectedFinders = mutableSetOf<FinderRole>()
     private val confirmedFinderRoles = mutableSetOf<FinderRole>()
@@ -140,6 +142,7 @@ class PreprocessOverlayView(context: Context) : View(context) {
     fun setBitmap(value: Bitmap) {
         sampledQuad = null
         bitmap = value
+        manualCorners.clear()
         corners[0] = PointD(value.width * .08, value.height * .08)
         corners[1] = PointD(value.width * .92, value.height * .08)
         corners[2] = PointD(value.width * .92, value.height * .92)
@@ -203,6 +206,7 @@ class PreprocessOverlayView(context: Context) : View(context) {
         mirroredInput = value
         visibleFinderRole = visibleFinderRole?.transposed()
         val right = corners[1]; corners[1] = corners[3]; corners[3] = right
+        setManualCorners(manualCorners.map { (4 - it) % 4 })
         val points = finders.mapKeys { it.key.transposed() }
         finders.clear(); finders.putAll(points)
         val evidence = confirmedFinderEvidence.mapKeys { it.key.transposed() }
@@ -221,8 +225,18 @@ class PreprocessOverlayView(context: Context) : View(context) {
     }
 
     fun setVersion(value: Int) { version = value.coerceIn(1, 40); invalidate() }
-    fun setImageQuad(value: ImageQuad) { value.asList().forEachIndexed { index, point -> corners[index] = point }; gridPreviewAvailable = true; logicalGridAssigned = true; invalidate() }
-    fun setPhysicalImageQuad(value: ImageQuad) { value.asList().forEachIndexed { index, point -> corners[index] = point }; gridPreviewAvailable = true; logicalGridAssigned = false; invalidate() }
+    fun manualCorners(): Set<Int> = manualCorners.toSet()
+    fun setManualCorners(value: Collection<Int>) {
+        val indices = value.toSet()
+        manualCorners.clear(); manualCorners += indices
+    }
+    /** Replaces the grid; a corner moved by anything but the user no longer counts as placed by hand. */
+    private fun replaceCorners(value: ImageQuad) = value.asList().forEachIndexed { index, point ->
+        if (corners[index] != point) manualCorners -= index
+        corners[index] = point
+    }
+    fun setImageQuad(value: ImageQuad) { replaceCorners(value); gridPreviewAvailable = true; logicalGridAssigned = true; invalidate() }
+    fun setPhysicalImageQuad(value: ImageQuad) { replaceCorners(value); gridPreviewAvailable = true; logicalGridAssigned = false; invalidate() }
     fun isLogicalGridAssigned(): Boolean = logicalGridAssigned
     private fun assignLogicalGrid(point: PointD, role: FinderRole) {
         if (logicalGridAssigned) return
@@ -230,6 +244,7 @@ class PreprocessOverlayView(context: Context) : View(context) {
         val assigned = imageQuad().assignedFromFinder(point, role, version).asList()
         val quarterTurns = physical.indices.minBy { physical[it].distanceTo(assigned[0]) }
         assigned.forEachIndexed { index, corner -> corners[index] = corner }
+        setManualCorners(manualCorners.map { (it - quarterTurns + 4) % 4 })
         gridPreviewAvailable = true
         logicalGridAssigned = true
         onLogicalGridAssigned?.invoke(quarterTurns)
@@ -274,7 +289,7 @@ class PreprocessOverlayView(context: Context) : View(context) {
         val role = if (mirroredInput) physicalRole.transposed() else physicalRole
         val point = PointD(candidate.centerX, candidate.centerY)
         val aligned = runCatching { alignQuadCornerToFinder(imageQuad(), version, role, point) }.getOrNull() ?: return null
-        aligned.asList().forEachIndexed { index, p -> corners[index] = p }
+        replaceCorners(aligned)
         finders[role] = point
         autoDetectedFinders += role
         selectedCorner = when (role) {
@@ -296,7 +311,7 @@ class PreprocessOverlayView(context: Context) : View(context) {
                 .getOrNull() ?: return false
         } else null
         assignLogicalGrid(point, role)
-        aligned?.asList()?.forEachIndexed { index, corner -> corners[index] = corner }
+        aligned?.let(::replaceCorners)
         if (visibleFinderRole == role) visibleFinderRole = null
         confirmedFinderEvidence.remove(role)
         finders[role] = point; autoDetectedFinders.remove(role); confirmedFinderRoles += role; invalidate()
@@ -477,6 +492,7 @@ class PreprocessOverlayView(context: Context) : View(context) {
             (p.y + moduleDy * pitch).coerceIn(0.0, source.height.toDouble()),
         )
         cornersEdited = true
+        manualCorners += index
         dragPoint = corners[index]
         onGeometryEdited?.invoke()
         onGeometryEditFinished?.invoke()
@@ -986,6 +1002,7 @@ class PreprocessOverlayView(context: Context) : View(context) {
                             (startCorner.y + p.y - startTouch.y).coerceIn(0.0, source.height.toDouble()),
                         )
                         cornersEdited = true
+                        manualCorners += index
                         onGeometryEdited?.invoke()
                     }
                     // The magnifier and its crosshair follow the actual corner handle, not the

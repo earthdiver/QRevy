@@ -414,4 +414,26 @@ class RecoverySessionCodecTest {
         assertTrue(runCatching { QrMatrix(23) }.isFailure)
     }
 
+    @Test fun manualCornersRoundTripAndOlderSessionsHaveNone() {
+        val quad = ImageQuad(PointD(1.0, 2.0), PointD(81.0, 2.0), PointD(81.0, 82.0), PointD(1.0, 82.0))
+        for (corners in listOf(emptyMap(), mapOf(2 to PointD(80.5, 82.25)), mapOf(0 to quad.topLeft, 2 to quad.bottomRight))) {
+            val original = settingsPayload(PreprocessSettings(manualQuad = quad, manualCorners = corners))
+            val bytes = RecoverySessionCodec.encode(original)
+            assertEquals(original, RecoverySessionCodec.decode(bytes))
+            for (version in listOf(42, 43, 44)) {
+                val older = RecoverySessionCodec.decode(SessionSchemaFixtures.downgrade(bytes, version))
+                    .historyEntries.single().snapshot.preprocessSettings!!
+                assertEquals(emptyMap<Int, PointD>(), older.manualCorners)
+                assertEquals(quad, older.manualQuad)
+            }
+        }
+        val placed = settingsPayload(PreprocessSettings(manualQuad = quad, manualCorners = mapOf(2 to PointD(1234.5, 2.0))))
+        val raw = QrrContainerCodec.decode(RecoverySessionCodec.encode(placed)).bytes
+        val stored = java.nio.ByteBuffer.allocate(8).putDouble(1234.5).array()
+        val start = raw.indices.first { i -> i + 8 <= raw.size && raw.copyOfRange(i, i + 8).contentEquals(stored) }
+        java.nio.ByteBuffer.wrap(raw).putDouble(start, Double.NaN)
+        assertThrows(RecoverySessionCodec.CorruptSessionException::class.java) {
+            RecoverySessionCodec.decode(QrrContainerCodec.encode { it.write(raw) })
+        }
+    }
 }

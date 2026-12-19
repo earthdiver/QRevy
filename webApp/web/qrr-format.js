@@ -1,1 +1,1 @@
-export const CURRENT_QRR_VERSION=44;
+export const CURRENT_QRR_VERSION=45;

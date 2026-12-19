@@ -92,6 +92,10 @@ In detailed analysis, grid correction using the Levenberg–Marquardt (LM) metho
 
 The app projects the black and white patterns of the Finders, their white separators, and the alignment patterns onto the image. An **alignment pattern** is a small pattern used to align the grid. The LM method adjusts all eight parameters of the projective transform together to match these patterns to observed brightness. For QR Code version 1, the fit uses only Finders and their separators. Timing patterns are excluded from the LM objective. A fit is accepted only when the objective improves and the image measurements constrain all eight parameters.
 
+If you place the bottom-right corner by hand, its position also joins the fit as a reference point. No Finder marks this corner, so the reference limits drift when the alignment patterns are missing, damaged, or hidden by glare. It supplements the image evidence and does not replace it: without enough Finder and alignment evidence, no correction is adopted. Estimated corners that you have not moved are not used as references.
+
+Each of the other three corners has a Finder, which normally measures the corner better than manual placement. A manually placed position there becomes a reference only when its Finder cannot be measured: no position within about four cells matches the Finder's black and white pattern well enough. If the Finder is readable, the correction follows the Finder even when the corner was placed elsewhere.
+
 The original corners remain available separately from the selected correction. Switching correction off restores that reference, without changing manual cell values or fixed-cell constraints. Geometry edits invalidate previous correction results and pending calculations. With LM enabled, calculation pauses during corner manipulation, then retains the adjusted corners as the new reference before refitting. Version and mirror changes also trigger refitting with the new conditions. The selected mapping supplies the displayed grid and cell readings and is saved for recovery and session restoration.
 
 ### Automatic fine-tuning around the selected grid
@@ -130,6 +134,8 @@ Experimental distortion correction uses landmarks from all three Finders and oth
 2. **Bend the grid using these twelve points.** First fit a projective transformation, then use a **thin-plate spline (TPS)** to smoothly interpolate the remaining displacement. This transformation determines where each cell is sampled.
 3. **Refine using additional patterns.** For alignment patterns, use **the center of the black central cell in the 5×5 pattern: one point per pattern**. Match the pattern near its predicted position and add up to eight usable observations. V4 has one such point, giving thirteen points together with the twelve Finder landmarks. Then track the alternating black and white timing patterns, adding up to sixteen observations per axis. Timing observations receive softer constraints than the other landmarks.
 
+A bottom-right corner placed by hand is one more landmark, used from step 2 onward with the same strength as the Finder landmarks. The same applies to a corner placed by hand whose Finder cannot be measured. Local template matching normally needs all three Finders. With such a corner, if at least three local measurements of its Finder are usable, they are combined with the placed corner; otherwise they are discarded and the placed corner alone stands in for that Finder.
+
 Retain candidates from each stage for comparison, and reject maps that fold over or have excessive displacement or local stretching. Local Finder-template matching also supplies candidates. If contour extraction reaches its memory limit, the app reports that part of correction search is unfinished and continues local pattern matching and ordinary repair.
 
 #### Preview selection and detailed-analysis search
@@ -152,7 +158,7 @@ When both LM correction and distortion correction are enabled, the selected dist
 
 With automatic thresholds, thresholds are estimated separately for the original and refined grids. Invalid or excessively deformed grids are rejected. If the acceptance conditions are not met, the original candidate remains.
 
-The fit uses Finders, separators, and alignment patterns, without timing-pattern targets, payload bits, or manual edits. Automatic fine-tuning applies the same replacement to curvature searches starting from an LM fit or a selected LM reference.
+The fit uses Finders, separators, and alignment patterns, plus corners placed by hand at the bottom right or where the Finder cannot be measured, without timing-pattern targets, payload bits, or manual cell edits. Automatic fine-tuning applies the same replacement to curvature searches starting from an LM fit or a selected LM reference.
 
 | Operation | Starting grid for joint optimization |
 | --- | --- |

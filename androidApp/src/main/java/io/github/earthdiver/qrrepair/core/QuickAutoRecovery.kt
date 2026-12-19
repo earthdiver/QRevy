@@ -108,7 +108,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
     fun run(image: LumaImage, settings: PreprocessSettings,
         budget: AutomaticScanBudget = AutomaticScanBudget(),
         onPartialResult: ((AutoRecoveryResult) -> Unit)? = null): QuickAutoRecoveryResult =
-        runInternal(image, settings.copy(useUniformRegionUnknowns = true), budget, textMatrix = false, onPartialResult = onPartialResult)
+        runInternal(image, settings.copy(useUniformRegionUnknowns = true, manualCorners = emptyMap()), budget, textMatrix = false, onPartialResult = onPartialResult)
 
     /** A fresh import may spend unused repair time on corrected pixels. Never replace evidence
      * from the original pass or apply corrected thresholds to the editable image. */
@@ -170,7 +170,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         require(settings.hasOnlyErasedTextEdits())
         require(settings.manualQuad != null && !settings.automaticThresholds)
         return runInternal(image, settings.copy(preRecoveryEdits = emptyMap(), preRecoverySoftEdits = emptySet(),
-            preRecoveryPrioritySearch = emptySet()), budget, textMatrix = true,
+            preRecoveryPrioritySearch = emptySet(), manualCorners = emptyMap()), budget, textMatrix = true,
             textPriority = settings.preRecoveryPrioritySearch, onPartialResult = onPartialResult)
     }
 

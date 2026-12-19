@@ -34,7 +34,11 @@ internal data class PreprocessGeometrySnapshot(
     val finders: Map<FinderRole, PointD>,
     val confirmedFinderPolarity: FinderPolarity? = null,
     val visibleFinderRole: FinderRole? = null,
-)
+    /** Indices of [quad] corners that the user placed. */
+    val manualCorners: Set<Int> = emptySet(),
+) {
+    val manualCornerPoints: Map<Int, PointD> get() = manualCorners.associateWith { quad.asList()[it] }
+}
 
 /** Owns non-View state for one pre-repair dialog and assembles reproducible settings. */
 internal class PreprocessDialogState(private val initial: PreprocessSettings) {
@@ -143,6 +147,7 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
             perspectiveCorrectionQuad = perspectiveCorrectionQuad,
             legacyImageRotationDegrees = legacyImageRotationDegrees,
             manualQuad = geometry.quad,
+            manualCorners = geometry.manualCornerPoints,
             manualFinders = geometry.finders,
             visibleFinderRole = geometry.visibleFinderRole,
             logicalGridAssigned = geometry.logicalGridAssigned,

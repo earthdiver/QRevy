@@ -129,6 +129,7 @@ function validateSettings(p,n=null){
          o.type==='rotate'?!angle(o.angle):o.type==='rectify'?!rect(o):true)))throw new Error('画像変換が不正です');
     }
     if(p.quad && (!Array.isArray(p.quad)||p.quad.length!==8||p.quad.some(x=>!Number.isFinite(x)||Math.abs(x)>1e7)))throw new Error('格子座標が不正です');
+    if(p.manualCorners!=null&&(!Array.isArray(p.manualCorners)||p.manualCorners.length%3||p.manualCorners.some((x,i)=>i%3?!Number.isFinite(x)||Math.abs(x)>1e7:![0,1,2,3].includes(x))||new Set(p.manualCorners.filter((_,i)=>i%3===0)).size!==p.manualCorners.length/3))throw new Error('格子座標が不正です');
     if(![12,13,14].includes(p.partial)||![0,1,2,3].includes(p.list)||![0,1,2].includes(p.known)||!['','L','M','Q','H'].includes(p.ecc)||!Number.isInteger(p.mask)||p.mask < -1||p.mask>7)throw new Error('修復設定が不正です');
     if(!Number.isInteger(p.black)||!Number.isInteger(p.white)||p.black<0||p.white>255||p.black>=p.white)throw new Error('閾値が不正です');
     for(const key of ['formatLimitMode','dataLimitMode'])if(!['AUTOMATIC','EXACT','STRICT','RELAXED','MANUAL','UNLIMITED'].includes(p[key]))throw new Error('誤り上限が不正です');

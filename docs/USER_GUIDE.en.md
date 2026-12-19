@@ -83,7 +83,7 @@ When the Finders show whether black and white are reversed, that takes precedenc
 
 ### Grid correction
 
-- **Correct grid using LM** fits the grid to the patterns in the image with the Levenberg–Marquardt (LM) method. It is ON for new work. After the corners, version, and orientation are set, check the corrected grid. Correction pauses while you move a corner and is recalculated after the move or a change to the version or mirror setting. The adjusted corner positions are saved as the new reference before recalculation. Turning both LM and curved-surface correction OFF restores that reference grid and keeps cell edits.
+- **Correct grid using LM** fits the grid to the patterns in the image with the Levenberg–Marquardt (LM) method. It is ON for new work. After the corners, version, and orientation are set, check the corrected grid. Correction pauses while you move a corner and is recalculated after the move or a change to the version or mirror setting. The adjusted corner positions are saved as the new reference before recalculation. If the bottom-right corner drifts after correction, place it on the center of the bottom-right cell: LM and curved-surface correction then use that position as a reference point until the grid is estimated again. The other corners follow their Finders, so a position you set there is used as a reference point only when that Finder is too damaged to measure. While you move a corner step by step with the arrows, LM correction follows each step, and curved-surface correction is recalculated once you pause. Turning both LM and curved-surface correction OFF restores that reference grid and keeps cell edits.
 - **Correct grid for curved surfaces** bends the grid to follow curved paper or labels. It is OFF by default. If several corrections are found, choose one under **Distortion: candidate**. Repair uses the grid shown in the preview. If no correction can be made, a message appears and the straight grid is used. It can be combined with LM correction. See [Distortion correction](RECOVERY_STRATEGY.en.md#distortion-correction) for how candidates are chosen.
 
 ## 3. Edit cells
@@ -230,7 +230,7 @@ Debug builds (such as the one built from the [README](../README.md) instructions
 
 ## 8. Saved-work compatibility
 
-The app saves work in its own format (QRR). This version writes format version **44** and opens versions **23–44**; other versions cannot be opened. When you open work saved in an older format, settings that the older format did not record are set as follows.
+The app saves work in its own format (QRR). This version writes format version **45** and opens versions **23–45**; other versions cannot be opened. When you open work saved in an older format, settings that the older format did not record are set as follows.
 
 | Format versions | Item | Value when opened |
 | --- | --- | --- |
@@ -254,5 +254,6 @@ The app saves work in its own format (QRR). This version writes format version *
 | 23–42 | Treat large uniform 0/1 regions as unknown (?) | OFF |
 | 23–43 | Estimate cells that change with position as 0/1 from their center brightness | OFF |
 | 23–43 | Read cells from a locally contrast-adjusted image | OFF |
+| 23–44 | Corners placed by hand, used as correction reference points | Not recorded; move the corner again to use it |
 
 For work from format 23–40, selecting **Default** again applies the current 5% limit.

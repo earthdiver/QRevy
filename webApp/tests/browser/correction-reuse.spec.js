@@ -236,6 +236,56 @@ async function fineCornerEdit(page){
  await page.locator('#cornerRight').evaluate(el=>el.onclick());
  await page.locator('#cornerApply').evaluate(el=>el.onclick());
 }
+test('a manually placed bottom-right corner is a correction reference through history, transforms, reopening and QRR',async({page})=>{
+ await fixture(page);await change(page,'refine',true);
+ const initial=await current(page);expect(initial.settings.manualCorners??[]).toEqual([]);
+ await fineCornerEdit(page);await expect.poll(async()=>(await requests(page,'refine')).length).toBe(2);
+ await expect.poll(async()=>(await current(page)).settings.manualCorners?.length).toBe(3);
+ const placed=(await current(page)).settings,[corner,x,y]=placed.manualCorners;
+ expect(corner).toBe(2);
+ expect(placed.lmBaseQuad.slice(4,6)).toEqual([x,y]);
+ expect((await requests(page,'refine')).at(-1).settings.manualCorners).toEqual(placed.manualCorners);
+ await change(page,'curved',true);expect((await requests(page,'curve')).at(-1).settings.manualCorners).toEqual(placed.manualCorners);
+ const decoded=await page.evaluate(async()=>{
+  const {execute}=await import('/engine/js/engine.js'),run=r=>{const v=JSON.parse(execute(r));if(v.error)throw new Error(v.error);return v;};
+  const s=(await (await import('/storage.js')).listSessions()).find(s=>s.image),h=s.history[s.cursor];
+  const encoded=run({action:'qrrEncode',id:'corners',history:JSON.stringify([{matrix:h.matrix,source:h.source,settings:h.settings}]),cursor:0});
+  return run({action:'qrrDecode',...encoded}).history[0].settings.manualCorners;
+ });
+ expect(decoded).toEqual(placed.manualCorners);
+ await reopen(page);expect((await current(page)).settings.manualCorners).toEqual(placed.manualCorners);
+ await page.locator('#mirror').evaluate(async el=>{el.checked=true;await el.onchange();});
+ await expect.poll(async()=>(await current(page)).settings.mirroredInput).toBe(true);expect((await current(page)).settings.manualCorners).toEqual(placed.manualCorners);
+ await page.locator('#imageAngle').evaluate(el=>el.value='90');await page.evaluate(()=>{window.pendingEdit=document.querySelector('#rotateImage').onclick();});
+ await expect.poll(async()=>(await current(page)).settings.imageOps?.[0]?.angle).toBe(90);
+ const rotated=(await current(page)).settings;expect(rotated.manualCorners[0]).toBe(2);
+ rotated.manualCorners.slice(1).forEach((value,i)=>expect(value).toBeCloseTo((rotated.lmBaseQuad||rotated.quad)[4+i],6));
+ expect(rotated.manualCorners.slice(1)).not.toEqual([x,y]);
+ await page.locator('.steps [data-tab="edit"]').click();
+ for(let i=0;i<8&&(await current(page)).settings.manualCorners?.length;i++){await page.locator('#undo').click();await expect(page.locator('#progress')).toBeHidden();}
+ expect((await current(page)).settings.manualCorners??[]).toEqual([]);
+});
+for(const heldCurve of [false,true])test(`arrow steps ${heldCurve?'during a curve search restart it':'in quick succession share one curve search'} and form one undo step`,async({page})=>{
+ await fixture(page,{curved:true});await change(page,'refine',true);await change(page,'curved',true);
+ const before=await workspace(page),previous=before.history[before.cursor],curves=(await requests(page,'curve')).length,shown=previous.settings.quad;
+ const point=await canvasPoint(page,shown.slice(4,6));await page.mouse.click(point.x,point.y);
+ const press=()=>page.locator('#canvas').evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true})));
+ if(heldCurve){
+  await page.evaluate(()=>{window.holdCorrections=true;});await press();
+  await expect.poll(async()=>(await requests(page,'curve')).length).toBe(curves+1);
+  await page.evaluate(()=>{window.holdCorrections=false;});await press();await press();
+ }else await page.locator('#canvas').evaluate(el=>{for(let i=0;i<3;i++)el.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}));});
+ await expect.poll(async()=>(await workspace(page)).history.length).toBe(before.history.length+1);
+ await expect(page.locator('#recover')).toBeEnabled();
+ expect((await requests(page,'curve')).length).toBe(curves+(heldCurve?2:1));
+ const settings=(await current(page)).settings,n=17+4*settings.version,distance=(a,b)=>Math.hypot(shown[a*2]-shown[b*2],shown[a*2+1]-shown[b*2+1]);
+ const step=(distance(0,1)+distance(3,2)+distance(0,3)+distance(1,2))/(4*(n-1))/4;
+ expect(settings.manualCorners[0]).toBe(2);
+ expect(settings.manualCorners[1]).toBeCloseTo(shown[4]+3*step,6);expect(settings.manualCorners[2]).toBeCloseTo(shown[5],6);
+ expect((await requests(page,'curve')).at(-1).settings.manualCorners).toEqual(settings.manualCorners);
+ await page.locator('.steps [data-tab="edit"]').click();await page.locator('#undo').click();
+ await expect.poll(async()=>await current(page)).toEqual(previous);
+});
 async function canvasPoint(page,point){
  await page.locator('#imageView').evaluate(el=>el.onclick());
  await page.locator('#fitView').evaluate(el=>el.onclick());

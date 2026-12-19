@@ -207,3 +207,24 @@ test('incremental checkpoints keep candidate evidence, ranking and retention wit
  worker.emit({id,checkpoint:{candidates:[],candidateKeys:[2,3],newCandidateKeys:[],summary:'Ranked'}});
  f.client.stop();assert.deepEqual(await promise,{candidates:[b,c],summary:'Ranked',needsInspectionRestore:true});
 });
+
+test('an idle wait blocks other work, ends on time and can be ended early', async () => {
+  const {client, workers: [worker], busy} = fixture();
+  const wait = client.wait(5, 'Waiting');
+  assert.equal(client.pending.action, 'wait');
+  await assert.rejects(client.call({action: 'recover'}), /Busy/);
+  await wait;
+  assert.equal(client.pending, null);
+  assert.deepEqual(busy, [[true, 'Waiting'], [false]]);
+  const ended = client.wait(60000, 'Waiting');
+  assert.equal(client.stop(), 'ended');
+  await assert.rejects(ended, {name: 'AbortError'});
+  assert.equal(client.pending, null);
+  // Ending a wait never replaces the worker, and an eligibility check finishes first.
+  assert.equal(worker.terminated, false);
+  const check = client.call({action: 'uiState'});
+  const queued = client.wait(1, 'Waiting');
+  respond(worker, {single: false});
+  await check; await queued;
+  assert.equal(client.pending, null);
+});

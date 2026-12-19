@@ -85,6 +85,11 @@ data class PreprocessSettings(
     /** QRR <= 41 raster compatibility; a legacy perspective quad uses this fixed rotated coordinate system. */
     val legacyImageRotationDegrees: Float? = null,
     val manualQuad: ImageQuad? = null,
+    /**
+     * Image positions of corners the user moved, keyed by [ImageQuad] index. Unlike [manualQuad],
+     * which also holds estimated corners, these are explicit placements.
+     */
+    val manualCorners: Map<Int, PointD> = emptyMap(),
     /** Assigned centers, set manually or by verified initialization; removable in the Finder UI. */
     val manualFinders: Map<FinderRole, PointD> = emptyMap(),
     /** False while [manualQuad] is only a physical boundary without QR corner roles. */
@@ -133,6 +138,7 @@ data class PreprocessSettings(
         lmCorrectionEnabled = true,
         version = estimate?.version ?: 1,
         manualQuad = estimate?.moduleCenterQuad,
+        manualCorners = emptyMap(),
         visibleFinderRole = null,
         manualFinders = estimate?.autoAssignedFinders.orEmpty(),
         logicalGridAssigned = estimate?.autoAssignedFinders?.isNotEmpty() == true,
@@ -159,6 +165,7 @@ data class PreprocessSettings(
     /** Detach collection inputs before submitting work to a background executor. */
     fun recoverySnapshot(): PreprocessSettings = copy(
         unknownColorClusters = unknownColorClusters.toList(),
+        manualCorners = manualCorners.toMap(),
         manualFinders = manualFinders.toMap(),
         detectedFinders = detectedFinders.toList(),
         preRecoveryEdits = preRecoveryEdits.toMap(),
@@ -174,6 +181,7 @@ data class PreprocessSettings(
         require(provisionalBlackMax in 0..254 && provisionalWhiteMin in 1..255 && provisionalBlackMax < provisionalWhiteMin)
         require(unknownColorClusters.size <= 4)
         require(version in 1..40)
+        require(manualCorners.keys.all { it in 0..3 })
         require(preRecoverySoftEdits.all { it in preRecoveryEdits })
         require(prioritySearchLimit in 4..14)
         require(partialBitSearchLimit in PartialBitSearchLimit.supported)

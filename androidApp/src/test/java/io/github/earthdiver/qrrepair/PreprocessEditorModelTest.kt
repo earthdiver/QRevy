@@ -280,4 +280,26 @@ class PreprocessEditorModelTest {
             assertEquals(grid.quad, next.geometry.imageQuad)
         } finally { source.bitmap.recycle() }
     }
+
+    @Test fun manuallyPlacedBottomRightReachesCorrectionsAndSavedSettings() {
+        val source = image()
+        try {
+            val editor = PreprocessEditorModel(PreprocessSettings(version = 1), source, source,
+                null, null, { false }, { true })
+            val estimated = requireNotNull(editor.requestLm(controls, grid))
+            assertTrue(estimated.input.profile.settings.manualCorners.isEmpty())
+            val placed = grid.copy(manualCorners = setOf(2))
+            // The same coordinates become new evidence once the user confirms them by placement.
+            val request = requireNotNull(editor.requestLm(controls, placed))
+            assertFalse(editor.lm.isCurrent(estimated))
+            assertEquals(mapOf(2 to grid.quad.bottomRight), request.input.profile.settings.manualCorners)
+            val saved = editor.captureSettings(controls, placed)
+            assertEquals(mapOf(2 to grid.quad.bottomRight), saved.manualCorners)
+            fun references(settings: PreprocessSettings) = io.github.earthdiver.qrrepair.core.cornerReferences(
+                source.luma, request.input.base, request.input.profile.copy(settings = settings)) { false }
+            assertEquals(saved.manualCorners, references(saved))
+            assertTrue(references(saved.copy(logicalGridAssigned = false)).isEmpty())
+            assertTrue(saved.withInitialGrid(null).manualCorners.isEmpty())
+        } finally { source.bitmap.recycle() }
+    }
 }

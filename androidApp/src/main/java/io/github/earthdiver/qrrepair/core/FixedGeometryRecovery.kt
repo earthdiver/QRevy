@@ -308,7 +308,8 @@ internal fun projectivePatternHypothesis(
         if (starts.size == 4) break
     }
     val centers = Version.getVersionForNumber(seed.version).alignmentPatternCenters
-    val fit = ProjectivePatternRefiner.refine(image, seed, starts, centers, profile.inverted, stopped) ?: return null
+    val fit = ProjectivePatternRefiner.refine(image, seed, starts, centers, profile.inverted, stopped,
+        cornerReferences(image, seed, profile, stopped)) ?: return null
     if (ordinary.any { displacement(it.geometry.moduleCenterQuad(), fit.moduleCenterQuad()) < .0001 * pitch * pitch }) return null
     return GeometryHypothesis(emptyList(), fit, quickGeometryScore(image, fit, profile), patternRefined = true)
 }

@@ -44,4 +44,18 @@ class ProjectivePatternRefinerTest {
         })
         assertNull(ProjectivePatternRefiner.refine(image, seed, emptyList(), intArrayOf(), false))
     }
+
+    @Test fun placedCornersCannotSupplyDirectionsThatTheImageDoesNotMeasure() {
+        val seed = GridGeometry(1, FinderRole.TOP_LEFT, 34.0, 34.0, 6.0, 0.0).asProjective()
+        // Finder columns extended over the full height measure horizontal positions only.
+        val image = LumaImage(170, 170, IntArray(170 * 170) { i ->
+            val x = ((i % 170 - 17) / 6.0).roundToInt()
+            if (x == 0 || x == 6 || x in 2..4 || x == 14 || x == 20 || x in 16..18) 20 else 235
+        })
+        val crop = ProjectivePatternImage.crop(image, seed.moduleCenterQuad(), 6.0, false) { false }!!
+        assertTrue(ProjectivePatternTemplate(21, intArrayOf()).observations(seed, crop, .035).size >= 8)
+        val corners = seed.moduleCenterQuad().asList().withIndex().associate { it.index to it.value }
+        for (references in listOf(emptyMap(), mapOf(2 to corners.getValue(2)), corners))
+            assertNull(ProjectivePatternRefiner.refine(image, seed, emptyList(), intArrayOf(), false, cornerReferences = references))
+    }
 }

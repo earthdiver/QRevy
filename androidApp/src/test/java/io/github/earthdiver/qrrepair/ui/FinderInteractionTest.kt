@@ -171,4 +171,32 @@ class FinderInteractionTest {
             assertTrue(view.isLogicalGridAssigned())
         }
     }
+
+    @Test fun onlyUserPlacedCornersAreReportedAndTheyFollowTheLogicalOrientation() = withOverlay { view ->
+        assertTrue(view.removeConfirmedFinder(FinderRole.TOP_LEFT))
+        assertTrue(view.manualCorners().isEmpty())
+        val physical = view.imageQuad()
+        view.setPhysicalImageQuad(physical)
+        // A tap selects a corner without placing it.
+        tap(view, physical.topLeft)
+        assertTrue(view.manualCorners().isEmpty())
+        val destination = physical.topLeft + PointD(20.0, 20.0)
+        touch(view, MotionEvent.ACTION_DOWN, physical.topLeft)
+        touch(view, MotionEvent.ACTION_MOVE, destination)
+        touch(view, MotionEvent.ACTION_UP, destination)
+        assertEquals(setOf(0), view.manualCorners())
+        // Naming the physically bottom-right corner as the top-left Finder makes the placed corner the bottom-right.
+        val hint = view.previewGeometry()!!.moduleToImage(17.0, 17.0)
+        assertEquals(PreprocessOverlayView.RoleAssignment.ASSIGNED, view.assignFinderRole(FinderRole.TOP_LEFT, hint))
+        assertEquals(setOf(2), view.manualCorners())
+        assertEquals(destination, view.imageQuad().bottomRight)
+        view.setMirroredInput(true)
+        assertEquals(setOf(2), view.manualCorners())
+        // Aligning a Finder moves its own corner only.
+        assertTrue(view.placeFinder(FinderRole.TOP_LEFT, view.expectedFinderCenter(FinderRole.TOP_LEFT) + PointD(2.0, 1.0)))
+        assertEquals(setOf(2), view.manualCorners())
+        // A newly estimated grid replaces the placement.
+        view.setImageQuad(view.imageQuad().copy(bottomRight = destination + PointD(1.0, 0.0)))
+        assertTrue(view.manualCorners().isEmpty())
+    }
 }

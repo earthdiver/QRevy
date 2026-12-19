@@ -13,6 +13,9 @@ internal class PreprocessPreviewCoordinator(
         private set
     var samplingPending = false
         private set
+    /** Repeated small corner moves refit LM at once but postpone the much slower curved correction. */
+    var curveDeferred = false
+        private set
 
     fun requestCorrection(controls: PreprocessControlSnapshot, grid: PreprocessGeometrySnapshot) {
         if (geometryDragging) return
@@ -23,6 +26,7 @@ internal class PreprocessPreviewCoordinator(
             }
         }
         if (editor.lmEnabled && !editor.lmUnavailable && !editor.usesCurveSeed && !editor.lm.complete) return
+        if (curveDeferred) return
         val request = editor.requestCorrection(controls, grid) ?: run { requestSelectedRefinement(); return }
         executor.execute {
             val result = runCatching { editor.correction.calculate(request) }
@@ -77,6 +81,15 @@ internal class PreprocessPreviewCoordinator(
 
     fun geometryEditFinished() {
         geometryDragging = false
+    }
+
+    fun deferCurve() {
+        curveDeferred = true
+    }
+
+    /** The caller requests the correction again afterwards. */
+    fun resumeCurve() {
+        curveDeferred = false
     }
 
     fun release() = editor.release()

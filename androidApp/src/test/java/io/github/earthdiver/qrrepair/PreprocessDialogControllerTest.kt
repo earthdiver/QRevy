@@ -784,6 +784,41 @@ class PreprocessDialogControllerTest {
         }
     }
 
+    @Test fun arrowStepsPostponeCurvedCorrectionUntilAPauseOrSaving() {
+        for (saveEarly in listOf(false, true)) {
+            val jobs = mutableListOf<Runnable>()
+            val quad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0), PointD(220.0, 220.0), PointD(20.0, 220.0))
+            withDialog(PreprocessSettings(lmCorrectionEnabled = false, distortionCorrection = true, manualQuad = quad),
+                worker = Executor { jobs += it }) { dialog, host, _, _ ->
+                fun shows(text: String) = views(dialog.window!!.decorView).filterIsInstance<Button>().any { it.text.toString() == text }
+                val overlay = views(dialog.window!!.decorView).filterIsInstance<PreprocessOverlayView>().single()
+                overlay.layout(0, 0, 600, 600)
+                for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                    android.view.MotionEvent.obtain(0, 10, action, 550f, 550f, 0).also { overlay.onTouchEvent(it); it.recycle() }
+                }
+                val started = jobs.size
+                repeat(3) {
+                    click(dialog, "→")
+                    shadowOf(Looper.getMainLooper()).idleFor(CORNER_NUDGE_IDLE_MILLIS / 2, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+                assertTrue(overlay.imageQuad().bottomRight.x > quad.bottomRight.x)
+                assertEquals(started, jobs.size)
+                assertTrue(shows("曲面補正: 操作が止まると再計算"))
+                if (saveEarly) click(dialog, "保存")
+                else shadowOf(Looper.getMainLooper()).idleFor(CORNER_NUDGE_IDLE_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertTrue(host.saves.isEmpty())
+                assertEquals(started + 1, jobs.size)
+                assertTrue(shows("曲面補正: 計算中…"))
+                shadowOf(Looper.getMainLooper()).idleFor(CORNER_NUDGE_IDLE_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals("A pause must not repeat a search that saving already started", started + 1, jobs.size)
+                jobs.last().run()
+                shadowOf(Looper.getMainLooper()).idle()
+                click(dialog, "保存")
+                assertEquals(mapOf(2 to overlay.imageQuad().bottomRight), host.saves.single().settings.manualCorners)
+            }
+        }
+    }
+
     @Test fun basicSettingsRestoreAndSaveTheChangedCorrectionChoice() {
         for (style in AppStyle.entries) for (enabled in listOf(false, true)) {
             withDialog(PreprocessSettings(distortionCorrection = enabled), style) { dialog, host, _, _ ->

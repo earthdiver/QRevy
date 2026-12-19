@@ -233,7 +233,10 @@ class ImageAdjustmentSessionCodecTest {
             withoutDistortion.copyOfRange(0, withoutDistortion.size - 7) + withoutDistortion.copyOfRange(withoutDistortion.size - 3, withoutDistortion.size) else withoutDistortion
         val input = if (sourceVersion >= 27 && version < 27) withoutKnownBitLimit.copyOf(withoutKnownBitLimit.size - 1) else withoutKnownBitLimit
         val transformed = transform(input)
+        require(storedSettings?.manualCorners.isNullOrEmpty())
         val choices = when {
+            version >= SessionSchemaFixtures.MANUAL_CORNER_SCHEMA ->
+                byteArrayOf(uniformChoice, shiftSensitiveChoice, localContrastChoice, 0)
             version >= SessionSchemaFixtures.SHIFT_SENSITIVE_CELL_SCHEMA -> byteArrayOf(uniformChoice, shiftSensitiveChoice, localContrastChoice)
             version >= SessionSchemaFixtures.UNIFORM_REGION_SCHEMA -> byteArrayOf(uniformChoice)
             else -> byteArrayOf()

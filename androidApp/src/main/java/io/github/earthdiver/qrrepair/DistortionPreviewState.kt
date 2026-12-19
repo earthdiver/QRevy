@@ -100,6 +100,7 @@ internal class DistortionPreviewState(private val lmOnly: Boolean = false) {
     // classifications use their own current profile on the same selected geometry.
     fun matches(input: Input): Boolean = current?.input?.let {
         it.image === input.image && it.base == input.base && it.profile.inverted == input.profile.inverted &&
+            it.profile.settings.manualCorners == input.profile.settings.manualCorners &&
             it.jointRefinement == input.jointRefinement
     } == true
     fun invalidate() {

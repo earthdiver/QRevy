@@ -128,7 +128,7 @@ Readings update while you drag a threshold slider, and releasing it records one 
 | **Correct grid using LM** | Refines the grid position with the Levenberg–Marquardt (LM) method. On for new work. Check the corrected grid against the image. |
 | **Correct grid for curved surfaces** | Fits the grid to curved paper or labels. Confirm the orientation first; if several candidates appear, choose the one that fits the image. |
 
-With LM correction on, correction pauses while you move a corner and is recalculated after the move or a change to the version or mirror setting. The adjusted corner positions are saved as the new reference before recalculation. Turning both LM and curved-surface correction off restores that reference grid. Assigning a Finder again aligns the grid to all assigned Finder centers, even with LM off. Editing cell values keeps the correction. LM and curved-surface correction can be combined, and saved work restores the selected correction.
+With LM correction on, correction pauses while you move a corner and is recalculated after the move or a change to the version or mirror setting. The adjusted corner positions are saved as the new reference before recalculation. If the bottom-right corner drifts after correction, place it on the center of the bottom-right cell: LM and curved-surface correction then use that position as a reference point until the grid is estimated again. The other corners follow their Finders, so a position you set there is used as a reference point only when that Finder is too damaged to measure. While you move a corner step by step with the arrows, LM correction follows each step, and curved-surface correction is recalculated once you pause. Turning both LM and curved-surface correction off restores that reference grid. Assigning a Finder again aligns the grid to all assigned Finder centers, even with LM off. Editing cell values keeps the correction. LM and curved-surface correction can be combined, and saved work restores the selected correction.
 
 ## 4. Edit cells
 
@@ -236,7 +236,7 @@ Changes are saved automatically in this browser. Use **Menu → Open a saved wor
 | **Save** / **Restore saved checkpoint** | Record a checkpoint, and return to it after further edits. |
 | **Operation history** | Return to an earlier state. Reopening an automatic repair result keeps the conditions used for that result. |
 | **Export backup** (`.qrpwa`) | Saves the workspace, settings, history, and source image, for backups or transfer to another device. Files up to 32 MiB (mebibytes, about 34 MB) can be imported. |
-| **Export Android-compatible QRR** (`.qrr`) | Saves in QRR, the saved-work format of QRevy for Android, without the source image. The app reads QRR versions 23–44 and writes version 44. The Android app's standard screens do not import or export QRR files. |
+| **Export Android-compatible QRR** (`.qrr`) | Saves in QRR, the saved-work format of QRevy for Android, without the source image. The app reads QRR versions 23–45 and writes version 45. The Android app's standard screens do not import or export QRR files. |
 | **Save pre-repair TXT matrix** (`.txt`) | Saves the input cell values as a text matrix, without the image, edit types, or history. |
 
 **Save PNG** in the repair result saves the selected candidate as a QR image; it cannot be reopened as a workspace.
