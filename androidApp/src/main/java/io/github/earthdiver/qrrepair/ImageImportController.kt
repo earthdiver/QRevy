@@ -323,7 +323,6 @@ internal class ImageImportController(
  */
 internal fun decodeEnhancedQr(image: LumaImage, allowed: () -> Boolean,
     scan: (Bitmap) -> ZxingCppGridDetector.Scan, standard: (Bitmap) -> Result?): Result? {
-    if (!LocalGridSearch.supports(image)) return null
     val stop = RecoveryCancellation { !allowed() }
     fun read(copy: LumaImage): Result? {
         val bitmap = Bitmap.createBitmap(LocalGridSearch.argbPixels(copy, stop), copy.width, copy.height, Bitmap.Config.ARGB_8888)

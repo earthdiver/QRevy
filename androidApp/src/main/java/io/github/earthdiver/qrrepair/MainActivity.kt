@@ -2346,10 +2346,8 @@ class MainActivity : Activity() {
         statusText.text = listOf(reason.message(),
             if (recoveryState.workingMatrix != null) searchResultDescription() else "")
             .filter(String::isNotBlank).joinToString("\n\n")
-        // A corrected-pixel retry that ran out of time keeps the original reason but still merits more time.
-        val retryMode = session?.nextRetry?.takeIf {
-            reason == io.github.earthdiver.qrrepair.core.QuickAutoFailureReason.TIME_LIMIT || result.correctedRetryTimedOut
-        }
+        // A corrected-pixel retry that ran out of time keeps the original reason but still merits the bounded retry.
+        val retryMode = session?.offeredRetry(reason, result.correctedRetryTimedOut)
         val termination = result.recovery.searchDiagnostic?.terminationText().orEmpty()
         val correctedRetry = if (result.correctedRetryTimedOut) ui(
             "局所コントラスト補正した画像での再試行は、時間内に終わりませんでした。",

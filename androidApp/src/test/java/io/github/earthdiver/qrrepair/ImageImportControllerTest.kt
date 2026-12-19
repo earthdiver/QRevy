@@ -368,4 +368,18 @@ class ImageImportControllerTest {
         initialization.initialize()
         assertEquals(listOf(false), requested)
     }
+
+    @Test fun enhancedReadingCopiesAreTriedForElongatedImages() {
+        val image = LumaImage(500, 100, IntArray(500 * 100) { 255 })
+        val sizes = mutableListOf<Pair<Int, Int>>()
+        var standard = 0
+        val result = decodeEnhancedQr(image, { true }, { bitmap ->
+            sizes += bitmap.width to bitmap.height
+            ZxingCppGridDetector.Scan(emptyList())
+        }) { standard++; null }
+        assertNull(result)
+        assertEquals(EnhancedReadingCopies.copies(image).size, sizes.size)
+        assertEquals(sizes.size, standard)
+        assertTrue(sizes.all { (w, h) -> w == h * 5 })
+    }
 }

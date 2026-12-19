@@ -495,7 +495,7 @@ An imported image goes through the following stages. User cancellation takes pre
 | 3. Repair | Decode while varying orientation, grid correction and assumptions ([Image correction and trial order](#image-correction-and-trial-order)). | 5 seconds for repair | No single candidate is confirmed |
 | 4. Retry with local contrast correction | Estimate the grid and sample cells again on a corrected image. | The rest of the 5-second repair | If nothing is confirmed, the original result is shown. |
 
-After a failure, the user can choose the 20-second retry or the retry without time limits. TXT matrices skip stages 1, 2 and 4 and run only stage 3.
+After a failure, the user can choose the 20-second retry or the retry without time limits. The 20-second retry repeats stage 4; the retry without time limits does not, and is offered only when the original repair ran out of time. TXT matrices skip stages 1, 2 and 4 and run only stage 3.
 
 ### Ordinary reading
 

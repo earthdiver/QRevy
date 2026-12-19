@@ -39,6 +39,14 @@ internal class AutomaticRepairDiagnosticSession(
 
     data class Extension(val result: QuickAutoRecoveryResult, val settings: PreprocessSettings)
 
+    /**
+     * The retry to offer after a failure. A corrected-pixel retry that ran out of time merits only the
+     * bounded retry: the retry without time limits does not repeat it.
+     */
+    fun offeredRetry(reason: QuickAutoFailureReason, correctedRetryTimedOut: Boolean): QuickAutoRetryMode? =
+        nextRetry?.takeIf { reason == QuickAutoFailureReason.TIME_LIMIT ||
+            correctedRetryTimedOut && it == QuickAutoRetryMode.EXTENDED }
+
     /** One bounded attempt, then one unlimited attempt; both reuse completed geometry. */
     fun extend(trace: AutomaticScanTrace, stopped: () -> Boolean,
         clockMillis: () -> Long = { System.nanoTime() / 1_000_000 },

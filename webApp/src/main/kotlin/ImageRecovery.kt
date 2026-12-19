@@ -49,7 +49,6 @@ internal object ImageRecovery {
         }
         if(!allowFallback())return null
         val img=image(o)
-        if(!LocalGridSearch.supports(img))return null
         val stop=RecoveryCancellation{!allowFallback()}
         fun read(copy:LumaImage,label:String):Map<String,Any?>? {
             val argbCopy=LocalGridSearch.argbPixels(copy,stop)

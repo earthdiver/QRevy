@@ -104,6 +104,19 @@ class AutomaticRepairDiagnosticSessionTest {
         assertEquals(QuickAutoFailureReason.TIME_LIMIT, retried.single().failureReason)
     }
 
+    @Test fun aTimedOutCorrectedRetryMeritsOnlyTheBoundedRetry() {
+        val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline", listOf(quad))
+        val unresolved = QuickAutoFailureReason.UNRESOLVED
+        assertEquals(QuickAutoRetryMode.EXTENDED, session.offeredRetry(unresolved, correctedRetryTimedOut = true))
+        assertNull(session.offeredRetry(unresolved, correctedRetryTimedOut = false))
+        session.extend(AutomaticScanTrace(), { false }, estimateGrid = { _, _, _, _ -> estimate },
+            recover = { _, _, _ -> QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), failureReason = unresolved) },
+            retryContrast = { result, _, _, _ -> result })
+        // The retry without time limits does not repeat the corrected-pixel retry.
+        assertNull(session.offeredRetry(unresolved, correctedRetryTimedOut = true))
+        assertEquals(QuickAutoRetryMode.UNLIMITED, session.offeredRetry(QuickAutoFailureReason.TIME_LIMIT, correctedRetryTimedOut = true))
+    }
+
     @Test fun unlimitedRetryStillHonorsCancellationDuringGridEstimation() {
         val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline")
         session.extend(AutomaticScanTrace(), { false }, estimateGrid = { _, _, _, _ -> null },

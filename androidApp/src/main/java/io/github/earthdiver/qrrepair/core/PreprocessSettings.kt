@@ -281,8 +281,14 @@ private object LocalContrastImageCache {
 
     fun get(image: LumaImage, cancellation: RecoveryCancellation): LumaImage {
         entry?.let { (source, normalized) ->
-            if (source === image || source.width == image.width && source.height == image.height &&
-                source.pixels.contentEquals(image.pixels)) return normalized
+            if (source === image) return normalized
+            if (source.width == image.width && source.height == image.height &&
+                source.pixels.contentEquals(image.pixels)) {
+                // The normalized tones depend on luminance alone; color markers need this image's colors.
+                if (source.rgbPixels.contentEquals(image.rgbPixels)) return normalized
+                return LumaImage(normalized.width, normalized.height, normalized.pixels, image.rgbPixels)
+                    .also { entry = image to it }
+            }
         }
         // Color-marker classification still uses the source colors.
         val normalized = LocalGridSearch.normalize(image, false, cancellation)

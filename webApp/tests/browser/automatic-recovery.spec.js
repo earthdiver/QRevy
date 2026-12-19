@@ -91,7 +91,7 @@ async function observeRequests(page){
     };
   });
 }
-async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',extension=2,holdUntilStopped=false,unverifiedInitialGrid=false}={}){
+async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',extension=2,holdUntilStopped=false,unverifiedInitialGrid=false,correctedRetryTimedOut=false}={}){
   // Preserve real engine candidates; control completion to exercise otherwise
   // machine-speed-dependent timeout and retained-candidate UI paths.
   await page.route('**/worker.js',route=>route.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`
@@ -104,7 +104,7 @@ async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',ex
         const n=r.matrix.text.split('\\n').length,last=35.5+(n-1)*8,quad=[35.5,35.5,last,35.5,last,last,35.5,last],settings={...r.settings,quad,assigned:true};
         result.candidates=result.candidates.map(c=>({...c,input:r.matrix,settings,quad,automaticScanAssumption:${JSON.stringify(assumption)},automaticScanListExtension:${extension},samplingInverted:false}));
         result.input=r.matrix;result.settings=settings;
-        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,unverifiedInitialGrid:${unverifiedInitialGrid}};
+        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,unverifiedInitialGrid:${unverifiedInitialGrid},correctedRetryTimedOut:${correctedRetryTimedOut}};
       }
       self.postMessage({id:data.id,result});
     };self.postMessage({ready:true});`}));
@@ -134,6 +134,21 @@ test('automatic timeout retries use the same input at twenty seconds then unlimi
   expect({...requests[1].settings,quad:null}).toEqual(requests[0].settings);expect(requests[1].settings.quad).not.toBeNull();expect(requests[2].settings).toEqual(requests[1].settings);
   await page.locator('[data-tab="results"]').click();await expect(page.locator('#payload')).toHaveValue('Automatic history 0702933');
   await expect(page.locator('#automaticStatus')).toContainText(/制限時間|time limit/);
+});
+});
+
+test.describe(() => {
+ // Request-routing fixtures must bypass the offline cache.
+ test.use({serviceWorkers:'block'});
+test('a timed-out corrected retry is followed only by the twenty-second retry',async({page})=>{
+  await observeRequests(page);await controlledAutomatic(page,{failureReason:'UNRESOLVED',correctedRetryTimedOut:true});await ready(page);await automaticSample(page);
+  await expect(page.locator('#automaticMessage')).toContainText(/局所コントラスト|locally contrast-adjusted/);
+  await expect(page.locator('#automaticRetry')).toContainText('20');
+  await page.locator('#automaticRetry').click();await expect(page.locator('#automaticDialog')).toBeVisible();
+  // The retry without time limits does not repeat the corrected-pixel retry.
+  await expect(page.locator('#automaticRetry')).toBeHidden();
+  const requests=await page.evaluate(()=>window.recoveryRequests.filter(r=>r.action==='quickRecover'));
+  expect(requests).toHaveLength(2);expect(requests[1].timeLimitMillis).toBe(20000);
 });
 });
 

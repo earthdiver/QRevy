@@ -35,7 +35,7 @@ For images, quick automatic repair turns on **Treat large uniform 0/1 regions as
 | One candidate remains | Check the content and the conditions used. Choose **Analyze in detail** to keep working, or **Done** to keep the result. |
 | Repair failed | Read the reason, then choose **Detailed analysis** to continue with the grid and results obtained so far. |
 | Time ran out, or the retry on a locally contrast-adjusted image did not finish in time | Choose **Retry with more time (20 seconds)**. In the second case, the original failure reason is shown as well. |
-| The 20-second retry also timed out | Choose **Retry without time limits**. This is the last retry offered. |
+| The 20-second retry also timed out | Choose **Retry without time limits**. This is the last retry offered. It is not offered when only the retry on a locally contrast-adjusted image ran out of time, because it does not repeat that retry. |
 
 A retry starts again from the same input and reuses the grid if one was found. Even without time limits, a retry can stop, for example when memory runs out. Choose **Detailed analysis** to stop a retry.
 

@@ -41,6 +41,14 @@ test('bundled native reader provides geometry to the browser estimator',async()=
  assert.deepEqual(detect([],4097,1),{boundaries:[],decoded:null});
 });
 
+test('Java reading of enhanced copies also covers elongated images',()=>{
+ const matrix=JSON.parse(execute({action:'demo',text:'ELONGATED',damage:false})).text.split('\n');
+ const n=matrix.length,pitch=8,height=(n+8)*pitch,width=height*5,pixels=new Uint32Array(width*height).fill(0xffffff);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(matrix[y][x]==='1')for(let dy=0;dy<pitch;dy++)for(let dx=0;dx<pitch;dx++)pixels[((y+4)*pitch+dy)*width+(x+4)*pitch+2*height+dx]=0;
+ const result=JSON.parse(execute({action:'ordinaryRead',width,height,pixels}));
+ assert.equal(result.ordinary.text,'ELONGATED');assert.match(result.ordinary.reader,/^ZXing Java \(.+\)$/);
+});
+
 test('bundled native reader locates and reads a QR whose finder ring is bridged by one dark cell',async()=>{
  const detect=await loadNativeScanner({wasmBinary:await readFile(new URL('../web/native/boundary.wasm',import.meta.url))});
  const text='https://example.invalid/bridged-ring';

@@ -24,6 +24,17 @@ class AnalysisImageTest {
         assertSame(first, settings.analysisImage(LumaImage(image.width, image.height, image.pixels.copyOf())))
     }
 
+    @Test fun reusedCorrectedPixelsKeepTheColorsOfTheImageBeingAnalyzed() {
+        val settings = PreprocessSettings(localContrastSampling = true)
+        val red = LumaImage(image.width, image.height, image.pixels, IntArray(image.pixels.size) { 0xff0000 })
+        val green = LumaImage(image.width, image.height, image.pixels.copyOf(), IntArray(image.pixels.size) { 0x00ff00 })
+        val first = settings.analysisImage(red)
+        val second = settings.analysisImage(green)
+        assertArrayEquals(first.pixels, second.pixels)
+        assertSame(green.rgbPixels, second.rgbPixels)
+        assertSame(red.rgbPixels, settings.analysisImage(red).rgbPixels)
+    }
+
     @Test fun unsupportedImagesAreAnalyzedUnchanged() {
         val tiny = LumaImage(10, 10, IntArray(100) { it })
         assertSame(tiny, PreprocessSettings(localContrastSampling = true).analysisImage(tiny))
