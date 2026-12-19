@@ -1,3 +1,4 @@
+import {automaticResultPresentation} from './automatic-result.js';
 import {hasPreviewGeometry} from './preview-geometry.js';
 import {resampleImage} from './image-resampling.js';
 import {recordHistory,restoreHistoryEntry,historyChangedCells,saveHistoryCheckpoint,checkpointHistoryIndex,readAutomaticTrial,polarityToneOf} from './workspace-history.js';
@@ -7,13 +8,13 @@ import {needsLegacyImageMigration,migrateLegacyImages,needsPreviewMigration,migr
 import {setupWorkflow} from './workflow.js';
 import './preferences.js';
 import {renderDiagnostic} from './diagnostic-view.js';
-import {cropImage, fineCorners, prepareImage, sourceTransform, imageTransform, mapPoints, settingsForQrr, quadMap, moduleMap} from './image-tools.js';
+import {cropImage, fineCorners, prepareImage, sourceTransform, imageTransform, mapPoints, mapIndexedPoints, reindexCorners, withManualCorner, withoutCorners, settingsForQrr, quadMap, moduleMap} from './image-tools.js';
 import {drawQrGrid,drawManualCellMarker,drawClassificationValue} from './grid-overlay.js';
 import {getLanguage,t,translate} from './i18n.js';
 import {unpackQrr, packQrr} from './qrr.js';
 import { listSessions, saveSession, removeSession, removeAllSessions, exportWorkspace, importWorkspace, validateMatrix, validateSession, digest } from './storage.js';
 const $=id=>document.getElementById(id), clone=x=>structuredClone(x);
-const defaults={gridReference:false,visibleFinderRole:null,photographicSource:true,provisionalBlack:96,provisionalWhite:160,previewQuad:null,lmEnabled:true,confirmedPolarity:'UNKNOWN',finders:[],imageOps:[],toneInvert:false,priorityLimit:4,quietZone:true,version:1,quad:null,assigned:true,orientation:0,mirroredInput:false,black:96,white:160,automatic:true,brightness:0,contrast:0,polarity:'AUTO',ecc:'',mask:-1,lockManual:true,single:false,utf8:false,formatLimitMode:'AUTOMATIC',dataLimitMode:'AUTOMATIC',formatLimit:6,dataLimit:20,partial:12,list:1,known:0,curved:false,neighborhood:false,warp:null,colorUnknown:false,uniformUnknown:false,colorClusters:[]};
+const defaults={gridReference:false,visibleFinderRole:null,photographicSource:true,provisionalBlack:96,provisionalWhite:160,previewQuad:null,lmEnabled:true,confirmedPolarity:'UNKNOWN',manualCorners:[],finders:[],imageOps:[],toneInvert:false,priorityLimit:4,quietZone:true,version:1,quad:null,assigned:true,orientation:0,mirroredInput:false,black:96,white:160,automatic:true,brightness:0,contrast:0,polarity:'AUTO',ecc:'',mask:-1,lockManual:true,single:false,utf8:false,formatLimitMode:'AUTOMATIC',dataLimitMode:'AUTOMATIC',formatLimit:6,dataLimit:20,partial:12,list:1,known:0,curved:false,neighborhood:false,warp:null,colorUnknown:false,uniformUnknown:false,shiftSensitiveCells:false,localContrast:false,colorClusters:[]};
 let state={id:crypto.randomUUID(),name:'新しい作業',matrix:null,source:null,settings:{...defaults},history:[],cursor:-1,image:null,imageHash:null};
 let tab='input',mode='matrix',zoom=1,pan=false,selected=null,result=null,candidateIndex=0,imageElement=null,timer=null,busySince=0,workerProgress='',drag=null,dragStart=null,saveChain=Promise.resolve();
 let imagePixelsCache=null,imagePreview=null,tailData=null;
@@ -65,7 +66,8 @@ function showOrdinaryResult(value,open=true){
  if(open&&!$('ordinaryDialog').open)$('ordinaryDialog').showModal();
 }
 $('ordinaryCopy').onclick=()=>navigator.clipboard.writeText(ordinaryResult?.text??'').catch(report);
-async function initializeDetailedAnalysis(){if(!state.matrix)await detect();openDetailedAnalysis();}
+// Detailed analysis after a successful direct read never starts from an unverified grid.
+async function initializeDetailedAnalysis(){if(!state.matrix)await detect({allowUnverified:!state.ordinary});openDetailedAnalysis();}
 $('ordinaryDetailed').onclick=async()=>{ $('ordinaryDialog').close();try{await initializeDetailedAnalysis();}catch(error){report(error);} };
 $('reopenOrdinary').onclick=()=>{if(ordinaryResult?.workspaceId===state.id)showOrdinaryResult(ordinaryResult);};
 $('ordinaryClose').onclick=()=>{$('ordinaryDialog').close();};
@@ -75,7 +77,7 @@ async function runAutomatic(mode='initial'){
  const session=mode==='initial'?{mode,firstRun:!automaticStarted,input:{matrix:clone(state.matrix),settings:clone(state.settings)},reports:[]}:state.automatic;
  if(!session)return;automaticDetailsRequested=false;automaticStarted=true;session.mode=mode;state.automatic=session;state.automaticTrial=null;state.oneTimeSingleSegment=false;
  const settings=clone(session.retrySettings||session.input.settings);if(state.image&&mode==='initial')settings.quad=null;
- const request={retry:mode!=='initial',action:state.image?'quickRecoverImage':'quickRecover',...(state.image?imageRequest(settings):{}),matrix:session.input.matrix,settings,firstRun:session.firstRun,diagnostics:$('automaticDiagnostics').checked,tryOrdinary:!!state.image&&mode==='initial'&&!session.input.matrix,timeLimitMillis:mode==='extended'?20000:undefined,unlimited:mode==='unlimited'};
+ const request={retry:mode!=='initial',action:state.image?'quickRecoverImage':'quickRecover',...(state.image?imageRequest(settings):{}),matrix:session.input.matrix,settings,firstRun:session.firstRun,diagnostics:$('automaticDiagnostics').checked,tryOrdinary:!!state.image&&mode==='initial'&&!session.input.matrix,timeLimitMillis:mode==='extended'?20000:undefined,unlimited:mode==='unlimited',unverifiedGrid:mode!=='initial'&&!!session.unverifiedGrid};
  try{
   if(result)result.needsInspectionRestore=true;
   const res=await call(request,'簡易自動修復');
@@ -85,7 +87,7 @@ async function runAutomatic(mode='initial'){
   if(editorSettings){
    const manualQuad=state.settings.quad;
    state.settings={...state.settings,...clone(editorSettings)};
-   session.retrySettings={...session.input.settings,...clone(editorSettings)};
+   session.retrySettings={...session.input.settings,...clone(res.retrySettings||editorSettings)};
    if(state.image&&editorSettings.quad)state.settings.gridReference=true;
    // A failed estimate still needs editable corners in detailed analysis.
    // Keep the engine's retry settings separate from this manual fallback.
@@ -95,6 +97,8 @@ async function runAutomatic(mode='initial'){
     state.settings.grid=Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n)));
    }
   }
+  // Retries reuse the returned grid, so they keep reporting that it was not verified.
+  if(res.automatic?.unverifiedInitialGrid)session.unverifiedGrid=true;
   state.automaticTrial=readAutomaticTrial(res)||readAutomaticTrial(res.automatic);
   if(!state.matrix){await detect({recordHistory:false});}
   if(!session.input.matrix){session.input.matrix=clone(state.matrix);session.input.settings=clone(state.settings);}
@@ -107,11 +111,21 @@ async function runAutomatic(mode='initial'){
   if(automaticDetailsRequested)openDetailedAnalysis();else showAutomaticResult();
  }catch(error){session.status={selectedIndex:-1,failureReason:'INTERRUPTED'};if(!state.matrix){if(error.name==='AbortError'){const n=17+4*state.settings.version;state.matrix={text:Array(n).fill('?'.repeat(n)).join('\n'),sources:'0'.repeat(n*n)};state.source=clone(state.matrix);state.settings.assigned=false;syncSettings();}else await detect({recordHistory:false});}if(!session.input.matrix){session.input.matrix=clone(state.matrix);session.input.settings=clone(state.settings);}record('簡易自動修復');renderAutomaticStatus();report(error);openDetailedAnalysis();}
 }
-function showAutomaticResult(){const a=result?.automatic;if(!a)return;const ja=getLanguage()==='ja',success=a.selectedIndex>=0;const retry=a.failureReason==='TIME_LIMIT'&&state.automatic?.mode!=='unlimited';$('automaticTitle').textContent=success?(ja?'復元候補が見つかりました':'Recovery candidate found'):(ja?'簡易自動修復の結果':'Quick automatic repair result');$('automaticMessage').textContent=[success?result.candidates[a.selectedIndex]?.text:'',automaticStatusText(),!success&&result.candidates.length?(ja?'候補の内容一覧から、見つかった候補を確認できます。':'Review retained candidates in Candidate contents.'):null,retry?(state.automatic.mode==='initial'?(ja?'同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。':'Retry the same input and grid from the beginning with a time allowance of up to 20 seconds.'):(ja?'同じ入力・格子を使い、時間制限なしで最初から再試行できます。探索量・メモリの上限、復号条件、成功判定は維持します。':'Retry the same input and grid without time limits. Search and memory limits, decoding conditions, and success criteria remain unchanged.')):null].filter(Boolean).join('\n\n');$('automaticRetry').hidden=!retry;$('automaticRetry').textContent=state.automatic?.mode==='initial'?(ja?'時間枠を広げて再試行（20秒）':'Retry with more time (20 seconds)'):(ja?'時間制限なしで再試行':'Retry without time limits');$('automaticCopy').hidden=!success;$('automaticCopy').disabled=!success||result.candidates[a.selectedIndex]?.text==null;if(!$('automaticDialog').open)$('automaticDialog').showModal();}
+function showAutomaticResult(){
+ const automatic=result?.automatic;if(!automatic)return;
+ const view=automaticResultPresentation({automatic,candidates:result.candidates,statusText:automaticStatusText(),japanese:getLanguage()==='ja'});
+ $('automaticTitle').textContent=view.title;
+ $('automaticMessage').textContent=view.message;
+ $('automaticRetry').hidden=!view.retryVisible;
+ $('automaticRetry').textContent=view.retryLabel;
+ $('automaticCopy').hidden=!view.copyVisible;
+ $('automaticCopy').disabled=!view.copyEnabled;
+ if(!$('automaticDialog').open)$('automaticDialog').showModal();
+}
 $('automaticClose').onclick=()=>$('automaticDialog').close();
 function openDetailedAnalysis(){mode=imageElement?'image':'matrix';setTab('input');$('fitView').onclick();}
 $('automaticDetailed').onclick=()=>{$('automaticDialog').close();openDetailedAnalysis();};
-$('automaticRetry').onclick=()=>{const next=state.automatic.mode==='initial'?'extended':'unlimited';$('automaticDialog').close();runAutomatic(next).catch(report);};
+$('automaticRetry').onclick=()=>{const next=result?.automatic?.nextRetry;if(!next)return;$('automaticDialog').close();runAutomatic(next.toLowerCase()).catch(report);};
 $('automaticCopy').onclick=()=>{const c=result?.candidates[result.automatic?.selectedIndex];if(c?.text!=null)navigator.clipboard.writeText(c.text).then(()=>toast('全文をコピーしました')).catch(report);};
 $('copyAutomaticReport').onclick=()=>navigator.clipboard.writeText($('automaticReport').textContent).then(()=>toast(getLanguage()==='ja'?'診断をコピーしました':'Diagnostics copied')).catch(report);
 
@@ -162,7 +176,7 @@ $('cancel').onclick=()=>{
 };
 function historyDetail(h){
   if(h.detail)return h.detail;
-  const names={black:['黒の上限','Black maximum'],white:['白の下限','White minimum'],lmEnabled:['LM格子補正','LM grid refinement'],warp:['曲面補正の格子','Curved grid'],colorClusters:['色クラスタ','Color clusters'],quad:['四隅','Corners'],finders:['Finder指定','Finder assignments'],imageOps:['画像変換','Image transform'],confirmedPolarity:['Finderの白黒','Finder polarity']},ja=getLanguage()==='ja';
+  const names={black:['黒の上限','Black maximum'],white:['白の下限','White minimum'],lmEnabled:['LM格子補正','LM grid refinement'],warp:['曲面補正の格子','Curved grid'],colorClusters:['色クラスタ','Color clusters'],quad:['四隅','Corners'],manualCorners:['手動で指定した角','Manually placed corners'],finders:['Finder指定','Finder assignments'],imageOps:['画像変換','Image transform'],confirmedPolarity:['Finderの白黒','Finder polarity']},ja=getLanguage()==='ja';
   return (h.changes||[]).map(change=>{
     const el=$(change.key),label=names[change.key]?.[ja?0:1]||[...(el?.labels?.[0]?.childNodes||[])].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent.trim()).join(' ')||change.key;
     const value=v=>{if(typeof v==='boolean')return (change.key==='lockManual'?!v:v)?'ON':'OFF';if(el?.tagName==='SELECT'){const option=[...el.options].find(o=>o.value===String(v));if(option)return option.textContent;}return Array.isArray(v)?JSON.stringify(v):String(v??'—');};
@@ -215,7 +229,7 @@ for(const key of Object.keys(defaults)){
    if(key==='black'||key==='white')state.settings.automatic=false;
    syncSettings();
    // Commit the new settings and all derived samples as one undo step.
-   if(state.image&&['black','white','automatic','polarity','brightness','contrast','toneInvert','curved','colorUnknown','uniformUnknown','assigned'].includes(key))await sample(false,{recordHistory:false});
+   if(state.image&&['black','white','automatic','polarity','brightness','contrast','toneInvert','curved','colorUnknown','uniformUnknown','shiftSensitiveCells','localContrast','assigned'].includes(key))await sample(false,{recordHistory:false});
    record('設定を変更');render();
   }catch(e){Object.assign(state,before);imagePixelsCache=null;restoreCurveChoices();syncSettings();render();report(e);}
  };
@@ -332,7 +346,7 @@ let updateWorkflow=()=>{};
 function render(){
   $('reopenOrdinary').hidden=tab!=='input'||ordinaryResult?.workspaceId!==state.id;
   renderAutomaticStatus();
-  updateWorkflow({state,tab,result,stale:resultIsStale()});
+  updateWorkflow({state,tab,result,stale:resultIsStale(),candidate:result?.candidates?.[candidateIndex]});
   renderNextResultAction();
   scheduleEligibility();
   if(tab==='edit'&&$('inputDataPanel').open)queueMicrotask(updateInputData);
@@ -406,8 +420,10 @@ canvas.onpointermove=e=>{
   if(!dragStart.changed&&Math.hypot(dx,dy)<=dragStart.slop)return;
   dragStart.changed=true;state.settings.gridReference=true;invalidateLm();state.settings.warp=null;state.settings.grid=null;
   state.settings.quad[drag*2]=Math.max(0,Math.min(canvasCoordinates.width-1,dragStart.corner[0]+dx));
-  state.settings.quad[drag*2+1]=Math.max(0,Math.min(canvasCoordinates.height-1,dragStart.corner[1]+dy));render();
+  state.settings.quad[drag*2+1]=Math.max(0,Math.min(canvasCoordinates.height-1,dragStart.corner[1]+dy));placeManualCorner(drag);render();
 };
+// A corner the user placed stays a reference point for grid corrections until it is replaced.
+function placeManualCorner(corner){const q=state.settings.quad;state.settings.manualCorners=withManualCorner(state.settings.manualCorners,corner,q[corner*2],q[corner*2+1]);}
 function finishCornerDrag(){const changed=dragStart?.changed,before=dragStart?.before;drag=null;dragStart=null;if(changed)sampleEdit(before).catch(report);else render();}
 canvas.onpointerup=()=>{if(cellGesture){const tool=cellGesture.tool;cellGesture=null;if(tool!=='rect')editCell(tool.startsWith('brush0')?'0':tool.startsWith('brush1')?'1':'?').catch(report);}if(drag!==null)finishCornerDrag();};
 canvas.onpointercancel=()=>{cellGesture=null;selectedCells=[];if(drag!==null)finishCornerDrag();else render();};
@@ -415,15 +431,51 @@ canvas.onpointercancel=()=>{cellGesture=null;selectedCells=[];if(drag!==null)fin
 canvas.addEventListener('keydown',e=>{
  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
  if(!delta||e.altKey||e.ctrlKey||e.metaKey||cornerSelection==null||mode!=='image'||tab!=='input'||!state.settings.quad)return;
- e.preventDefault();if(recoveryWorker.pending||pan)return;
+ e.preventDefault();if(pan||(!cornerNudge&&recoveryWorker.pending&&recoveryWorker.pending.action!=='uiState'))return;
  if((state.settings.finders||[]).some((v,i)=>i%3===0&&v===cornerSelection))return;
- const q=state.settings.quad,n=17+4*state.settings.version;
+ // Steps add up from the position the user last chose, not from a correction still being calculated.
+ const q=(cornerNudge?.before.settings||state.settings).quad,n=17+4*state.settings.version,i=cornerSelection*2;
  const distance=(a,b)=>Math.hypot(q[a*2]-q[b*2],q[a*2+1]-q[b*2+1]);
  const step=Math.max(.25,(distance(0,1)+distance(3,2)+distance(0,3)+distance(1,2))/(4*(n-1)))/4;
- const i=cornerSelection*2,x=Math.max(0,Math.min(canvasCoordinates.width-1,q[i]+delta[0]*step)),y=Math.max(0,Math.min(canvasCoordinates.height-1,q[i+1]+delta[1]*step));
- if(x===q[i]&&y===q[i+1])return;const before=correctionSnapshot();state.settings.gridReference=true;invalidateLm();state.settings.warp=null;state.settings.previewQuad=null;state.settings.grid=null;q[i]=x;q[i+1]=y;
- sampleEdit(before).catch(report);
+ const from=cornerNudge?.point||[q[i],q[i+1]],x=Math.max(0,Math.min(canvasCoordinates.width-1,from[0]+delta[0]*step)),y=Math.max(0,Math.min(canvasCoordinates.height-1,from[1]+delta[1]*step));
+ if(x===from[0]&&y===from[1])return;
+ if(!cornerNudge){
+  cornerNudge={before:correctionSnapshot(),corner:cornerSelection,point:[x,y],revision:0,stopped:null};
+  applyCornerNudges().catch(report);return;
+ }
+ cornerNudge.point=[x,y];cornerNudge.revision++;
+ const pending=recoveryWorker.pending;
+ // A second stop would terminate the worker, so each request is stopped once.
+ if(['wait','curve','refineCurve'].includes(pending?.action)&&cornerNudge.stopped!==pending.promise){cornerNudge.stopped=pending.promise;recoveryWorker.stop();}
 });
+const CORNER_NUDGE_IDLE_MS=600;
+let cornerNudge=null;
+// Arrow steps refit LM at once. The slower curved correction waits for a pause, and the whole run is one undo step.
+async function applyCornerNudges(){
+ const nudge=cornerNudge;
+ try{
+  for(let revision=-1;revision!==nudge.revision;){
+   if(revision>=0)restoreCorrection(clone(nudge.before));
+   revision=nudge.revision;
+   state.settings.gridReference=true;invalidateLm();state.settings.warp=null;state.settings.previewQuad=null;state.settings.grid=null;
+   state.settings.quad.splice(nudge.corner*2,2,...nudge.point);placeManualCorner(nudge.corner);
+   const label=await sample(false,{recordHistory:false,deferCurve:true});
+   if(revision!==nudge.revision)continue;
+   try{
+    if(curveNeeded()){
+     await recoveryWorker.wait(CORNER_NUDGE_IDLE_MS,'操作が止まると曲面を再計算');
+     if(revision===nudge.revision)await curve();
+    }
+   }catch(error){
+    if(error.name!=='AbortError')throw error;
+    // Another step restarts the run; a stop by the user keeps the corner and its LM result.
+    if(revision===nudge.revision)report(error);
+   }
+   if(revision===nudge.revision)record(label);
+  }
+ }catch(error){restoreCorrection(nudge.before);throw error;}
+ finally{cornerNudge=null;}
+}
 
 function updateGesture(x,y){
  const n=rowsOf(state.matrix).length,g=cellGesture;
@@ -455,7 +507,7 @@ async function assignFinder(p,role){
   if(!f.confirmed){await assignRoleOnly(p,role,savedSettings,restore,f.outcome);return;}
   // Incomplete pattern evidence does not imply that the tap was outside the Finder.
   if(f.needsConfirmation&&!confirm(translate(f.tapOnFinder?'Finderの模様を部分的に検出しました。検出した中心を使いますか？':'タップ位置はFinderの外側です。近くで検出したFinderの中心を使いますか？'))){restore();return;}
-  state.settings.gridReference=true;if(state.settings.visibleFinderRole===role)state.settings.visibleFinderRole=null;if(f.quad)state.settings.quad=f.quad;state.settings.confirmedPolarity=f.confirmedPolarity;const points=state.settings.finders||[];state.settings.finders=points.filter((_,i)=>points[Math.floor(i/3)*3]!==role).concat([role,f.x,f.y]);await revalidatePriority();syncSettings();try{await sample(false,{keepOnCurveAbort:true});}catch(e){restore();throw e;}toast('Finder位置を確認しました');}
+  state.settings.gridReference=true;if(state.settings.visibleFinderRole===role)state.settings.visibleFinderRole=null;if(f.quad){state.settings.quad=f.quad;state.settings.manualCorners=withoutCorners(state.settings.manualCorners,[role,...(state.settings.finders||[]).filter((_,i)=>i%3===0)]);}state.settings.confirmedPolarity=f.confirmedPolarity;const points=state.settings.finders||[];state.settings.finders=points.filter((_,i)=>points[Math.floor(i/3)*3]!==role).concat([role,f.x,f.y]);await revalidatePriority();syncSettings();try{await sample(false,{keepOnCurveAbort:true});}catch(e){restore();throw e;}toast('Finder位置を確認しました');}
 // Without a detected Finder the tap only names a corner of the grid; it never moves the grid or adds a Finder.
 async function assignRoleOnly(p,role,savedSettings,restore,outcome){
   const ja=getLanguage()==='ja',label=ja?['左上','右上',,'左下'][role]:['top left','top right',,'bottom left'][role],finders=savedSettings.finders||[];
@@ -480,7 +532,7 @@ document.querySelectorAll('[data-value]').forEach(b=>b.onclick=()=>editCell(b.da
 $('editKind').onchange=()=>editCell('source').catch(report);
 document.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{if(!selected||!state.matrix)return;const [dx,dy]=b.dataset.move.split(',').map(Number),n=rowsOf(state.matrix).length;selected={x:Math.max(0,Math.min(n-1,selected.x+dx)),y:Math.max(0,Math.min(n-1,selected.y+dy))};selectedCells=[selected.y*n+selected.x];render();});
 function isMirrored(){const q=state.settings.quad;return q?(q[2]-q[0])*(q[7]-q[1])-(q[3]-q[1])*(q[6]-q[0])<0:!!state.settings.mirroredInput;}
-function transformMatrix(mirror,preserveLm=false){if(!state.matrix)return;if(mirror)state.settings.mirroredInput=!isMirrored();state.settings.visibleFinderRole=mirror?(state.settings.visibleFinderRole===1?3:state.settings.visibleFinderRole===3?1:state.settings.visibleFinderRole):null;if(preserveLm||mirror)invalidateLm(true);else disableLm();if(mirror)state.settings.finders=(state.settings.finders||[]).map((value,i)=>i%3===0?(value===1?3:value===3?1:value):value);else if(state.settings.finders?.length){state.settings.finders=[];state.settings.confirmedPolarity='UNKNOWN';toast(getLanguage()==='ja'?'向きを変更したためFinder指定を解除しました。位置と役割を確認してください。':'Finder assignments were cleared after the orientation change. Check the positions and roles.');}state.settings.warp=null;const n=rowsOf(state.matrix).length;if(state.settings.grid){const old=state.settings.grid,next=Array(n*n);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const nx=mirror?y:n-1-y,ny=x;next[ny*n+nx]=old[y*n+x];}state.settings.grid=next;}for(const key of ['matrix','source']){const m=state[key];if(!m)continue;const rows=rowsOf(m),out=Array.from({length:n},()=>Array(n)),sources=Array(n*n),margins=Array(n*n),confidences=Array(n*n);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const nx=mirror?y:n-1-y,ny=x;out[ny][nx]=rows[y][x];sources[ny*n+nx]=m.sources[y*n+x];margins[ny*n+nx]=m.margins?.[y*n+x]??-1;confidences[ny*n+nx]=m.confidences?.[y*n+x]??(rows[y][x]==='?'?0:1);}state[key]={text:out.map(r=>r.join('')).join('\n'),sources:sources.join(''),margins,confidences};}if(state.settings.quad){const q=state.settings.quad;state.settings.quad=(mirror?[0,3,2,1]:[3,0,1,2]).flatMap(i=>[q[i*2],q[i*2+1]]);}selected=null;selectedCells=[];result=null;renderResult();}
+function transformMatrix(mirror,preserveLm=false){if(!state.matrix)return;if(mirror)state.settings.mirroredInput=!isMirrored();state.settings.visibleFinderRole=mirror?(state.settings.visibleFinderRole===1?3:state.settings.visibleFinderRole===3?1:state.settings.visibleFinderRole):null;if(preserveLm||mirror)invalidateLm(true);else disableLm();if(mirror)state.settings.finders=(state.settings.finders||[]).map((value,i)=>i%3===0?(value===1?3:value===3?1:value):value);else if(state.settings.finders?.length){state.settings.finders=[];state.settings.confirmedPolarity='UNKNOWN';toast(getLanguage()==='ja'?'向きを変更したためFinder指定を解除しました。位置と役割を確認してください。':'Finder assignments were cleared after the orientation change. Check the positions and roles.');}state.settings.warp=null;const n=rowsOf(state.matrix).length;if(state.settings.grid){const old=state.settings.grid,next=Array(n*n);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const nx=mirror?y:n-1-y,ny=x;next[ny*n+nx]=old[y*n+x];}state.settings.grid=next;}for(const key of ['matrix','source']){const m=state[key];if(!m)continue;const rows=rowsOf(m),out=Array.from({length:n},()=>Array(n)),sources=Array(n*n),margins=Array(n*n),confidences=Array(n*n);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const nx=mirror?y:n-1-y,ny=x;out[ny][nx]=rows[y][x];sources[ny*n+nx]=m.sources[y*n+x];margins[ny*n+nx]=m.margins?.[y*n+x]??-1;confidences[ny*n+nx]=m.confidences?.[y*n+x]??(rows[y][x]==='?'?0:1);}state[key]={text:out.map(r=>r.join('')).join('\n'),sources:sources.join(''),margins,confidences};}if(state.settings.quad){const q=state.settings.quad;state.settings.quad=(mirror?[0,3,2,1]:[3,0,1,2]).flatMap(i=>[q[i*2],q[i*2+1]]);state.settings.manualCorners=reindexCorners(state.settings.manualCorners,i=>mirror?(4-i)%4:(i+1)%4);}selected=null;selectedCells=[];result=null;renderResult();}
 $('mirror').onchange=async()=>{const before=correctionSnapshot();try{if(!state.matrix||recoveryWorker.pending)return;if($('mirror').checked===isMirrored())return;transformMatrix(true);await revalidatePriority();syncSettings();if(state.image)await sample(false,{recordHistory:false,keepOnCurveAbort:true});record('鏡像');render();}catch(e){restoreCorrection(before);report(e);}finally{$('mirror').checked=isMirrored();}};
 async function newMatrix(m,name='TXT行列',automatic=false){
   validateMatrix(m);await saveChain;state={id:crypto.randomUUID(),name,nameKey:name,matrix:m,source:clone(m),settings:{...defaults,photographicSource:false,automatic:false,black:64,white:192,quietZone:false,version:(rowsOf(m).length-17)/4},history:[],cursor:-1,image:null,imageHash:null};imageElement=null;selected=null;selectedCells=[];zoom=1;result=null;mode='matrix';if(m.quarterTurns!=null){for(let i=0;i<(4-m.quarterTurns)%4;i++)transformMatrix(false);}state.settings.assigned=m.assigned??true;state.source.text=state.source.text.replace(/\*/g,'?');const symbols=state.matrix.text.replace(/\n/g,'');state.matrix.sources=state.matrix.sources.split('').map((c,i)=>symbols[i]==='*'?'5':c).join('');await revalidatePriority();record('行列を読み込み');syncSettings();renderResult();setTab('input');$('fitView').onclick();if(automatic)await runAutomatic();
@@ -506,10 +558,10 @@ $('matrixToImage').onclick=async()=>{
     if(state!==previous||state.cursor!==previousCursor)return;
     const generatedName=previous.nameKey===previous.name?`${previous.name} · 画像調整`:null;
     state={id:crypto.randomUUID(),name:generatedName||`${previous.name.slice(0,180)} · ${getLanguage()==='ja'?'画像調整':'Image adjustments'}`,nameKey:generatedName,matrix,source,
-      settings:{...clone(previous.settings),photographicSource:false,quad:null,finders:[],visibleFinderRole:null,assigned:false,orientation:0,grid:null,warp:null,previewQuad:null,
+      settings:{...clone(previous.settings),photographicSource:false,quad:null,manualCorners:[],finders:[],visibleFinderRole:null,assigned:false,orientation:0,grid:null,warp:null,previewQuad:null,
         imageOps:[],brightness:0,contrast:0,toneInvert:false,automatic:false,black:64,white:192,provisionalBlack:64,provisionalWhite:192,
         polarity:'NORMAL',confirmedPolarity:'UNKNOWN',polarityTone:[0,0,false],quietZone:false,curved:false,neighborhood:false,
-        lmEnabled:false,lmBaseQuad:null,lmAppliedQuad:null,lmFailed:false,colorUnknown:false,uniformUnknown:false,colorClusters:[]},
+        lmEnabled:false,lmBaseQuad:null,lmAppliedQuad:null,lmFailed:false,colorUnknown:false,uniformUnknown:false,shiftSensitiveCells:false,localContrast:false,colorClusters:[]},
       history:[],cursor:-1,image:blob,imageHash:hash};
     imageElement=img;imagePixelsCache=null;overlayFingerprint=0;curve.candidates=[];curve.failed=false;curve.memoryLimited=false;
     result=null;selected=null;selectedCells=[];zoom=1;mode='image';
@@ -542,12 +594,12 @@ async function importImage(file,initial={}){
 }
 for(const id of ['imageFile','cameraFile'])$(id).onchange=e=>{const f=e.target.files[0];e.target.value='';importImage(f).catch(report);};
 function imageRequest(settings=state.settings){if(!imageElement)throw new Error('画像を読み込んでください');const cacheKey=state.id+':'+settings.brightness+':'+settings.contrast+':'+settings.toneInvert+':'+JSON.stringify(settings.imageOps);if(imagePixelsCache?.key===cacheKey)return imagePixelsCache.request;const c=document.createElement('canvas');const prepared=prepareImage(imageElement,settings.imageOps);c.width=prepared.naturalWidth||prepared.width;c.height=prepared.naturalHeight||prepared.height;const cx=c.getContext('2d');cx.drawImage(prepared,0,0);const rgba=cx.getImageData(0,0,c.width,c.height).data,pixels=new Uint32Array(c.width*c.height),originalPixels=new Uint32Array(c.width*c.height),s=settings;for(let i=0;i<pixels.length;i++){originalPixels[i]=(rgba[i*4]<<16)|(rgba[i*4+1]<<8)|rgba[i*4+2];const gain=2**(s.contrast/50),shift=127.5*(1-gain)+s.brightness*2.55,scale=Math.fround(s.toneInvert?-gain:gain),offset=Math.fround(s.toneInvert?255-shift:shift),channel=j=>Math.max(0,Math.min(255,Math.round(Math.fround(Math.fround(rgba[i*4+j]*scale)+offset))));const rgb=(channel(0)<<16)|(channel(1)<<8)|channel(2);pixels[i]=rgb;}for(let i=0;i<pixels.length;i++){rgba[i*4]=pixels[i]>>>16;rgba[i*4+1]=(pixels[i]>>>8)&255;rgba[i*4+2]=pixels[i]&255;rgba[i*4+3]=255;}cx.putImageData(new ImageData(rgba,c.width,c.height),0,0);imagePreview=c;const request={width:c.width,height:c.height,pixels,originalPixels};imagePixelsCache={key:cacheKey,request};return request;}
-async function detect({recordHistory=true}={}){
+async function detect({recordHistory=true,allowUnverified=true}={}){
  const previous={settings:clone(state.settings),matrix:clone(state.matrix),source:clone(state.source),imageOnly:state.imageOnly};
  const n=previous.matrix?rowsOf(previous.matrix).length:0,map=previous.settings.quad?moduleMap(previous.settings):null;
  const editGrid=previous.settings.grid||(map?Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n))):[]);
  try{
-  const detection=await call({action:'detect',...imageRequest()},'格子を推定');
+  const detection=await call({action:'detect',...imageRequest(),unverifiedGrid:allowUnverified},'格子を推定');
   if(!detection.quad&&previous.matrix){
    toast('格子を自動推定できませんでした。元の設定を保持しました。');return;
   }
@@ -555,7 +607,8 @@ async function detect({recordHistory=true}={}){
   state.settings.colorClusters=detection.colorClusters||[];state.settings.provisionalBlack=detection.black??96;state.settings.provisionalWhite=detection.white??160;
   if(detection.quad)state.settings.gridReference=true;
   if(detection.quad){
-   state.settings.quad=detection.quad;state.settings.version=detection.version;state.settings.assigned=detection.assigned;state.settings.orientation=0;
+   state.settings.initialGrid=detection.initialGrid;state.settings.unverifiedInitialGrid=detection.unverifiedInitialGrid;
+   state.settings.quad=detection.quad;state.settings.manualCorners=[];state.settings.version=detection.version;state.settings.assigned=detection.assigned;state.settings.orientation=0;
    state.settings.finders=detection.autoAssignedFinders||[];state.settings.polarity=detection.polarity;state.settings.confirmedPolarity=detection.confirmedPolarity;
    state.settings.polarityTone=polarityToneOf(state.settings);
   }
@@ -591,7 +644,8 @@ async function sampleEdit(before,options={}){
  catch(error){restoreCorrection(before);throw error;}
 }
 function thresholdImageKey(){return JSON.stringify([state.id,state.imageHash,polarityToneOf(state.settings),state.settings.imageOps]);}
-async function sample(refine=false,{recordHistory=true,editGrid=null,keepOnCurveAbort=false}={}){
+function curveNeeded(){return state.settings.curved&&state.settings.assigned&&!curveSettled()&&!curve.inProgress;}
+async function sample(refine=false,{recordHistory=true,editGrid=null,keepOnCurveAbort=false,deferCurve=false}={}){
  state.settings=readSettings();
  if(state.settings.curved&&!state.settings.assigned){invalidateCurve();state.settings.grid=null;}
  refine=refine||(!!state.settings.lmEnabled&&state.settings.assigned&&!state.settings.lmAppliedQuad&&!state.settings.lmFailed&&!hasPreviewGeometry(state.settings));
@@ -609,7 +663,7 @@ async function sample(refine=false,{recordHistory=true,editGrid=null,keepOnCurve
  if(refine){state.settings.warp=null;state.settings.quad=res.quad;state.settings.lmAppliedQuad=clone(res.quad);state.settings.lmFailed=!res.refined;toast(res.refined?'格子を補正しました':'有効な補正が見つからないため元の格子を維持します');}
  if(res.black!=null&&state.settings.automatic){state.settings.black=res.black;state.settings.white=res.white;}
  syncSettings();render();
- if(state.settings.curved&&state.settings.assigned&&!curveSettled()&&!curve.inProgress){
+ if(!deferCurve&&curveNeeded()){
   try{await curve();}catch(error){
    // Only a stopped follow-up search may keep the completed edit and sampling.
    // Transactional callers instead propagate the stop and restore their snapshot.
@@ -617,7 +671,9 @@ async function sample(refine=false,{recordHistory=true,editGrid=null,keepOnCurve
    report(error);
   }
  }
- if(recordHistory)record(refine?'LM格子補正':'画像からセルを読み取り');
+ const label=refine?'LM格子補正':'画像からセルを読み取り';
+ if(recordHistory)record(label);
+ return label;
 }
 $('refine').onchange=async()=>{
  const before=correctionSnapshot();
@@ -692,7 +748,7 @@ function curveSettled(){return curveComplete()||(state.settings.curved&&curve.fa
 function correctionSnapshot(){const selected=(curve.candidates||[]).findIndex(c=>JSON.stringify([c.quad,c.warp||null])===JSON.stringify([state.settings.previewQuad,state.settings.warp||null]));return {settings:clone(state.settings),matrix:clone(state.matrix),source:clone(state.source),imageOnly:state.imageOnly,
  curve:clone(Object.fromEntries(['candidates','candidatesKey','profile','completedKey','failedKey','failed','memoryLimited'].map(key=>[key,curve[key]]))),selected:Math.max(0,selected)};}
 function restoreCorrection(snapshot){const {curve:saved,selected,...workspace}=snapshot;Object.assign(state,workspace);Object.assign(curve,saved);renderCurveChoices(selected);syncSettings();render();updateCurveStatus();}
-function curveProfile(s){return clone(Object.fromEntries(['black','white','automatic','provisionalBlack','provisionalWhite','colorUnknown','uniformUnknown','colorClusters'].map(key=>[key,s[key]])));}
+function curveProfile(s){return clone(Object.fromEntries(['black','white','automatic','provisionalBlack','provisionalWhite','colorUnknown','uniformUnknown','shiftSensitiveCells','localContrast','colorClusters'].map(key=>[key,s[key]])));}
 function renderCurveChoices(selected=0){
  $('curveChoice').replaceChildren(...(curve.candidates||[]).map((_,i)=>new Option(getLanguage()==='ja'?`補正候補 ${i+1}`:`Correction candidate ${i+1}`,String(i))));
  $('curveChoice').value=String(selected);
@@ -775,17 +831,17 @@ $('companionImageFile').onchange=async e=>{const f=e.target.files[0];e.target.va
 window.addEventListener('qrevy-language',async()=>{try{renderNativeHelp();syncSettings();for(let i=0;i<$('curveChoice').options.length;i++)$('curveChoice').options[i].textContent=getLanguage()==='ja'?`補正候補 ${i+1}`:`Correction candidate ${i+1}`;updateCurveStatus();renderThresholdLabels();renderHistory();render();const hadInput=!!$('inputDataReport').textContent,hadTail=!!$('tailReport').textContent,hadData=!!$('hex').textContent;if(result){const saved=result,selectedCandidate=saved.candidates[candidateIndex];const refreshed=await inspectCall({action:'localizeResult'},'保存した候補を再計算');if(saved.automatic)for(const c of refreshed.candidates){const prior=saved.candidates.find(p=>p.version===c.version&&p.ecc===c.ecc&&p.mask===c.mask&&JSON.stringify(p.codewords)===JSON.stringify(c.codewords));if(prior?.automaticScanAssumption!=null)Object.assign(c,{...readAutomaticTrial(prior),settings:clone(prior.settings),input:clone(prior.input)});}result={...refreshed,input:saved.input,settings:saved.settings,fingerprint:saved.fingerprint,automatic:saved.automatic};if(dataDisplayResult===saved)dataDisplayResult=result;candidateIndex=selectedCandidate?result.candidates.findIndex(c=>c.version===selectedCandidate.version&&c.ecc===selectedCandidate.ecc&&c.mask===selectedCandidate.mask&&JSON.stringify(c.codewords)===JSON.stringify(selectedCandidate.codewords)):-1;comparisonKey='';renderResult();render();await comparisonPromise;await refreshCandidateDiagnostic();if(hadData&&(result.candidates[candidateIndex]||result.failureFormat))await updateResultData();if(hadTail)await updateTailAnalysis();}if(hadInput)await updateInputData();}catch(e){report(e);}});
 
 
-$('fineCorners').onclick=async()=>{if(!imageElement||recoveryWorker.pending)return;imageRequest();const quad=await fineCorners(imagePreview,state.settings);if(!quad)return;const before=correctionSnapshot();invalidateLm();state.settings.gridReference=true;state.settings.quad=quad;state.settings.warp=null;state.settings.grid=null;await sampleEdit(before).catch(report);mode='image';render();};
+$('fineCorners').onclick=async()=>{if(!imageElement||recoveryWorker.pending)return;imageRequest();const quad=await fineCorners(imagePreview,state.settings);if(!quad)return;const before=correctionSnapshot(),shown=state.settings.quad;invalidateLm();state.settings.gridReference=true;state.settings.quad=quad;for(let i=0;i<4;i++)if(quad[i*2]!==shown[i*2]||quad[i*2+1]!==shown[i*2+1])placeManualCorner(i);state.settings.warp=null;state.settings.grid=null;await sampleEdit(before).catch(report);mode='image';render();};
 
 // Remap image observations through the immutable source, preserving logical edits.
 function remappedImageSettings(nextOps){
   const w=imageElement.naturalWidth,h=imageElement.naturalHeight;
   const before=imageTransform(w,h,state.settings.imageOps),after=imageTransform(w,h,nextOps);
   const map=(x,y)=>after.fromSource(...before.toSource(x,y));
-  const quad=mapPoints(quadWithoutLm(),map);
+  const quad=mapPoints(quadWithoutLm(),map),manualCorners=mapIndexedPoints(state.settings.manualCorners,map);
   const finders=Array.from({length:(state.settings.finders||[]).length/3},(_,i)=>[state.settings.finders[i*3],...map(state.settings.finders[i*3+1],state.settings.finders[i*3+2])]).flat();
-  if([...quad,...finders].some(v=>!Number.isFinite(v)||Math.abs(v)>1e7))throw new Error('Invalid transformed image geometry');
-  return {imageOps:nextOps,quad,finders};
+  if([...quad,...finders,...manualCorners].some(v=>!Number.isFinite(v)||Math.abs(v)>1e7))throw new Error('Invalid transformed image geometry');
+  return {imageOps:nextOps,quad,finders,manualCorners};
 }
 function rectifiedVersionSettings(version){
   const info=sourceTransform(state.settings.imageOps,state.settings.version);
@@ -1123,7 +1179,7 @@ function invalidateLm(restore=false){if(restore)state.settings.quad=clone(quadWi
 
 function disableLm(restore=false){const enabled=state.settings.lmEnabled;invalidateLm(restore);state.settings.lmEnabled=false;$('refine').checked=false;if(enabled)toast('LM補正を解除しました');}
 
-function curveCacheKey(){const s=state.settings;return JSON.stringify([state.id,state.imageHash,quadWithoutLm(s),s.version,s.lmEnabled,s.brightness,s.contrast,s.toneInvert,s.imageOps,samplingInverted(s),s.finders,s.assigned]);}
+function curveCacheKey(){const s=state.settings;return JSON.stringify([state.id,state.imageHash,quadWithoutLm(s),s.version,s.lmEnabled,s.brightness,s.contrast,s.toneInvert,s.imageOps,samplingInverted(s),s.finders,s.assigned,s.manualCorners]);}
 function saveCurveCache(){
  if(!curveSettled()||curve.candidatesKey!==curveCacheKey())return;
  correctionCache.set(curveCacheKey(),{candidates:clone(curve.candidates),selected:Number($('curveChoice').value)||0,memoryLimited:curve.memoryLimited,profile:clone(curve.profile),failed:!!curve.failed});
@@ -1163,7 +1219,7 @@ updateWorkflow=setupWorkflow({navigate:setTab,showResult:setResultView,defaults,
 $('resultDiagnosticSection').ontoggle=()=>{if($('resultDiagnosticSection').open)updateTailAnalysis();};
 // Progress belongs to the running operation, independent of the selected pane or viewport.
 document.body.append($('progress'));
-updateWorkflow({state,tab,result,stale:resultIsStale()});
+updateWorkflow({state,tab,result,stale:resultIsStale(),candidate:result?.candidates?.[candidateIndex]});
 document.body.dataset.resultView='content';
 // Render only after all state and event handlers have been initialized.
 syncSettings();render();renderHistory();

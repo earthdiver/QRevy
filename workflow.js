@@ -47,7 +47,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
 
  const orientationNotice=make('p','orientationNotice','Finderの役割を指定してください。','Assign a Finder role.');orientationNotice.className='notice';orientationNotice.setAttribute('role','status');geometry.after(orientationNotice,$('matrixImageTools'));
  const reading=make('section','basicReading');reading.append(make('h3','','白黒の読み取り','Module sampling'));
- reading.append($('automatic').closest('label'),document.querySelector('.threshold-controls'),$('colorUnknown').closest('label'),$('uniformUnknown').closest('label'));correction.after(reading);reading.after($('openCellEditor'));
+ reading.append($('automatic').closest('label'),document.querySelector('.threshold-controls'),$('colorUnknown').closest('label'),$('uniformUnknown').closest('label'),$('shiftSensitiveCells').closest('label'),$('localContrast').closest('label'));correction.after(reading);reading.after($('openCellEditor'));
  $('imageSettings').querySelector('summary').dataset.userContent='';Object.assign($('imageSettings').querySelector('summary').dataset,{ja:'画像の追加調整',en:'Additional image adjustments'});
  const transforms=$('rotateImage').closest('details');$('fineCorners').after(transforms.querySelector('p.hint'));transforms.querySelector('summary').dataset.userContent='';Object.assign(transforms.querySelector('summary').dataset,{ja:'画像回転・射影変換',en:'Image rotation and perspective'});
  const perspective=make('div','perspectiveControls');perspective.append($('rectifyImage'),$('clearPerspective'));geometry.append(perspective);
@@ -126,11 +126,11 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
  function focus(id){work.close();navigate(id==='cellTool'?'edit':'input');const el=$(id);for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;requestAnimationFrame(()=>{el.scrollIntoView({block:'center'});el.focus({preventScroll:true});});}
  let scrolls={};window.addEventListener('scroll',()=>{if(lastTab)scrolls[lastTab]=window.scrollY;},{passive:true});
  const details=[...document.querySelectorAll('details')],views=new Map();let activeId=null,lastTab=null,activeState=null;
- const fields=['ecc','mask','lockManual','single','utf8','formatLimitMode','formatLimit','dataLimitMode','dataLimit','partial','known','list','priorityLimit','neighborhood'];
+ const fields=['ecc','mask','lockManual','single','utf8','formatLimitMode','formatLimit','dataLimitMode','dataLimit','partial','known','list','priorityLimit','neighborhood','uniformUnknown','shiftSensitiveCells','localContrast'];
  function conditions(s){return fields.filter(k=>JSON.stringify(s[k])!==JSON.stringify(defaults[k])&&!(['formatLimit','dataLimit'].includes(k)&&s[k+'Mode']!=='MANUAL')).map(k=>{const el=$(k),label=el?.labels?.[0];let name=label?[...label.childNodes].filter(n=>n.nodeType===3).map(n=>translate(n.textContent.trim())).join(' '):'';name=name||({formatLimit:'Format bits',dataLimit:'Data/ECC bits'}[k]||k);const value=el?.tagName==='SELECT'?[...el.options].find(o=>o.value===String(s[k]))?.textContent:typeof s[k]==='boolean'?((k==='lockManual'?!s[k]:s[k])?'ON':'OFF'):s[k];return `${name}: ${value??s[k]}`;});}
  function localize(){for(const el of document.querySelectorAll('[data-ja][data-en]'))el.textContent=el.dataset[getLanguage()==='ja'?'ja':'en'];}
  localize();window.addEventListener('qrevy-language',localize);
- return function update({state,tab,result,stale}){
+ return function update({state,tab,result,stale,candidate}){
   const has=!!state.matrix||!!state.image;
   if(activeState!==state){leaveHome();activeState=state;}
   homeReturn.hidden=!has;
@@ -144,7 +144,9 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
   legend.hidden=tab!=='edit'||!$('codewordOverlay').checked;
   priority.hidden=!state.matrix;
   const ja=getLanguage()==='ja';
-  executed.textContent=result?.settings?(ja?'実行時の条件: ':'Conditions used: ')+(conditions(result.settings).join(' / ')||(ja?'初期設定':'Default settings')):'';
+  // The trial that produced the displayed candidate, such as an automatic trial, may use other settings than the editor.
+  const used=result?.settings?{...result.settings,...candidate?.settings}:null;
+  executed.textContent=used?(ja?'実行時の条件: ':'Conditions used: ')+(conditions(used).join(' / ')||(ja?'初期設定':'Default settings')):'';
   document.body.classList.toggle('result-stale',!!stale);
   const count=result?.candidates?.length||0;overview.textContent=stale?(ja?'設定の変更は未反映です。再修復してください。':'Settings have changed. Run recovery again.'):result?(ja?`候補 ${count}件。元の内容かどうか確認してください。`:`${count} candidates. Verify the original content.`):'';if(result&&!count)report.open=true;
   if(!has)imports.open=true;

@@ -90,6 +90,21 @@ export function createRecoveryWorker({
     return promise;
   }
 
+  /** Occupies the worker slot without engine work, so nothing else can start; [stop] ends it early. */
+  function wait(milliseconds, label) {
+    if (pending) {
+      if (pending.action === 'uiState') return pending.promise.catch(() => {}).then(() => wait(milliseconds, label));
+      return Promise.reject(new Error(messages.busy));
+    }
+    let resolve, reject;
+    const promise = new Promise((accept, fail) => { resolve = accept; reject = fail; });
+    const idle = {id: ++sequence, action: 'wait', promise, resolve, reject, stop: null};
+    pending = idle;
+    idle.timer = setTimeout(() => { if (pending === idle) finish(); }, milliseconds);
+    onBusy(true, label);
+    return promise;
+  }
+
   function terminateWorker() {
     const previous = worker;
     worker = null;
@@ -98,6 +113,11 @@ export function createRecoveryWorker({
 
   function stop() {
     if (!pending) return 'idle';
+    if (pending.action === 'wait') {
+      clearTimeout(pending.timer);
+      finish(stoppedError());
+      return 'ended';
+    }
     pending.cancelled = true;
     if (pending.stop && Atomics.load(pending.stop, 0) === 0) {
       Atomics.store(pending.stop, 0, 1);
@@ -120,6 +140,7 @@ export function createRecoveryWorker({
   return {
     get pending() { return pending && {action: pending.action, promise: pending.promise}; },
     call,
+    wait,
     stop,
     start,
     suspend,

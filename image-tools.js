@@ -69,6 +69,11 @@ export function analysisCropLayout(width,height,rect,basis){
  const cropWidth=right-left,cropHeight=bottom-top,scale=Math.min(1,1800/Math.max(cropWidth,cropHeight,basis[2],basis[3]));
  return {left,top,width:cropWidth,height:cropHeight,outputWidth:Math.max(1,Math.round(cropWidth*scale)),outputHeight:Math.max(1,Math.round(cropHeight*scale))};
 }
+// Flat [index,x,y,...] positions of corners the user placed, keyed by quad corner.
+export function mapIndexedPoints(points,map){return Array.from({length:(points||[]).length/3},(_,i)=>[points[i*3],...map(points[i*3+1],points[i*3+2])]).flat();}
+export function withoutCorners(points,corners){return (points||[]).filter((_,i)=>!corners.includes(points[Math.floor(i/3)*3]));}
+export function withManualCorner(points,corner,x,y){return [...withoutCorners(points,[corner]),corner,x,y];}
+export function reindexCorners(points,next){return (points||[]).map((value,i)=>i%3===0?next(value):value);}
 export function fineCorners(image,settings){
  return new Promise(resolve=>{
   const q=[...settings.quad],original=[...q],n=17+4*settings.version;let index=0,drag=null;
@@ -249,6 +254,7 @@ export function settingsForQrr(image,settings){
  const before=imageTransform(w,h,[info]),after=imageTransform(w,h,[android]),map=(x,y)=>after.fromSource(...before.toSource(x,y));
  const out={...settings,imageOps:[android]};
  for(const key of ['quad','lmBaseQuad','lmAppliedQuad','previewQuad'])if(settings[key])out[key]=mapPoints(settings[key],map);
+ if(settings.manualCorners)out.manualCorners=mapIndexedPoints(settings.manualCorners,map);
  if(settings.finders)out.finders=Array.from({length:settings.finders.length/3},(_,i)=>[settings.finders[i*3],...map(settings.finders[i*3+1],settings.finders[i*3+2])]).flat();
  if(settings.grid)out.grid=settings.grid.map(p=>map(...p));
  if(settings.warp){const origin=map(0,0);out.warp=[...settings.warp];for(let i=0;i<out.warp.length;i+=5){const v=map(settings.warp[i+2],settings.warp[i+3]);out.warp[i+2]=v[0]-origin[0];out.warp[i+3]=v[1]-origin[1];}}
