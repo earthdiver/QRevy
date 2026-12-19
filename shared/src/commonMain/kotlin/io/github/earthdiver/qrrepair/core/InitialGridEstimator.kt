@@ -1,80 +1,5 @@
 package io.github.earthdiver.qrrepair.core
 
-/** Geometry only: no decoded payload, ECC/mask selection or user edits are accepted here. */
-data class InitialGridEstimate(
-    val version: Int,
-    val moduleCenterQuad: ImageQuad,
-    val source: InitialGridSource,
-    /** Image-verified positions in logical QR roles; empty unless the stricter assignment gate passes. */
-    val autoAssignedFinders: Map<FinderRole, PointD> = emptyMap(),
-    val confirmedPolarity: FinderPolarity = FinderPolarity.UNKNOWN,
-    /**
-     * Failed timing evidence retained for timing-based provisional grids. Other provisional
-     * methods may have no timing mismatch; [validation] is authoritative for every method.
-     */
-    val unverifiedTimingMismatch: Double? = null,
-    val validation: GridValidation = if (unverifiedTimingMismatch == null) GridValidation.VERIFIED else GridValidation.UNVERIFIED,
-    val backend: GridDetectionBackend = if (source == InitialGridSource.ZXING_CPP || source == InitialGridSource.LOCAL_CONTRAST)
-        GridDetectionBackend.UNKNOWN else GridDetectionBackend.INTERNAL,
-    val preprocessing: GridPreprocessing = GridPreprocessing.ORIGINAL,
-) {
-    init {
-        require(validation != GridValidation.MODIFIED)
-        require(unverifiedTimingMismatch == null || validation == GridValidation.UNVERIFIED)
-    }
-    /** Stable method name independent of the legacy source identifier and actual detector. */
-    val method: String get() = if (source == InitialGridSource.ZXING_CPP) "BOUNDARY" else source.name
-    val isUnverified: Boolean get() = validation == GridValidation.UNVERIFIED
-}
-
-/** Verification means the route passed its geometry gate, never that a payload was decoded. */
-enum class GridValidation { VERIFIED, UNVERIFIED, MODIFIED }
-enum class GridDetectionBackend { UNKNOWN, ZXING_CPP, ZXING_JAVA, INTERNAL }
-enum class GridPreprocessing { ORIGINAL, LOCAL_CONTRAST, ADAPTIVE_BINARY }
-data class GridBoundaries(val boundaries: List<ImageQuad>, val backend: GridDetectionBackend)
-
-/**
- * Collects unverified grids offered by every route. The best-scoring offer is usable only when no
- * different grid scores within the same ambiguity margin as verified boundaries; scores are heuristics.
- */
-internal class UnverifiedGrids {
-    class Offer(val estimate: InitialGridEstimate, val score: Double)
-    val offers = mutableListOf<Offer>()
-
-    fun offer(estimate: InitialGridEstimate, score: Double) { offers += Offer(estimate, score) }
-
-    /** The best offer, or null with the competing offer when another grid is within the margin. */
-    fun resolve(): Pair<Offer?, Offer?> {
-        // Two-Finder scores include alignment error and are not comparable with boundary scores.
-        // They may rescue an empty search, never settle a conflict between stronger candidates.
-        val strong = offers.filterNot { it.estimate.source == InitialGridSource.TWO_FINDER }
-        val pool = strong.ifEmpty { offers }
-        val margin = if (strong.isEmpty()) .05 else AMBIGUITY_MARGIN
-        val best = pool.minByOrNull { it.score } ?: return null to null
-        val rival = pool.firstOrNull { it !== best && it.score - best.score < margin &&
-            !sameGrid(it.estimate, best.estimate) }
-        return (if (rival == null) best else null) to rival
-    }
-
-    companion object {
-        const val AMBIGUITY_MARGIN = .03
-
-        /** Same version and every corner, in the same logical order, within half a module. */
-        fun sameGrid(a: InitialGridEstimate, b: InitialGridEstimate): Boolean {
-            if (a.version != b.version) return false
-            val pa = a.moduleCenterQuad.asList(); val pb = b.moduleCenterQuad.asList()
-            val intervals = (16 + 4 * a.version).toDouble()
-            return (0..3).all { k ->
-                val pitch = minOf(pa[k].distanceTo(pa[(k + 1) % 4]), pa[k].distanceTo(pa[(k + 3) % 4])) / intervals
-                pitch.isFinite() && pitch > 0 && pa[k].distanceTo(pb[k]) <= .5 * pitch
-            }
-        }
-    }
-}
-
-// ZXING_CPP is retained as the legacy boundary-route identifier; backend records the actual reader.
-enum class InitialGridSource { ZXING_CPP, PERIODICITY, TWO_FINDER, THREE_FINDER, LOCAL_CONTRAST, PARTIAL_FINDER }
-
 /**
  * Combines externally detected boundaries with the finder-independent periodicity fallback and,
  * when neither applies, three- and two-Finder fallbacks. Every route serves both quick automatic
@@ -155,30 +80,7 @@ object InitialGridEstimator {
         if (verified != null) return verified
         if (tripletExpired == null) additionalGrid()?.let { return it }
         if (unverified == null) return null
-        // Lowest priority: Finders agreed but timing failed. Repair must still verify the result.
-        unverified.offers.removeAll { it.estimate.source == InitialGridSource.TWO_FINDER && !accepts(it.estimate) }
-        val offers = unverified.offers.size
-        trace?.let { t -> unverified.offers.forEach { o -> t.record("UNVERIFIED_GRID", "offer source=${o.estimate.source} " +
-            "version=${o.estimate.version} score=${diagnosticNumber(o.score)} corners=${o.estimate.moduleCenterQuad.asList()}") } }
-        // Separate detections that could not be grouped may be different symbols, as in the verified routes.
-        if (boundaries.size > 1) {
-            trace?.record("UNVERIFIED_GRID", "none reason=MULTIPLE_UNGROUPED_BOUNDARIES count=${boundaries.size} offers=$offers")
-            return null
-        }
-        val (best, rival) = unverified.resolve()
-        if (rival != null) {
-            trace?.record("UNVERIFIED_GRID", "none reason=AMBIGUOUS offers=$offers " +
-                "versions=${listOfNotNull(unverified.offers.minByOrNull { it.score }, rival).map { it.estimate.version }}")
-            return null
-        }
-        // Existing comparable evidence takes precedence; a partial ring may rescue an empty pool,
-        // but must never resolve an ambiguity between existing candidates.
-        val fallback = best?.estimate?.takeIf(accepts) ?: (localUnverified ?: partial).takeIf { unverified.offers.isEmpty() }
-        trace?.record("UNVERIFIED_GRID", if (fallback == null) "none offers=$offers" else
-            "accepted source=${fallback.source} version=${fallback.version} " +
-                "timing=${fallback.unverifiedTimingMismatch?.let(::diagnosticNumber) ?: "unknown"} offers=$offers " +
-                "validation=${fallback.validation} backend=${fallback.backend} preprocessing=${fallback.preprocessing}")
-        return fallback
+        return unverified.select(boundaries.size, accepts, localUnverified ?: partial, trace)
     }
 
     /**

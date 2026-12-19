@@ -104,7 +104,7 @@ async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',ex
         const n=r.matrix.text.split('\\n').length,last=35.5+(n-1)*8,quad=[35.5,35.5,last,35.5,last,last,35.5,last],settings={...r.settings,quad,assigned:true};
         result.candidates=result.candidates.map(c=>({...c,input:r.matrix,settings,quad,automaticScanAssumption:${JSON.stringify(assumption)},automaticScanListExtension:${extension},samplingInverted:false}));
         result.input=r.matrix;result.settings=settings;
-        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,unverifiedInitialGrid:${unverifiedInitialGrid},correctedRetryTimedOut:${correctedRetryTimedOut}};
+        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,unverifiedInitialGrid:${unverifiedInitialGrid},correctedRetryTimedOut:${correctedRetryTimedOut},nextRetry:r.unlimited?null:(${JSON.stringify(failureReason)}==='TIME_LIMIT'||${correctedRetryTimedOut}&&!r.retry)?(r.retry?'UNLIMITED':'EXTENDED'):null};
       }
       self.postMessage({id:data.id,result});
     };self.postMessage({ready:true});`}));

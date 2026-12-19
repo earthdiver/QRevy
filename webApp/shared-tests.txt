@@ -10,6 +10,7 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/core/ExactFormatExclusion
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/FinderCornerAlignmentTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/FinderPlacementRefinementTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/PatternSampleCacheTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoCompletionPolicyTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoFailureReasonTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoListRadiusTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/QuickAutoRecoveryTest.kt
@@ -71,6 +72,7 @@ shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/SymbolExtentTest
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ThinPlateWarpInverseTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ThinPlateWarpTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/TwoFinderGridEstimatorTest.kt
+shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/UnverifiedGridSelectionTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/UniformRegionDetectorTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/WuDecoderTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ImageResamplingTest.kt

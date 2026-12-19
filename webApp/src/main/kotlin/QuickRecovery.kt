@@ -107,12 +107,7 @@ internal object QuickRecovery {
         val result=if(separateRepairBudget||extendedRetry)
             engine.retryLocalContrast(original,image,settings,repairBudget,BrowserInitialGridEstimator::normalizedBoundaries)
         else original
-        return if(result.selected==null&&settings.manualQuad==null&&preparationBudget.stopReason()=="TOTAL_TIME_LIMIT"&&
-            result.failureReason in setOf(null,QuickAutoFailureReason.NO_INITIAL_GRID,QuickAutoFailureReason.TIME_LIMIT)) {
-            val trace=preparationBudget.trace
-            trace?.event("IMPORT_FINISH","failure=TIME_LIMIT stage=INITIAL_GRID")
-            result.copy(failureReason=QuickAutoFailureReason.TIME_LIMIT,diagnosticReport=trace?.report())
-        }else result
+        return QuickAutoCompletionPolicy.completePreparation(result, settings.manualQuad != null, preparationBudget)
     }
 
     fun historyState(saved:PreprocessSettings,attempt:GeometryAttempt,profile:SamplingProfile?):Map<String,Any?> {

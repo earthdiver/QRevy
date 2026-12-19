@@ -18,7 +18,7 @@ import io.github.earthdiver.qrrepair.core.AutomaticScanBudget
 import io.github.earthdiver.qrrepair.core.AutomaticScanTrace
 import io.github.earthdiver.qrrepair.core.QuickAutoRecovery
 import io.github.earthdiver.qrrepair.core.QuickAutoRecoveryResult
-import io.github.earthdiver.qrrepair.core.QuickAutoFailureReason
+import io.github.earthdiver.qrrepair.core.QuickAutoCompletionPolicy
 import io.github.earthdiver.qrrepair.core.ImageQuad
 import io.github.earthdiver.qrrepair.core.LumaImage
 import io.github.earthdiver.qrrepair.core.LocalGridSearch
@@ -229,11 +229,7 @@ internal class ImageImportController(
                     } else null
                 } else null
                 val completed = automatic?.let {
-                    if (it.selected == null && initialization.initialGrid == null && budget.stopReason() == "TOTAL_TIME_LIMIT" &&
-                        it.failureReason in setOf(null, QuickAutoFailureReason.NO_INITIAL_GRID, QuickAutoFailureReason.TIME_LIMIT)) {
-                        trace?.event("IMPORT_FINISH", "failure=TIME_LIMIT stage=INITIAL_GRID")
-                        it.copy(failureReason = QuickAutoFailureReason.TIME_LIMIT, diagnosticReport = trace?.report())
-                    } else it
+                    QuickAutoCompletionPolicy.completePreparation(it, initialization.initialGrid != null, budget)
                 }
                 val result = PreparedImageImport(p, adjusted, initialization.settings.forDetailedEditor(),
                     initialization.initialGrid,

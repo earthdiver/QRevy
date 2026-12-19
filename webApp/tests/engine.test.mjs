@@ -218,6 +218,7 @@ test('sampling rounds luminance and classifies unknown colors from pre-adjustmen
 test('quick repair retains its automatic policy through current QRR and replays the selected input',()=>{
  const matrix=run({action:'demo',text:'AUTOMATIC POLICY',damage:true});
  const r=run({action:'quickRecover',matrix,settings:{version:(matrix.text.split('\n').length-17)/4},firstRun:true});
+ assert.equal(r.automatic.nextRetry,null);
  assert.ok(r.automatic.selectedIndex>=0);assert.equal(r.settings.uniformUnknown,false);
  const c=r.candidates[r.automatic.selectedIndex];assert.equal(c.text,'AUTOMATIC POLICY');
  const h={label:'Quick automatic repair',kind:'AUTO_RECOVERY',matrix:c.input,source:c.input,settings:c.settings,automaticScanAssumption:c.automaticScanAssumption,automaticScanListExtension:c.automaticScanListExtension,samplingInverted:c.samplingInverted};

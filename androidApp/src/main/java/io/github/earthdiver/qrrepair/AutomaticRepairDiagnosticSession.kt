@@ -14,8 +14,8 @@ import io.github.earthdiver.qrrepair.core.QuickAutoRecovery
 import io.github.earthdiver.qrrepair.core.QuickAutoRecoveryResult
 import io.github.earthdiver.qrrepair.core.QuickAutoFailureReason
 import io.github.earthdiver.qrrepair.core.AutoRecoveryResult
-
-internal enum class QuickAutoRetryMode { EXTENDED, UNLIMITED }
+import io.github.earthdiver.qrrepair.core.QuickAutoRetryMode
+import io.github.earthdiver.qrrepair.core.QuickAutoCompletionPolicy
 
 /** Keeps the original automatic input, independent of later detailed-editor changes. */
 internal class AutomaticRepairDiagnosticSession(
@@ -44,8 +44,7 @@ internal class AutomaticRepairDiagnosticSession(
      * bounded retry: the retry without time limits does not repeat it.
      */
     fun offeredRetry(reason: QuickAutoFailureReason, correctedRetryTimedOut: Boolean): QuickAutoRetryMode? =
-        nextRetry?.takeIf { reason == QuickAutoFailureReason.TIME_LIMIT ||
-            correctedRetryTimedOut && it == QuickAutoRetryMode.EXTENDED }
+        QuickAutoCompletionPolicy.offeredRetry(nextRetry, reason, correctedRetryTimedOut)
 
     /** One bounded attempt, then one unlimited attempt; both reuse completed geometry. */
     fun extend(trace: AutomaticScanTrace, stopped: () -> Boolean,
@@ -61,7 +60,7 @@ internal class AutomaticRepairDiagnosticSession(
                 QuickAutoRecovery().retryLocalContrast(original, input, saved, budget, InitialGridDetection::normalizedBoundaries)
             }): Extension {
         val mode = checkNotNull(nextRetry) { "Automatic retry sequence is complete" }
-        nextRetry = if (mode == QuickAutoRetryMode.EXTENDED) QuickAutoRetryMode.UNLIMITED else null
+        nextRetry = mode.next
         val bounded = mode == QuickAutoRetryMode.EXTENDED
         val budget = AutomaticScanBudget.forRetry(stopRequested = stopped, clockMillis = clockMillis,
             trace = trace, timeLimitsEnabled = bounded)

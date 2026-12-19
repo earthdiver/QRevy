@@ -23,7 +23,7 @@ async function setup(page,candidateCount,missingGrid=false){
   result.candidates=Array.from({length:${candidateCount}},(_,i)=>({...result.candidates[0],input:matrix,settings:{...trialSettings,confirmedPolarity:i?'NORMAL':'INVERTED'},quad:trialSettings.quad,automaticScanAssumption:'NONE',automaticScanListExtension:1,samplingInverted:!i}));
   result.input=matrix;result.settings=trialSettings;result.automaticScanAssumption='NONE';result.samplingInverted=true;
   result.editorInput={...matrix,text:matrix.text.replace(/[01]/g,'?'),sources:'0'.repeat(n*n)};result.editorSettings=editorSettings;
-  result.automatic={selectedIndex:-1,failureReason:'TIME_LIMIT',report:'Controlled image timeout'};
+  result.automatic={selectedIndex:-1,failureReason:'TIME_LIMIT',report:'Controlled image timeout',nextRetry:r.unlimited?null:r.retry?'UNLIMITED':'EXTENDED'};
   self.postMessage({id:data.id,result});
  };self.postMessage({ready:true});`}));
  await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();

@@ -22,6 +22,7 @@ import io.github.earthdiver.qrrepair.core.RecoverySelectionIdentity
 import io.github.earthdiver.qrrepair.core.SamplingProfile
 import io.github.earthdiver.qrrepair.core.AutomaticScanAssumption
 import io.github.earthdiver.qrrepair.core.QuickAutoRecovery
+import io.github.earthdiver.qrrepair.core.QuickAutoRetryMode
 import io.github.earthdiver.qrrepair.core.hasOnlyErasedTextEdits
 import io.github.earthdiver.qrrepair.core.QuickAutoRecoveryResult
 import io.github.earthdiver.qrrepair.core.AutoRecoveryResult
