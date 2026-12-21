@@ -76,7 +76,7 @@ class MatrixSampler(
     }
 
     private fun sampleProfile(geometry: GridGeometry, requested: SamplingProfile): Pair<QrMatrix, SamplingStats> {
-        return sampleObserved(geometry, requested, GridThresholdEstimator.observe(image, geometry, requested.inverted))
+        return sampleObserved(geometry, requested, observeModules(image, geometry, requested))
     }
 
     internal fun sampleObserved(
@@ -84,7 +84,9 @@ class MatrixSampler(
     ): Pair<QrMatrix, SamplingStats> {
         val settings = requested.settings
         val pair = if (settings.automaticThresholds) {
-            GridThresholdEstimator.estimate(image, geometry, requested.inverted, observations)
+            // Blur-corrected darkness is calibrated on fixed cells; the image histogram does not apply.
+            if (settings.blurCorrection) BlurCorrectedSampling.AUTOMATIC_THRESHOLDS
+            else GridThresholdEstimator.estimate(image, geometry, requested.inverted, observations)
                 ?: requested.provisionalThresholds
         } else ThresholdPair(settings.blackMax, settings.whiteMin)
         val effective = requested.copy(settings = settings.copy(blackMax = pair.blackMax, whiteMin = pair.whiteMin))

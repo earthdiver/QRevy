@@ -146,7 +146,7 @@ internal class DistortionPreviewState(private val lmOnly: Boolean = false) {
         val detector = CurvedGridDetector(image, profile, stopRequested = { !isCurrent(request) })
         val candidates = detector.candidates(base).distinct().sortedBy { quickGeometryScore(image, it, profile) }
             .map { geometry ->
-                val observations = GridThresholdEstimator.observe(image, geometry, profile.inverted) { !isCurrent(request) }
+                val observations = observeModules(image, geometry, profile) { !isCurrent(request) }
                 val matrix = MatrixSampler(image, profile).sampleObserved(geometry, profile, observations).first
                 geometry to rankingUnknownCount(matrix, geometry.version)
             }.sortedBy { it.second }.map { it.first }

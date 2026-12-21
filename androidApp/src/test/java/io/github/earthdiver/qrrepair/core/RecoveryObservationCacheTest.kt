@@ -8,9 +8,9 @@ class RecoveryObservationCacheTest {
     private fun image(value: Int = 100) = LumaImage(100, 100, IntArray(10000) { value })
     private val settings = PreprocessSettings(blackMax = 110, whiteMin = 160, photographicSource = true)
     private var reads = 0
-    private fun cache(limit: Long = 2L * 1024 * 1024) = RecoveryObservationCache(limit) { image, geometry, inverted, stopped ->
+    private fun cache(limit: Long = 2L * 1024 * 1024) = RecoveryObservationCache(limit) { image, geometry, profile, stopped ->
         reads++
-        GridThresholdEstimator.observe(image, geometry, inverted, stopped)
+        GridThresholdEstimator.observe(image, geometry, profile.inverted, stopped)
     }
     private fun assertMatrix(expected: QrMatrix, actual: QrMatrix) {
         for (y in 0 until expected.dimension) for (x in 0 until expected.dimension) {
@@ -76,10 +76,10 @@ class RecoveryObservationCacheTest {
         assertEquals(3, reads)
         var interrupted = false
         var attempts = 0
-        val cancellable = RecoveryObservationCache { input, grid, inverted, stopped ->
+        val cancellable = RecoveryObservationCache { input, grid, profile, stopped ->
             attempts++
             if (attempts == 1) interrupted = true
-            GridThresholdEstimator.observe(input, grid, inverted, stopped)
+            GridThresholdEstimator.observe(input, grid, profile.inverted, stopped)
         }
         val input = image()
         val run = cancellable.sampler(input) { if (interrupted) throw RecoveryCancelledException() }

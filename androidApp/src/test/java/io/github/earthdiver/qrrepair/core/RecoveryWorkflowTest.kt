@@ -160,8 +160,8 @@ class RecoveryWorkflowTest {
             formatConstraint = QrFormatConstraint(com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L, qr.maskPattern),
             manualQuad = ImageQuad(PointD(first, first), PointD(last, first), PointD(last, last), PointD(first, last)))
         var reads = 0
-        val workflow = RecoveryWorkflow(RecoveryEngine(), RecoveryObservationCache { input, grid, inverted, stopped ->
-            reads++; GridThresholdEstimator.observe(input, grid, inverted, stopped)
+        val workflow = RecoveryWorkflow(RecoveryEngine(), RecoveryObservationCache { input, grid, profile, stopped ->
+            reads++; GridThresholdEstimator.observe(input, grid, profile.inverted, stopped)
         })
         fun run(input: PreprocessSettings) = workflow.run(source, input, RecoveryRetentionBudget())
         assertEquals("CACHE", run(original).entries.single().candidate.text)

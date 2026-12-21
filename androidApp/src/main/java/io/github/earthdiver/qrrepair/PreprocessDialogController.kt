@@ -163,6 +163,10 @@ internal class PreprocessDialogController(
             text = ui("局所コントラスト補正した画像からセルを読み取る", "Read cells from a locally contrast-adjusted image")
             isChecked = preprocessSettings.localContrastSampling
         }
+        val blurCorrection = CheckBox(this).apply {
+            text = ui("ぼけを推定・補正したセルの濃さから読み取る", "Read cells from blur-corrected module darkness")
+            isChecked = preprocessSettings.blurCorrection
+        }
         val lmCorrection = CheckBox(this).apply {
             text = ui("LM法で格子を補正", "Correct grid using LM")
             isChecked = editor.lmEnabled
@@ -246,6 +250,7 @@ internal class PreprocessDialogController(
             useUniformRegions = useUniformRegions.isChecked,
             decideShiftSensitiveCells = decideShiftSensitiveCells.isChecked,
             localContrastSampling = localContrastSampling.isChecked,
+            blurCorrection = blurCorrection.isChecked,
             version = version.progress + 1,
             lockCorners = true,
             lockVersion = true,
@@ -352,6 +357,10 @@ internal class PreprocessDialogController(
             invalidateSamplingPreview(); refreshLabels()
             noteDraftChange("local-contrast-sampling", ui("局所コントラスト補正した読み取りを変更", "Changed locally contrast-adjusted reading"),
                 if (checked) "ON" else "OFF")
+        }
+        blurCorrection.setOnCheckedChangeListener { _, checked ->
+            invalidateSamplingPreview(); refreshLabels()
+            noteDraftChange("blur-correction", ui("ぼけ補正を変更", "Changed blur correction"), if (checked) "ON" else "OFF")
         }
         allowFixedCorrections.setOnCheckedChangeListener { _, checked ->
             refreshClassificationMatrix()
@@ -1008,6 +1017,7 @@ internal class PreprocessDialogController(
             useUniformRegions = useUniformRegions,
             decideShiftSensitiveCells = decideShiftSensitiveCells,
             localContrastSampling = localContrastSampling,
+            blurCorrection = blurCorrection,
             scrollContentFooter = formatControls.view,
             actions = BasicSettingsPageActions(
                 estimateGrid = ::estimateGrid,

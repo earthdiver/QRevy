@@ -4,6 +4,7 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/PreRecoveryDataPageTest.k
 androidApp/src/test/java/io/github/earthdiver/qrrepair/RecoveryDataDisplayStateTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/AutomaticExactRecoveryTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/AutomaticExactSpaceTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/core/BlurCorrectionRecoveryTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/CurvedTimingPolarityTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/DetailedGeometrySequenceTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/ExactFormatExclusionTest.kt
@@ -31,6 +32,7 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/session/SessionSchemaFixt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/session/TentativeSessionCodecTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/BlockCandidateRevisionTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/BlockDerivationRetentionTest.kt
+shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/BlurAwareReadoutTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/FinderAnchoredPeriodicityTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/FinderDetectorRegressionTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/GridGeometryCornerEditTest.kt

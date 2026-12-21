@@ -24,7 +24,7 @@ internal fun geometryRankingUnknownCount(
     profile: SamplingProfile,
     stopped: () -> Boolean,
 ): Int {
-    val observations = GridThresholdEstimator.observe(image, geometry, profile.inverted, stopped)
+    val observations = observeModules(image, geometry, profile, stopped)
     val matrix = MatrixSampler(image, profile).sampleObserved(geometry, profile, observations).first
     return imageUnknownCountForGeometryRanking(matrix, geometry.version)
 }

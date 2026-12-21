@@ -2,6 +2,7 @@ package io.github.earthdiver.qrrepair.session
 
 import io.github.earthdiver.qrrepair.core.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -412,6 +413,29 @@ class RecoverySessionCodecTest {
         assertTrue(runCatching { QrMatrix(177) }.isSuccess)
         assertTrue(runCatching { QrMatrix(181) }.isFailure)
         assertTrue(runCatching { QrMatrix(23) }.isFailure)
+    }
+
+    @Test fun blurCorrectionRoundTripsAndOlderSessionsDefaultOff() {
+        val quad = ImageQuad(PointD(1.0, 2.0), PointD(81.0, 2.0), PointD(81.0, 82.0), PointD(1.0, 82.0))
+        for (settings in listOf(PreprocessSettings(blurCorrection = true),
+            PreprocessSettings(blurCorrection = true, manualQuad = quad, manualCorners = mapOf(1 to PointD(81.5, 2.5))))) {
+            val original = settingsPayload(settings)
+            val bytes = RecoverySessionCodec.encode(original)
+            assertEquals(original, RecoverySessionCodec.decode(bytes))
+            for (version in listOf(42, 43, 44, 45)) {
+                val older = RecoverySessionCodec.decode(SessionSchemaFixtures.downgrade(bytes, version))
+                    .historyEntries.single().snapshot.preprocessSettings!!
+                assertEquals(false, older.blurCorrection)
+                if (version >= SessionSchemaFixtures.MANUAL_CORNER_SCHEMA) assertEquals(settings.manualCorners, older.manualCorners)
+            }
+        }
+        val off = QrrContainerCodec.decode(RecoverySessionCodec.encode(settingsPayload(PreprocessSettings()))).bytes
+        val on = QrrContainerCodec.decode(RecoverySessionCodec.encode(settingsPayload(PreprocessSettings(blurCorrection = true)))).bytes
+        val flag = off.indices.single { off[it] != on[it] }
+        off[flag] = 2
+        assertThrows(RecoverySessionCodec.CorruptSessionException::class.java) {
+            RecoverySessionCodec.decode(QrrContainerCodec.encode { it.write(off) })
+        }
     }
 
     @Test fun manualCornersRoundTripAndOlderSessionsHaveNone() {

@@ -7,7 +7,7 @@ internal object ImageRecovery {
     private val workflow=RecoveryWorkflow(RecoveryEngine()) { image,check ->
         { grid,profile ->
             check()
-            val observations=GridThresholdEstimator.observe(image,grid,profile.inverted){check();false}
+            val observations=observeModules(image,grid,profile){check();false}
             check()
             MatrixSampler(image,profile).sampleObserved(grid,profile,observations)
         }

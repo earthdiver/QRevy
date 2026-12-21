@@ -5,11 +5,11 @@ import java.security.MessageDigest
 /** Bounded, in-memory image observations; edits, classifications and decoder results are never cached. */
 internal class RecoveryObservationCache(
     private val limitBytes: Long = 2L * 1024 * 1024,
-    private val observe: (LumaImage, GridGeometry, Boolean, () -> Boolean) -> Array<ModuleObservation?> =
-        GridThresholdEstimator::observe,
+    private val observe: (LumaImage, GridGeometry, SamplingProfile, () -> Boolean) -> Array<ModuleObservation?> =
+        ::observeModules,
 ) {
     private data class ImageKey(val width: Int, val height: Int, val digest: List<Byte>)
-    private data class GridKey(val geometry: GridGeometry, val inverted: Boolean)
+    private data class GridKey(val geometry: GridGeometry, val inverted: Boolean, val blurCorrection: Boolean)
     private class Entries {
         val values = LinkedHashMap<GridKey, Array<ModuleObservation?>>(16, .75f, true)
         var bytes = 0L
@@ -40,9 +40,9 @@ internal class RecoveryObservationCache(
         }
         return { geometry, profile ->
             check()
-            val gridKey = GridKey(geometry, profile.inverted)
+            val gridKey = GridKey(geometry, profile.inverted, profile.settings.blurCorrection)
             val observations = synchronized(current) {
-                current.values[gridKey] ?: observe(image, geometry, profile.inverted) { check(); false }.also { values ->
+                current.values[gridKey] ?: observe(image, geometry, profile) { check(); false }.also { values ->
                     check() // Never retain partial/cancelled observations.
                     val bytes = cost(geometry)
                     if (bytes <= limitBytes) {

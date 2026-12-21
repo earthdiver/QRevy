@@ -82,7 +82,7 @@ Quick automatic repair, detailed analysis and **Estimate grid automatically** fi
 
 Initial sampling uses the original image. If a fresh quick import or the 20-second extended retry selects no candidate, it can spend the remaining repair time estimating a grid and sampling cells on a locally contrast-adjusted image. See [Image correction and trial order](#image-correction-and-trial-order) for the procedure and selection checks. It cannot change the editable image or consume a separate extension. A manual extension starts from the original image and its saved settings. The recorded origin distinguishes the grid method, reader and preprocessing. Editing corners or changing version invalidates the original verification.
 
-If verified routes fail, quick automatic repair and detailed analysis can both use an **unverified grid** as a starting point. A boundary or three Finders can supply a grid with up to 35% timing mismatch. If none is available, two Finders with supporting timing and alignment or separator evidence can also supply a proposal. Near ties between different grids and multiple ungrouped boundaries prevent selection. Unverified proposals do not assign Finder roles or polarity, never set the automatic crop, and do not relax any repair checks. Detailed analysis retains the proposed version and adjustable corners, including after a quick repair or retry. Confirm the orientation before repairing.
+If verified routes fail, quick automatic repair and detailed analysis can both use an **unverified grid** as a starting point. A boundary or three Finders can supply a grid with up to 35% timing mismatch. If none is available, two Finders with supporting timing and alignment or separator evidence can also supply a proposal. Near ties between different grids and multiple ungrouped boundaries prevent selection. When the only ZXing-C++ boundary passes the Finder and separator checks but its timing pattern does not (up to 45% mismatch), and strong blur explains its Finder, separator and timing patterns (a Gaussian blur of at least σ 0.4 modules or a shake of at least 1.0 module, with a residual ratio below 0.75; see [Blur correction](#blur-correction)), it is retained as a last-resort unverified grid. The remaining verified routes still run; the blur proposal is used only when no ordinary proposal remains and does not resolve ambiguity between other grids. Blur turns alternating timing modules gray. Unverified proposals do not assign Finder roles or polarity, never set the automatic crop, and do not relax any repair checks. Detailed analysis retains the proposed version and adjustable corners, including after a quick repair or retry. Confirm the orientation before repairing.
 
 Ordinary grid candidates use a projective transformation to map the four corners to cell positions in the image. This models a flat surface viewed at an angle. The optional distortion candidates described below add non-rigid displacement for curved surfaces.
 
@@ -195,6 +195,20 @@ Enabling the option to treat colored areas as unknown marks cells belonging to a
 | Shadows | Each cell is compared with nearby ordinary cells, so shadows and uneven lighting that clearly differ from the covered area stay readable. A shadow with the same brightness as the covered area cannot be distinguished. |
 
 Brightness is used only to decide which cells become `?`; thresholds and color groups are unchanged. Manual edits, including fixed cells, take precedence over these marks.
+
+### Blur correction
+
+**Read cells from blur-corrected module darkness** reads defocused or shaken photographs whose small cells look gray. Near the symbol, the image is modeled as an illumination plane plus a blurred map of module darkness that includes a light margin of two modules. The image is reduced to at most 6 pixels per module and at most 160,000 working pixels.
+
+| Step | Detail |
+| --- | --- |
+| Blur shape | Six Gaussian blurs (σ 0.15–1.0 modules) and 60 motion blurs (0.75–3.25 modules, every 15°) are compared at 3 pixels per module, using only pixels determined by fixed cells (Finder, separator, timing and alignment patterns; the dark module is left out so that the cells are symmetric under transposition). All compared shapes and their local refinements use one common pixel set, excluding pixels affected by unknown cells under any of their footprints. The sharp baseline uses that same set. The best shape and its neighbors are compared again at working resolution. |
+| Darkness | Damped least squares (CGLS, damping 0.03, 40 iterations) solves each cell's darkness and the illumination plane. Fixed cells calibrate darkness so that light cells are 0 and dark cells are 1. |
+| Refinement (twice) | The 0/1 estimate is blurred again and compared with the image. The four grid corners are adjusted by Gauss–Newton (at most 1.5 modules in total), the blur among nearby shapes, and darkness is solved again from the previous solution. |
+
+Darkness d is reported as brightness 255(1−d) and classified with the ordinary thresholds; automatic thresholds are 64 and 191. When the model cannot be applied, for example when the working-pixel limit would leave fewer than 2.5 pixels per module, all cells are `?`. A curved grid is read through its four-corner projective approximation. The model assumes the same blur across the symbol, so blur from rotation or forward movement during the exposure, curved surfaces and occlusions are outside it. Readings are image estimates.
+
+The model-based inversion and the alternating refinement were informed by Zeng et al., “Decoding Motion-Blurred QR Codes: Motion-Parameter Error Tolerance and Model-Based Recovery” (arXiv:2610.34788), and are implemented independently.
 
 ## 3. From format information to RS blocks
 
@@ -564,6 +578,17 @@ Each promising grid is tried in this order:
 6. On the same grids, add image-derived temporary erasures and list decoding without tentative assignments.
 
 Each trial may continue until the overall repair allowance ends or the user cancels.
+
+Blurred images also get a blur-corrected reading ([Blur correction](#blur-correction)). It is tried on each of the two highest-ranked orientations after step 2, on the LM-corrected grid in step 3, and on each remaining orientation after its decoding. First, the blur shape is estimated on fixed patterns. The reading follows only when all of the following hold:
+
+- The blur is at least σ 0.25 modules for a Gaussian, or at least 0.7 modules for motion.
+- It explains the fixed patterns better than a sharp image: the residual ratio is below 0.95.
+- The grid is read in the orientation whose fixed patterns fit best among its eight orientations (within 5%), compared with the selected blur. When the current orientation is not that one, the best orientation is read at once instead of at its turn. A transposed orientation fits them equally and is also read.
+- A short preview at 3 pixels per module (20 iterations, one corner refinement) leaves a fixed-cell darkness error below 0.10. This is a screening condition for attempting the full reading, not proof of successful decoding.
+
+Within one run, only an identical grid reuses its blur estimate, orientation comparison and preview, and is not read again. Any corner refinement gets fresh evidence, including after an unsuccessful preview. Its transpose reuses them as well, and its reading is the transposed module darkness; only decoding is repeated.
+
+During the retry on a locally contrast-adjusted copy, blur is estimated and read on the original photograph, and the reading is recorded without local contrast correction. The darkness is classified at three unknown bands, with thresholds 89/166, 64/191 and 38/217. Each band is decoded like any other trial. A candidate is selected when it is the sole reportable candidate of at least one band and no band reports a different candidate. Bands fail in different ways: narrow bands keep a few confidently wrong cells, which breaks calculations that trust every read bit, and wide bands leave too many unknown cells. Detailed analysis then opens with **Read cells from blur-corrected module darkness** ON and the thresholds of a reporting band. The 64/191 band is preferred, which keeps automatic thresholds ON.
 
 The local contrast correction in stage 4 normalizes each pixel by the brightness around it, within a square whose radius is 1/18 of the shorter image side. On the corrected image, cells whose reading changes under small sampling shifts are estimated from their center brightness. Selection checks are unchanged. The result replaces the original only when it confirms a candidate; otherwise the original candidates are kept. When it confirms a candidate, detailed analysis opens with **Read cells from a locally contrast-adjusted image** and **Estimate cells that change with position as 0/1 from their center brightness** ON so that it can reproduce the same reading. The editable image is unchanged.
 

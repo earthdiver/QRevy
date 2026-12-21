@@ -45,13 +45,21 @@ ZXing-backed QR version/format/block interleave and final payload decode remain 
 - Compile shared recovery sources in place; avoid introducing additional copies.
 - The four browser variants in `webApp/src/main/kotlin/overrides` are checked against their originals before compilation. Preserve their charset and memory-budget adaptations when synchronizing changes.
 - After changing reused Android UI text, regenerate browser labels with `cd webApp && python3 -B scripts/extract-ui-strings.py` and review the generated file.
-- Files listed in the browser source/test allowlists, the four browser-variant originals, and the shared Java decoder directory require full validation, including otherwise app-scoped presenters and session codecs.
+- Behavior changes to files listed in the browser source/test allowlists, the four browser-variant originals, and the shared Java decoder directory require full validation, including otherwise app-scoped presenters and session codecs. Apply the documentation/comment exception below when executable behavior is unchanged.
 - Install Playwright browsers once with `cd webApp && npm ci --ignore-scripts && npx playwright install --with-deps webkit chromium firefox`. Browser tests manage their own server on port 4175 (`QREVY_TEST_PORT` overrides it).
 - `scripts/check-web.sh`, `npm run build:engine`, `npm run build`, and `npm run test:browser` share one lock per checkout. `scripts/check-web.sh` holds it from dependency installation through result publication, and nested calls inside it run under that lock. While one holds the lock, another in the same checkout stops before changing files; do not run `npm ci` there by hand meanwhile. Separate worktrees run independently but need distinct `QREVY_TEST_PORT` values.
 - PWA sessions use browser storage. Android backup restrictions remain enforced in the Android app; browser privacy documentation describes its separate storage guarantees.
 
 ## Required checks before completing a code change
-Choose checks by the complete change set, including callers and shared test fixtures. Use the change-check script for local validation (Python 3.10+):
+Choose checks by the semantic impact of the complete change set, including callers and shared test fixtures. The following exceptions take precedence over path-based classifications and the final-validation command below:
+
+- For prose-only documentation changes, including bundled PWA guides, privacy/license documents, and notices, check whitespace, content, links, and paired translations. Do not run engine builds, Android checks, or the complete browser suite solely because the document is bundled. If links or packaging change, add only the relevant link, packaging, or rendering checks.
+- For source-comment-only changes, review the diff and whitespace. Do not rebuild or rerun runtime tests when executable code is unchanged. This exception excludes annotations, compiler/tool directives, generated inputs, and comments consumed by tools.
+- After a successful validation of the implementation, subsequent documentation/comment-only edits do not require repeating that validation, even if the validated implementation is still uncommitted or appears in the branch diff. Record the earlier successful run and review the subsequent delta. If that delta or the earlier coverage cannot be established, investigate before choosing checks.
+- For changes to this file alone, check whitespace and consistency with the validation policy and scripts. Run script regression tests only when script behavior or its tests change.
+- The change-check script is a conservative path-based selector. Inspect its dry-run output; when it over-selects solely for the exceptions above, run the relevant checks directly and explain the scope. Do not modify files or test receipts to manufacture cache reuse.
+
+For changes outside those exceptions, use the change-check script for local validation (Python 3.10+):
 
 ```bash
 python3 -B scripts/check-changes.py --dry-run
@@ -62,21 +70,21 @@ By default, this includes staged, unstaged, and untracked changes relative to `H
 
 | Changed area | Required local checks |
 | --- | --- |
-| Root/docs/iOS/template Markdown or `webApp/README.md` / `webApp/README.ja.md` only, excluding this file and the bundled root `NOTICE.md` | Whitespace checks; review content, links, and paired translations |
+| Prose-only documentation or ordinary source comments, in any directory | Apply the documentation/comment exceptions above |
 | Android application/UI/session Kotlin or display resources, including their UI/session tests, excluding browser-shared paths | All Android unit tests except the two exhaustive geometry studies, lint, and debug build |
 | Android-only recovery Kotlin, core tests, test resources, manifest/XML rules, or app build/ProGuard configuration | All Android unit tests including both exhaustive geometry studies, lint, and debug build; no browser checks |
-| This file (`AGENTS.md`) only, optionally with documentation | Whitespace checks and script regression tests; review consistency with the validation scripts |
-| PWA-only sources, assets, tests, scripts, vendored ZXing, app build/npm/Playwright configuration, or bundled PWA documents | `scripts/check-web.sh`: browser JVM tests, engine generation, static build, Node tests, and all Playwright projects; no Android checks |
+| This file (`AGENTS.md`) only, optionally with documentation | Whitespace checks; review consistency with the validation scripts; script regression tests only if scripts or their tests change |
+| PWA-only sources, assets, tests, scripts, vendored ZXing, app build/npm/Playwright configuration, or document packaging/rendering behavior | `scripts/check-web.sh`: browser JVM tests, engine generation, static build, Node tests, and all Playwright projects; no Android checks |
 | Shared test sources or fixtures only, excluding browser-shared paths | Shared JVM tests |
-| Shared production code, browser-shared paths, browser source/test allowlists, repository-wide build/dependency/CI configuration, validation scripts, bundled root `NOTICE.md`, or unclassified files | Full checks |
+| Shared production code, browser-shared paths, browser source/test allowlists, repository-wide build/dependency/CI configuration, validation scripts, or unclassified executable files | Full checks |
 
-Mixed changes combine the required checks; any full-check path makes the entire run full. The app scope retains session compatibility, source-image integrity, manual-edit, and ordinary geometry tests, including 48 default-width recovery cases. It excludes only the exhaustive displacement sweep and expanded width/rotation study. Use `--full` whenever the semantic impact exceeds the path classification. New source areas require full checks until their dependencies are reviewed.
+After applying the documentation/comment exceptions, mixed changes combine the required checks; any remaining full-check path makes the entire run full. The app scope retains session compatibility, source-image integrity, manual-edit, and ordinary geometry tests, including 48 default-width recovery cases. It excludes only the exhaustive displacement sweep and expanded width/rotation study. Use `--full` whenever the semantic impact exceeds the path classification. New source areas require full checks until their dependencies are reviewed.
 
 Platform ownership follows dependencies, not just directory names. Browser-shared inputs include `webApp/shared-sources.txt` and `webApp/shared-tests.txt` entries, the Android originals checked by `webApp/scripts/check-source-overrides.mjs`, and `androidApp/src/main/java/com/google/zxing/qrcode/decoder/`. Changes to these inputs validate both platforms. Android-only changes that regenerate browser labels also require browser checks through the generated file. PWA-only build settings belong to the independent `webApp` Gradle build; root build settings and validation selectors still require full checks.
 
 For intermediate feedback, `python3 -B scripts/check-changes.py --quick` runs the development checks even on a clean tree, omitting only the expanded width/rotation study. It keeps the displacement sweep, the 48 default-width cases, and all other checks. It cannot be combined with `--full` and does not satisfy final validation.
 
-Before handing off a change, run final validation without `--quick` against the branch the change will merge into, usually `main`:
+Before handing off an implementation change that has not already passed the required validation, run final validation without `--quick` against the branch the change will merge into, usually `main`. The documentation/comment exceptions above still apply:
 
 ```bash
 python3 -B scripts/check-changes.py --base main
@@ -100,7 +108,7 @@ Local browser validation reuse:
 - Temporary exception for WebKit bug 325840: under load, WebKit can cancel the first navigation to the COOP-protected app, so `page.goto` never completes and a longer timeout cannot help. When a complete run fails only with at most three WebKit `page.goto` timeouts waiting for `load`, each of those tests is rerun once, individually, and the run passes only if every rerun passes. Retried tests are reported and listed in the receipt. Any other failure keeps the run failed. Remove this exception once a Playwright release ships the WebKit fix.
 - Unexplained skips, missing results, other retries, and global errors do not certify units. Partial receipts are published only after the test process exits, so a hard kill before report completion cannot checkpoint that invocation. The checkout lock is released only after every supervised process has exited.
 - Timing reports alongside browser JSON reports record per-project navigation/action p95 and maximum durations. Test, navigation, action, assertion, and server budgets can be configured independently with `QREVY_TEST_TIMEOUT_MS`, `QREVY_NAVIGATION_TIMEOUT_MS`, `QREVY_ACTION_TIMEOUT_MS`, `QREVY_EXPECT_TIMEOUT_MS`, and `QREVY_SERVER_TIMEOUT_MS`; the total test budget still bounds its actions. Do not shorten budgets or add retries without timing evidence.
-- Bundled PWA privacy and license documents require browser checks rather than documentation-only checks.
+- Prose-only edits to bundled PWA privacy and license documents use the documentation checks above. Changes to their loading, rendering, packaging, or access controls require the relevant browser checks.
 
 For release-affecting changes, run full development validation and also:
 

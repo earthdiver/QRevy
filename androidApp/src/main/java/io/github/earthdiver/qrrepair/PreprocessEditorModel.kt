@@ -255,7 +255,7 @@ internal class PreprocessEditorModel(
     private fun observationInput(controls: PreprocessControlSnapshot, grid: PreprocessGeometrySnapshot): PreRecoveryPreviewSampler.ObservationInput? {
         val input = previewInput(controls, grid) ?: return null
         val geometry = correction.selected?.takeIf { correction.matches(input) } ?: input.base
-        return PreRecoveryPreviewSampler.ObservationInput(input.image, geometry, input.profile.inverted)
+        return PreRecoveryPreviewSampler.ObservationInput.of(input.image, geometry, input.profile)
     }
 
     fun invalidateSampling() {
@@ -263,9 +263,12 @@ internal class PreprocessEditorModel(
         samplingFailed = false
     }
 
+    /** Curved grids and blur correction are too slow to observe on the UI thread. */
+    private fun PreRecoveryPreviewSampler.ObservationInput.observesAsynchronously() = geometry.warp != null || blurCorrection
+
     fun requestObservations(controls: PreprocessControlSnapshot, grid: PreprocessGeometrySnapshot): ObservationRequest? {
         val input = observationInput(controls, grid)
-        if (input?.geometry?.warp == null) {
+        if (input == null || !input.observesAsynchronously()) {
             invalidateSampling()
             return null
         }
@@ -276,7 +279,7 @@ internal class PreprocessEditorModel(
     }
 
     fun calculateObservations(request: ObservationRequest): Array<ModuleObservation?> = request.input.let {
-        GridThresholdEstimator.observe(it.image, it.geometry, it.inverted) { observationRequest !== request }
+        it.observe { observationRequest !== request }
     }
 
     fun acceptObservations(request: ObservationRequest, result: Result<Array<ModuleObservation?>>): Boolean {
@@ -288,14 +291,14 @@ internal class PreprocessEditorModel(
 
     fun samplingReady(controls: PreprocessControlSnapshot, grid: PreprocessGeometrySnapshot): Boolean {
         val input = observationInput(controls, grid) ?: return true
-        return input.geometry.warp == null || sampler.hasObservations(input)
+        return !input.observesAsynchronously() || sampler.hasObservations(input)
     }
 
     fun sample(controls: PreprocessControlSnapshot, grid: PreprocessGeometrySnapshot): Preview? {
         val input = previewInput(controls, grid) ?: return null
         val geometry = correction.selected?.takeIf { correction.matches(input) } ?: input.base
-        if (geometry.warp != null && !sampler.hasObservations(
-                PreRecoveryPreviewSampler.ObservationInput(input.image, geometry, input.profile.inverted))) return null
+        val observation = PreRecoveryPreviewSampler.ObservationInput.of(input.image, geometry, input.profile)
+        if (observation.observesAsynchronously() && !sampler.hasObservations(observation)) return null
         val (matrix, stats) = sampler.sample(input.image, geometry, input.profile, grid.logicalGridAssigned)
         return Preview(geometry, matrix, input.profile, stats)
     }

@@ -4,7 +4,17 @@ import io.github.earthdiver.qrrepair.core.*
 
 /** Owns one preview's observation cache; every caller receives an independently editable matrix. */
 internal class PreRecoveryPreviewSampler {
-    data class ObservationInput(val image: LumaImage, val geometry: GridGeometry, val inverted: Boolean)
+    data class ObservationInput(val image: LumaImage, val geometry: GridGeometry, val inverted: Boolean,
+        val blurCorrection: Boolean = false) {
+        fun observe(stopRequested: () -> Boolean): Array<ModuleObservation?> = if (blurCorrection)
+            BlurCorrectedSampling.observe(image, geometry, inverted, stopRequested)
+        else GridThresholdEstimator.observe(image, geometry, inverted, stopRequested)
+
+        companion object {
+            fun of(image: LumaImage, geometry: GridGeometry, profile: SamplingProfile) = ObservationInput(image, geometry,
+                profile.inverted, profile.settings.blurCorrection)
+        }
+    }
 
     private var sampledImage: LumaImage? = null
     private var sampledGeometry: GridGeometry? = null
@@ -32,10 +42,8 @@ internal class PreRecoveryPreviewSampler {
             automaticThresholds = logicalGridAssigned,
         )) else requested
         if (sampledResult == null || sampledImage !== image || sampledGeometry != geometry || sampledProfile != profile) {
-            val input = ObservationInput(image, geometry, profile.inverted)
-            if (!hasObservations(input)) {
-                acceptObservations(input, GridThresholdEstimator.observe(image, geometry, profile.inverted, stopRequested))
-            }
+            val input = ObservationInput.of(image, geometry, profile)
+            if (!hasObservations(input)) acceptObservations(input, input.observe(stopRequested))
             if (stopRequested()) throw RecoveryCancelledException()
             sampledResult = MatrixSampler(image, profile).sampleObserved(geometry, profile, requireNotNull(observations))
             sampledImage = image

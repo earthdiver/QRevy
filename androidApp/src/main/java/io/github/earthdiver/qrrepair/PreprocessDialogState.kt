@@ -19,6 +19,7 @@ internal data class PreprocessControlSnapshot(
     val useUniformRegions: Boolean = false,
     val decideShiftSensitiveCells: Boolean = false,
     val localContrastSampling: Boolean = false,
+    val blurCorrection: Boolean = false,
     val lockCorners: Boolean = true,
     val lockVersion: Boolean = true,
     val searchQuadNeighborhood: Boolean = false,
@@ -114,6 +115,7 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
             useUniformRegionUnknowns = controls.useUniformRegions,
             decideShiftSensitiveCells = controls.decideShiftSensitiveCells,
             localContrastSampling = controls.localContrastSampling,
+            blurCorrection = controls.blurCorrection,
             quietZoneCorrection = initial.quietZoneCorrection,
             version = controls.version.coerceIn(1, 40),
         )

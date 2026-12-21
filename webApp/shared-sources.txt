@@ -12,6 +12,7 @@ androidApp/src/main/java/io/github/earthdiver/qrrepair/core/AlignmentDetector.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/AutomaticScanTrace.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/BlockDerivationDescription.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/BlockQrSearch.kt
+androidApp/src/main/java/io/github/earthdiver/qrrepair/core/BlurCorrectedSampling.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CellEvidencePresentation.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CodewordHex.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/ColorLab.kt
@@ -92,6 +93,7 @@ androidApp/src/main/java/io/github/earthdiver/qrrepair/session/QrrContainerCodec
 androidApp/src/main/java/io/github/earthdiver/qrrepair/session/RecoverySessionCodec.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/session/RecoverySessionPayloadCodec.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/ui/CodewordOverlay.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/BlurAwareReadout.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CurvedGridInverse.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/FinderCornerFit.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/FinderDetector.kt

@@ -123,7 +123,8 @@ internal object QuickRecovery {
         val selected=observationSettings(saved,g,profile?.inverted?:false).copy(initialGridEstimate=actual.initialGridEstimate,
             decideShiftSensitiveCells=actual.decideShiftSensitiveCells,localContrastSampling=actual.localContrastSampling).copy(
             blackMax=attempt.samplingStats.thresholds?.blackMax?:actual.blackMax,
-            whiteMin=attempt.samplingStats.thresholds?.whiteMin?:actual.whiteMin)
+            whiteMin=attempt.samplingStats.thresholds?.whiteMin?:actual.whiteMin).let {
+                if(actual.blurCorrection)it.withBlurReading(it)else it }
         return mapOf("settings" to (settingsJson(selected)+mapOf("grid" to ImageRecovery.grid(g))),"input" to matrixJson(attempt.matrix),
             "automaticScanAssumption" to assumption.name,"automaticScanListExtension" to if(actual.listDecodingAdditionalErrors==2)2 else 1,
             "samplingInverted" to (profile?.inverted?:false))

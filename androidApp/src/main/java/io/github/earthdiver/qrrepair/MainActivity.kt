@@ -1,5 +1,6 @@
 package io.github.earthdiver.qrrepair
 
+import io.github.earthdiver.qrrepair.core.withBlurReading
 import io.github.earthdiver.qrrepair.core.FormatCellGroup
 import io.github.earthdiver.qrrepair.core.formatGroupDetailText
 import io.github.earthdiver.qrrepair.core.ModuleSource
@@ -2309,7 +2310,8 @@ class MainActivity : Activity() {
             // A displayed candidate is not an automatic-success decision. Keep retained
             // candidates available for inspection even when the automatic trial is unresolved.
             val displayIndex = recovery.entries.indexOfFirst { it.candidate.identity() == selected }.coerceAtLeast(0)
-            // A selection read with center-brightness guesses or corrected pixels keeps that reading for detailed repair.
+            // A selection read with center-brightness guesses, corrected pixels or blur correction keeps
+            // that reading for detailed repair.
             val reading = recovery.entries[displayIndex].profile?.settings?.takeIf { selected != null }
             if (reading != null && (reading.decideShiftSensitiveCells && !preprocessSettings.decideShiftSensitiveCells ||
                     reading.localContrastSampling && !preprocessSettings.localContrastSampling)) {
@@ -2317,6 +2319,7 @@ class MainActivity : Activity() {
                     decideShiftSensitiveCells = preprocessSettings.decideShiftSensitiveCells || reading.decideShiftSensitiveCells,
                     localContrastSampling = preprocessSettings.localContrastSampling || reading.localContrastSampling)
             }
+            if (reading != null && reading.blurCorrection) preprocessSettings = preprocessSettings.withBlurReading(reading)
             recoveryState.showResults(recovery, displayIndex)
         } else recovery.bestAttempt?.let { attempt ->
             recoveryState.showAttempt(recovery.attempts.indexOf(attempt), attempt.hypothesis.geometry,

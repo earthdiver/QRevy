@@ -1,5 +1,7 @@
 package io.github.earthdiver.qrrepair.core
 
+import com.google.zxing.qrcode.decoder.Version
+
 /** Wall-clock allowance shared by all stages of one preparation or repair pass. */
 class AutomaticScanBudget(
     private val limitMillis: Long = REPAIR_MILLIS,
@@ -105,10 +107,13 @@ internal fun PreprocessSettings.hasOnlyErasedTextEdits(): Boolean = !photographi
 
 /** Short, independent trials. The original settings and sampled observations remain immutable. */
 class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
+    /** [blurImage] is the photograph for blur-corrected readings when [image] is a corrected copy of it. */
     fun run(image: LumaImage, settings: PreprocessSettings,
         budget: AutomaticScanBudget = AutomaticScanBudget(),
-        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null): QuickAutoRecoveryResult =
-        runInternal(image, settings.copy(useUniformRegionUnknowns = true, manualCorners = emptyMap()), budget, textMatrix = false, onPartialResult = onPartialResult)
+        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null,
+        blurImage: LumaImage? = null): QuickAutoRecoveryResult =
+        runInternal(image, settings.copy(useUniformRegionUnknowns = true, manualCorners = emptyMap()), budget, textMatrix = false,
+            onPartialResult = onPartialResult, blurImage = blurImage)
 
     /** A fresh import may spend unused repair time on corrected pixels. Never replace evidence
      * from the original pass or apply corrected thresholds to the editable image. */
@@ -155,7 +160,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             trace?.event("CONTRAST_RETRY", "sampling=LOCAL_CONTRAST grid=${trial.initialGridEstimate}")
             // Corrected pixels separate local tones; classify shift-sensitive modules from them as well.
             // Record the corrected reading so detailed repair analyzes the same pixels.
-            val result = run(corrected, trial.copy(decideShiftSensitiveCells = true, localContrastSampling = true), budget)
+            val result = run(corrected, trial.copy(decideShiftSensitiveCells = true, localContrastSampling = true), budget,
+                blurImage = image)
             if (result.selected != null) return result.copy(contrastGrid = trial.initialGridEstimate)
         } catch (_: RecoveryCancelledException) {
             // The original result is still available.
@@ -176,7 +182,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
 
     private fun runInternal(image: LumaImage, settings: PreprocessSettings,
         budget: AutomaticScanBudget, textMatrix: Boolean, textPriority: Set<Coord> = emptySet(),
-        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null): QuickAutoRecoveryResult {
+        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null, blurImage: LumaImage? = null): QuickAutoRecoveryResult {
+        require(blurImage == null || (blurImage.width == image.width && blurImage.height == image.height))
         // Quick automatic repair is an import operation, never a way around existing manual constraints.
         require(settings.preRecoveryEdits.isEmpty() && settings.preRecoveryPrioritySearch.isEmpty())
         val trace = budget.trace
@@ -202,6 +209,12 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         // List decoding stops with the shared allowance, not after its own time budget.
         val listBudget = budget.listDecodingBudget()
         val sampled = mutableListOf<AutomaticScanSample>()
+        // Only identical grids (and their transposes) reuse blur results in this run.
+        val blurDecoded = BlurGridCache<Boolean>()
+        val blurReadouts = BlurGridCache<BlurAwareReadoutResult?>()
+        val blurEvidence = BlurGridCache<BlurAwareReadout.BlurEvidence?>()
+        val blurFits = BlurGridCache<Double?>()
+        val blurPreviews = BlurGridCache<Double?>()
         var internalError = false
         var timeLimited = false
         trace?.event("MEMORY", "retainedLimitBytes=${retention.limitBytes} workingLimitBytes=${retention.workingLimitBytes}")
@@ -231,6 +244,93 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 unverifiedInitialGrid = unverifiedGrid)
         }
 
+        /** One decoding of [sample]; the candidate is set only when it alone is reportable and the trial was not stopped. */
+        class Decoded(val attempt: GeometryAttempt, val profile: SamplingProfile, val candidate: RecoveryCandidate?)
+
+        fun decode(sample: AutomaticScanSample, policy: RecoveryExecutionPolicy, assumption: AutomaticScanAssumption): Decoded {
+            val reading = sample.profile.settings
+            val request = executionSettings(settings, assumption).let {
+                if (textMatrix) it.copy(lmCorrectionEnabled = false, distortionCorrection = false) else it
+            }.let { if (sample.decided) it.copy(decideShiftSensitiveCells = true) else it }
+                .let { if (reading.localContrastSampling) it.copy(localContrastSampling = true) else it }
+                // A blur-corrected reading records its own thresholds for detailed repair.
+                .let { if (reading.blurCorrection) it.copy(blurCorrection = true,
+                    automaticThresholds = reading.automaticThresholds, localContrastSampling = reading.localContrastSampling) else it }
+            val trialStarted = trace?.elapsedMillis ?: 0L
+            val exactTrial = policy == RecoveryExecutionPolicy.AUTOMATIC_EXACT
+            val discoveryCounter = if (exactTrial) RecoveryDiscoveryCounter() else counters.getValue(assumption)
+            // Every trial may use the rest of the shared allowance.
+            val stop = budget::stopped
+            trace?.event("DECODE", "START policy=$policy assumption=$assumption curved=${sample.hypothesis.geometry.warp != null} " +
+                "inverted=${sample.profile.inverted} thresholds=${sample.stats.thresholds} " +
+                "unknown=${sample.unknownCount} dataEccLimit=${request.effectiveDataEccMismatchLimit} " +
+                "tentativeBitLimit=0 exactSpaceBitLimit=${policy.exactSpaceBitLimit(0)} " +
+                "listExtension=${request.listDecodingAdditionalErrors}")
+            val outcome = engine.recoverWithDiagnostics(sample.matrix,
+                request = RecoveryRequest(
+                    trustKnownPayloadCount = request.trustKnownPayloadCount,
+                    assumeUtf8ByteSegments = request.assumeUtf8ByteSegments,
+                    formatConstraint = request.formatConstraint,
+                    maxFormatMismatches = 5,
+                    maxKnownDataEccMismatches = request.effectiveDataEccMismatchLimit,
+                    listDecodingAdditionalErrors = request.listDecodingAdditionalErrors,
+                    knownBitErrorLimit = request.knownBitErrorLimit,
+                    executionPolicy = policy,
+                    allowAutomaticPrioritySearch = textMatrix,
+                ),
+                execution = RecoveryExecutionControls(
+                    retentionBudget = retention.fresh(),
+                    stopRequested = stop,
+                    stopIsTimeLimit = budget::stopIsTimeLimit,
+                    listDecodingBudget = listBudget,
+                    discoveryCounter = discoveryCounter,
+                    onPartialResult = onPartialResult?.let { publish -> { outcome ->
+                        val profile = sample.profile.copy(settings = request.copy(
+                            blackMax = sample.stats.thresholds?.blackMax ?: request.blackMax,
+                            whiteMin = sample.stats.thresholds?.whiteMin ?: request.whiteMin))
+                        publish(accumulator.includingPending(GeometryAttempt(sample.hypothesis, sample.matrix,
+                            sample.stats, outcome.candidates, outcome.failure, outcome.searchDiagnostic), profile))
+                    } },
+                    partialResultSpacing = partialSpacing,
+                ),
+            )
+            if (exactTrial) outcome.candidates.forEach(counters.getValue(assumption)::record)
+            outcome.candidates.forEach(allDiscovered::record)
+            countingIncomplete = countingIncomplete || outcome.searchDiagnostic.candidatesOmitted ||
+                outcome.discoveredCandidates is RecoveryDiscoveryCount.AtLeast
+            val profile = sample.profile.copy(settings = request.copy(
+                blackMax = sample.stats.thresholds?.blackMax ?: request.blackMax,
+                whiteMin = sample.stats.thresholds?.whiteMin ?: request.whiteMin))
+            val attempt = GeometryAttempt(sample.hypothesis, sample.matrix, sample.stats,
+                outcome.candidates, outcome.failure, outcome.searchDiagnostic)
+            accumulator.add(attempt, profile)
+            // The trial's own snapshots end with it; present a withheld change from the accumulated results.
+            if (onPartialResult != null) partialSpacing.continueWith { onPartialResult(accumulator.interruptedSnapshot()) }
+            val trialStopped = stop()
+            if (trialStopped && budget.stopIsTimeLimit()) timeLimited = true
+            val reportable = canReport(outcome)
+            trace?.event("DECODE", "END durationMs=${(trace.elapsedMillis - trialStarted)} " +
+                "stop=${budget.stopReason() ?: "NONE"} " +
+                "candidates=${outcome.discoveredCandidates} retainedCandidates=${outcome.candidates.size} reportable=$reportable failure=${outcome.failure?.reason} " +
+                "incomplete=${outcome.searchDiagnostic.incompleteReasons} unresolved=${outcome.searchDiagnostic.unresolvedCalculations} " +
+                "rejected=${outcome.searchDiagnostic.candidateRejections} " +
+                "list=${outcome.searchDiagnostic.listDecodingExecution}")
+            trace?.event("FORMATS", outcome.searchDiagnostic.formatOutcomes.joinToString(" ") {
+                "${it.ecLevel}/${it.dataMask}=${it.state}(candidate=${it.hasCandidate},reason=${it.reason})"
+            })
+            return Decoded(attempt, profile,
+                if (!trialStopped && reportable) outcome.candidates.single { it.isSelectableRecovery } else null)
+        }
+
+        /** A representative must survive the outer retention stage as well. */
+        fun select(decoded: Decoded, assumption: AutomaticScanAssumption): QuickAutoRecoveryResult? {
+            val candidate = decoded.candidate ?: return null
+            if (accumulator.result().entries.any { it.candidate.identity() == candidate.identity() })
+                return result(RecoveryResultEntry(decoded.attempt, candidate, decoded.profile), assumption)
+            trace?.event("SELECTION", "Candidate omitted by outer retention")
+            return null
+        }
+
         fun trial(sample: AutomaticScanSample, policy: RecoveryExecutionPolicy,
             assumptions: List<AutomaticScanAssumption> = payloadAssumptions): QuickAutoRecoveryResult? {
             for (assumption in assumptions) {
@@ -246,81 +346,103 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     sample.basicStarted = true
                 if (assumption in listOf(AutomaticScanAssumption.SINGLE_SEGMENT, AutomaticScanAssumption.UTF8_SINGLE_SEGMENT) &&
                     !engine.hasTrustablePayloadHeader(sample.matrix, settings.formatConstraint, 6)) continue
-                val request = executionSettings(settings, assumption).let {
-                    if (textMatrix) it.copy(lmCorrectionEnabled = false, distortionCorrection = false) else it
-                }.let { if (sample.decided) it.copy(decideShiftSensitiveCells = true) else it }
-                    .let { if (sample.profile.settings.localContrastSampling) it.copy(localContrastSampling = true) else it }
-                val trialStarted = trace?.elapsedMillis ?: 0L
-                val exactTrial = policy == RecoveryExecutionPolicy.AUTOMATIC_EXACT
-                val discoveryCounter = if (exactTrial) RecoveryDiscoveryCounter() else counters.getValue(assumption)
-                // Every trial may use the rest of the shared allowance.
-                val stop = budget::stopped
-                trace?.event("DECODE", "START policy=$policy assumption=$assumption curved=${sample.hypothesis.geometry.warp != null} " +
-                    "inverted=${sample.profile.inverted} thresholds=${sample.stats.thresholds} " +
-                    "unknown=${sample.unknownCount} dataEccLimit=${request.effectiveDataEccMismatchLimit} " +
-                    "tentativeBitLimit=0 exactSpaceBitLimit=${policy.exactSpaceBitLimit(0)} " +
-                    "listExtension=${request.listDecodingAdditionalErrors}")
-                val outcome = engine.recoverWithDiagnostics(sample.matrix,
-                    request = RecoveryRequest(
-                        trustKnownPayloadCount = request.trustKnownPayloadCount,
-                        assumeUtf8ByteSegments = request.assumeUtf8ByteSegments,
-                        formatConstraint = request.formatConstraint,
-                        maxFormatMismatches = 5,
-                        maxKnownDataEccMismatches = request.effectiveDataEccMismatchLimit,
-                        listDecodingAdditionalErrors = request.listDecodingAdditionalErrors,
-                        knownBitErrorLimit = request.knownBitErrorLimit,
-                        executionPolicy = policy,
-                        allowAutomaticPrioritySearch = textMatrix,
-                    ),
-                    execution = RecoveryExecutionControls(
-                        retentionBudget = retention.fresh(),
-                        stopRequested = stop,
-                        stopIsTimeLimit = budget::stopIsTimeLimit,
-                        listDecodingBudget = listBudget,
-                        discoveryCounter = discoveryCounter,
-                        onPartialResult = onPartialResult?.let { publish -> { outcome ->
-                            val profile = sample.profile.copy(settings = request.copy(
-                                blackMax = sample.stats.thresholds?.blackMax ?: request.blackMax,
-                                whiteMin = sample.stats.thresholds?.whiteMin ?: request.whiteMin))
-                            publish(accumulator.includingPending(GeometryAttempt(sample.hypothesis, sample.matrix,
-                                sample.stats, outcome.candidates, outcome.failure, outcome.searchDiagnostic), profile))
-                        } },
-                        partialResultSpacing = partialSpacing,
-                    ),
-                )
-                if (exactTrial) outcome.candidates.forEach(counters.getValue(assumption)::record)
-                outcome.candidates.forEach(allDiscovered::record)
-                countingIncomplete = countingIncomplete || outcome.searchDiagnostic.candidatesOmitted ||
-                    outcome.discoveredCandidates is RecoveryDiscoveryCount.AtLeast
-                val profile = sample.profile.copy(settings = request.copy(
-                    blackMax = sample.stats.thresholds?.blackMax ?: request.blackMax,
-                    whiteMin = sample.stats.thresholds?.whiteMin ?: request.whiteMin))
-                val attempt = GeometryAttempt(sample.hypothesis, sample.matrix, sample.stats,
-                    outcome.candidates, outcome.failure, outcome.searchDiagnostic)
-                accumulator.add(attempt, profile)
-                // The trial's own snapshots end with it; present a withheld change from the accumulated results.
-                if (onPartialResult != null) partialSpacing.continueWith { onPartialResult(accumulator.interruptedSnapshot()) }
-                val trialStopped = stop()
-                if (trialStopped && budget.stopIsTimeLimit()) timeLimited = true
-                val reportable = canReport(outcome)
-                trace?.event("DECODE", "END durationMs=${(trace.elapsedMillis - trialStarted)} " +
-                    "stop=${budget.stopReason() ?: "NONE"} " +
-                    "candidates=${outcome.discoveredCandidates} retainedCandidates=${outcome.candidates.size} reportable=$reportable failure=${outcome.failure?.reason} " +
-                    "incomplete=${outcome.searchDiagnostic.incompleteReasons} unresolved=${outcome.searchDiagnostic.unresolvedCalculations} " +
-                    "rejected=${outcome.searchDiagnostic.candidateRejections} " +
-                    "list=${outcome.searchDiagnostic.listDecodingExecution}")
-                trace?.event("FORMATS", outcome.searchDiagnostic.formatOutcomes.joinToString(" ") {
-                    "${it.ecLevel}/${it.dataMask}=${it.state}(candidate=${it.hasCandidate},reason=${it.reason})"
-                })
-                if (!trialStopped && reportable) {
-                    val candidate = outcome.candidates.single { it.isSelectableRecovery }
-                    // A representative must survive the outer retention stage as well.
-                    if (accumulator.result().entries.any { it.candidate.identity() == candidate.identity() })
-                        return result(RecoveryResultEntry(attempt, candidate, profile), assumption)
-                    trace?.event("SELECTION", "Candidate omitted by outer retention")
-                }
+                select(decode(sample, policy, assumption), assumption)?.let { return it }
             }
             return null
+        }
+
+        /**
+         * Blurred photographs: read modules with blur correction at several unknown bands. A candidate
+         * is accepted when it is the sole reportable candidate of at least one band and no band reports
+         * a different one. Each band is recorded as blur correction with its thresholds, so detailed
+         * repair reproduces the reading.
+         */
+        fun blurTrial(input: AutomaticScanSample): QuickAutoRecoveryResult? {
+            if (textMatrix || budget.stopped() || input.profile.settings.blurCorrection) return null
+            val geometry = input.hypothesis.geometry
+            // A curved grid has no single projective mapping for the uniform blur model.
+            if (geometry.warp != null) return null
+            val inverted = input.profile.inverted
+            // Blur is estimated on the photograph itself; a locally contrast-adjusted copy distorts it.
+            val source = blurImage ?: image
+            val stop = RecoveryCancellation { budget.stopped() }
+            val centers = Version.getVersionForNumber(geometry.version).alignmentPatternCenters
+            fun grid(quad: ImageQuad) = GridGeometry(geometry.version, FinderRole.TOP_LEFT, quad.topLeft.x,
+                quad.topLeft.y, geometry.modulePitch, 0.0, quad, GeometryModel.MANUAL_PROJECTIVE).reanchored()
+            fun evidenceFor(q: ImageQuad): BlurAwareReadout.BlurEvidence? =
+                // Fixed patterns are symmetric under transposition, and blur shapes are in image coordinates.
+                blurEvidence.getOrPut(q, geometry.dimension, inverted, transposed = true) {
+                    BlurAwareReadout.blurEvidence(source, grid(q), centers, inverted, stop)
+                }
+            // Other orientations are compared with the selected blur only: one convolution each.
+            fun fitFor(q: ImageQuad, blur: BlurShape): Double? =
+                blurFits.getOrPut(q, geometry.dimension, inverted to blur, transposed = true) {
+                    BlurAwareReadout.knownResidual(source, grid(q), centers, inverted, blur, stop)
+                }
+            val started = trace?.elapsedMillis ?: 0L
+            val inputQuad = geometry.moduleCenterQuad()
+            val inputEvidence = evidenceFor(inputQuad)
+            val applies = inputEvidence != null && blurAwareReadingApplies(inputEvidence)
+            // A full reading costs far more than the coarse fit, so read only the orientation whose fixed
+            // patterns fit best (its transpose fits them equally). When this input is not that orientation,
+            // read the best one now instead of waiting for its turn among the orientations.
+            val fits = if (applies) orientations(inputQuad).associateWith { other ->
+                if (other == inputQuad) inputEvidence!!.residual else fitFor(other, inputEvidence!!.blur) ?: Double.POSITIVE_INFINITY } else emptyMap()
+            val best = fits.values.minOrNull()
+            val quad = if (inputEvidence != null && best != null && inputEvidence.residual > best * 1.05)
+                fits.minByOrNull { it.value }!!.key else inputQuad
+            val target = if (quad == inputQuad) geometry else grid(quad)
+            val evidence = if (quad == inputQuad) inputEvidence else evidenceFor(quad)
+            trace?.event("BLUR_READOUT", "EVIDENCE blur=${inputEvidence?.blur} ratio=${inputEvidence?.residualRatio} " +
+                "residual=${inputEvidence?.residual} best=$best pitch=${inputEvidence?.sourcePitch} applies=$applies " +
+                "redirected=${quad != inputQuad} originalImage=${blurImage != null} durationMs=${(trace.elapsedMillis - started)}")
+            if (!applies || evidence == null || !evidence.indicatesBlur) return null
+            // Refined grids get fresh evidence even when the corner movement is small.
+            if (blurDecoded.contains(quad, geometry.dimension, inverted)) return null
+            // A short coarse reading with one corner refinement predicts whether the full reading can
+            // fit the fixed patterns; most unsuccessful full readings are skipped.
+            val previewStarted = trace?.elapsedMillis ?: 0L
+            val preview = blurPreviews.getOrPut(quad, geometry.dimension, inverted to evidence.blur, transposed = true) {
+                BlurAwareReadout.previewKnownError(source, target, centers, inverted, evidence.blur,
+                    refineCorners = true, cancellation = stop)
+            }
+            val promising = preview != null && preview < BLUR_PREVIEW_KNOWN_ERROR_LIMIT
+            trace?.event("BLUR_READOUT", "PREVIEW knownError=$preview promising=$promising " +
+                "durationMs=${(trace.elapsedMillis - previewStarted)}")
+            if (!promising) return null
+            blurDecoded.put(quad, inverted, true)
+            // A transposed grid reads the same module darkness, transposed; only decoding differs.
+            val reused = blurReadouts.find(quad, geometry.dimension, inverted, transposed = true)
+            val readout = if (reused != null) reused.value?.let { if (reused.transposed) it.transposed() else it }
+            else BlurCorrectedSampling.read(source, target, inverted, budget::stopped,
+                onStage = trace?.let { t -> { stage, ms -> t.event("BLUR_READOUT", "STAGE $stage durationMs=$ms") } },
+                clockMillis = { trace?.elapsedMillis ?: 0L }).also { blurReadouts.put(quad, inverted, it) }
+            if (reused != null) trace?.event("BLUR_READOUT", "REUSED transposed=${reused.transposed}")
+            trace?.event("BLUR_READOUT", "READ blur=${readout?.blur} knownError=${readout?.knownCellError} " +
+                "pitch=${readout?.workingPitch} quad=${readout?.geometry?.imageQuad}")
+            if (readout == null) return null
+            val observations = BlurCorrectedSampling.observations(readout.darkness)
+            val hypothesis = GeometryHypothesis(emptyList(), readout.geometry, quickGeometryScore(source, readout.geometry, input.profile))
+            val reportable = mutableListOf<Decoded>()
+            for (band in BlurAwareReadout.DEFAULT_BANDS) {
+                if (budget.stopped()) return null
+                partialSpacing.deliverWithheld()
+                val pair = BlurCorrectedSampling.thresholds(band)
+                // The reading comes from the photograph, so detailed repair must not apply local contrast.
+                val profile = input.profile.copy(settings = input.profile.settings.copy(blurCorrection = true,
+                    automaticThresholds = false, blackMax = pair.blackMax, whiteMin = pair.whiteMin,
+                    decideShiftSensitiveCells = false, localContrastSampling = false))
+                val (matrix, stats) = MatrixSampler(source, profile).sampleObserved(readout.geometry, profile, observations)
+                val sample = AutomaticScanSample(hypothesis, profile, matrix, stats)
+                trace?.event("BLUR_READOUT", "BAND $band thresholds=$pair unknown=${sample.unknownCount}")
+                val decoded = decode(sample, RecoveryExecutionPolicy.AUTOMATIC_BASIC, AutomaticScanAssumption.NONE)
+                if (decoded.candidate != null) reportable += decoded
+            }
+            val chosen = blurBandChoice(reportable.map { it.candidate!!.identity() },
+                reportable.map { it.attempt.samplingStats.thresholds == BlurCorrectedSampling.AUTOMATIC_THRESHOLDS })
+            trace?.event("BLUR_READOUT", "END selected=${chosen != null} reportableBands=${reportable.size} " +
+                "distinctCandidates=${reportable.map { it.candidate!!.identity() }.distinct().size}")
+            return chosen?.let { select(reportable[it], AutomaticScanAssumption.NONE) }
         }
 
         fun earlyTrial(input: AutomaticScanSample): QuickAutoRecoveryResult? {
@@ -334,7 +456,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         fun sample(hypothesis: GeometryHypothesis, profile: SamplingProfile): AutomaticScanSample {
             val start = trace?.elapsedMillis ?: 0L
             trace?.event("SAMPLE", "START")
-            val observations = GridThresholdEstimator.observe(image, hypothesis.geometry, profile.inverted, budget::stopped)
+            val observations = observeModules(image, hypothesis.geometry, profile, budget::stopped)
             val (matrix, stats) = MatrixSampler(image, profile).sampleObserved(hypothesis.geometry, profile, observations)
             if (textPriority.isNotEmpty()) {
                 val orientation = orientations(requireNotNull(settings.manualQuad)).indexOf(hypothesis.geometry.imageQuad)
@@ -375,6 +497,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 sampled.sortBy { it.hypothesis.quickScore }
                 if (sampled.size > 2) sampled.removeAt(sampled.lastIndex)
                 earlyTrial(input)?.let { return it }
+                blurTrial(input)?.let { return it }
             }
             // Correct the image before trying additional payload assumptions. Stream useful
             // curved mappings and keep only two sampled candidates for later extended trials.
@@ -396,7 +519,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     trace?.event("LM", "END durationMs=${trace.elapsedMillis - lmStarted} candidate=${refined != null} " +
                         "stop=${budget.stopReason() ?: "NONE"}")
                     refinedInput = if (refined != null && !budget.stopped()) sample(refined, input.profile) else null
-                    return refinedInput?.let(::earlyTrial)
+                    return refinedInput?.let { earlyTrial(it) ?: blurTrial(it) }
                 }
                 if (!input.prefersImageCorrection) tryLm()?.let { return it }
                 else trace?.event("LM", "DEFER reason=CURVED_CORRECTION_FIRST")
@@ -452,6 +575,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 val input = sample(hypothesis, profile)
                 trial(input, RecoveryExecutionPolicy.AUTOMATIC_BASIC)?.let { return it }
                 if (textMatrix) trial(input, RecoveryExecutionPolicy.AUTOMATIC_EXTENDED)?.let { return it }
+                else blurTrial(input)?.let { return it }
             }
         } catch (_: RecoveryCancelledException) {
             trace?.event("CANCELLED", "stop=${budget.stopReason() ?: "CANCELLATION"}")
@@ -499,6 +623,25 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             listOf(rotated, rotated.transposed())
         }
 
+        /**
+         * Index of the band to adopt among bands with a sole reportable candidate, or null when there
+         * is none or bands report different candidates. The band that automatic blur-correction
+         * thresholds reproduce is preferred.
+         */
+        internal fun blurBandChoice(identities: List<Any>, automaticThresholds: List<Boolean>): Int? {
+            require(identities.size == automaticThresholds.size)
+            if (identities.isEmpty() || identities.distinct().size != 1) return null
+            return automaticThresholds.indexOf(true).takeIf { it >= 0 } ?: 0
+        }
+
+        /**
+         * Known-cell error of the coarse preview below which the full blur-corrected reading runs.
+         * Passing this screening condition does not establish successful decoding.
+         */
+        internal const val BLUR_PREVIEW_KNOWN_ERROR_LIMIT = .10
+
+        internal fun blurAwareReadingApplies(evidence: BlurAwareReadout.BlurEvidence): Boolean = evidence.indicatesBlur
+
         internal fun canReport(outcome: RecoveryOutcome): Boolean {
             val diagnostic = outcome.searchDiagnostic
             if (outcome.discoveredCandidates != RecoveryDiscoveryCount.Exact(1) ||
@@ -511,5 +654,37 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             return stops.isEmpty() || (stops == setOf(CombinationSearchStop.SUCCESS_WINDOW) &&
                 diagnostic.listDecodingExecution?.newTrials?.get(ListDecodingStage.WITHOUT_ASSIGNMENTS)?.let { it > 0 } == true)
         }
+    }
+}
+
+/**
+ * Results for identical grids examined in one automatic run. Small corner changes can cross the
+ * preview gate and must be evaluated again. With `transposed` allowed, the exact transpose also
+ * matches; the caller adapts its value.
+ */
+internal class BlurGridCache<V> {
+    class Hit<V>(val value: V, val transposed: Boolean)
+    private class Entry<V>(val quad: ImageQuad, val key: Any?, val value: V)
+    private val entries = mutableListOf<Entry<V>>()
+
+    fun find(quad: ImageQuad, dimension: Int, key: Any?, transposed: Boolean = false): Hit<V>? {
+        require(dimension >= 21)
+        entries.firstOrNull { it.key == key && it.quad == quad }?.let { return Hit(it.value, false) }
+        if (!transposed) return null
+        val flipped = quad.transposed()
+        return entries.firstOrNull { it.key == key && it.quad == flipped }?.let { Hit(it.value, true) }
+    }
+
+    fun contains(quad: ImageQuad, dimension: Int, key: Any?): Boolean = find(quad, dimension, key) != null
+
+    fun put(quad: ImageQuad, key: Any?, value: V) { entries += Entry(quad, key, value) }
+
+    /**
+     * A stored null is a result too. A cancelled [compute] stores nothing. With [transposed], the
+     * value must not depend on which of the two transposed grids produced it.
+     */
+    fun getOrPut(quad: ImageQuad, dimension: Int, key: Any?, transposed: Boolean = false, compute: () -> V): V {
+        find(quad, dimension, key, transposed)?.let { return it.value }
+        return compute().also { put(quad, key, it) }
     }
 }

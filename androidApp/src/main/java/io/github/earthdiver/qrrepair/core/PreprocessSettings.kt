@@ -59,6 +59,12 @@ data class PreprocessSettings(
     val decideShiftSensitiveCells: Boolean = false,
     /** Analyze cells and grid corrections on a locally contrast-normalized copy of the image; the source stays unchanged. */
     val localContrastSampling: Boolean = false,
+    /**
+     * Read cells with the blur-aware model: module darkness is estimated by inverting a uniform blur,
+     * and thresholds apply to that estimate on a 0..255 brightness scale. The blur shape (Gaussian or
+     * motion) is estimated from the image. Readings are image estimates.
+     */
+    val blurCorrection: Boolean = false,
     val quietZoneCorrection: Boolean = true,
     val version: Int = 1,
     /** Whether the displayed image quad is used instead of deriving corners from finders. */
@@ -268,6 +274,7 @@ internal fun PreprocessSettings.searchSummary(): String {
         (if (useUniformRegionUnknowns) localizedText(" / 0/1の連続領域を不明扱い", " / uniform 0/1 regions as unknown") else "") +
         (if (decideShiftSensitiveCells) localizedText(" / 位置で白黒が変わるセルを中心の明るさで推定", " / cells that change with position estimated from center brightness") else "") +
         (if (localContrastSampling) localizedText(" / 局所コントラスト補正した画像から読み取り", " / read from a locally contrast-adjusted image") else "") +
+        (if (blurCorrection) localizedText(" / ぼけ補正", " / blur correction") else "") +
         formatConstraint?.let {
             val ec = it.ecLevel?.toString() ?: localizedText("自動", "auto")
             val mask = it.dataMask?.toString() ?: localizedText("自動", "auto")
@@ -307,3 +314,13 @@ private object LocalContrastImageCache {
 /** The image analyzed for these settings. The local-contrast copy never replaces the displayed or saved image. */
 fun PreprocessSettings.analysisImage(image: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE): LumaImage =
     if (localContrastSampling && LocalGridSearch.supports(image)) LocalContrastImageCache.get(image, cancellation) else image
+
+/**
+ * Adopt the blur-corrected reading of a selected automatic trial. Its thresholds stay manual unless
+ * automatic blur-correction thresholds reproduce them.
+ */
+fun PreprocessSettings.withBlurReading(reading: PreprocessSettings): PreprocessSettings = copy(
+    blurCorrection = true, blackMax = reading.blackMax, whiteMin = reading.whiteMin,
+    automaticThresholds = automaticThresholds && ThresholdPair(reading.blackMax, reading.whiteMin) ==
+        BlurCorrectedSampling.AUTOMATIC_THRESHOLDS,
+)

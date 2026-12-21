@@ -332,6 +332,7 @@ internal object RecoverySessionPayloadCodec {
         settings.manualCorners.toSortedMap().values.forEach { point ->
             out.writeDouble(point.x); out.writeDouble(point.y)
         }
+        out.writeBoolean(settings.blurCorrection)
     }
 
     private fun readPreprocessSettings(input: DataInputStream, formatVersion: Int): PreprocessSettings {
@@ -515,6 +516,11 @@ internal object RecoverySessionPayloadCodec {
                         }
                     }
                 } else emptyMap(),
+                blurCorrection = if (formatVersion >= 46) {
+                    val flag = input.readUnsignedByte()
+                    requireCorrupt(flag in 0..1, "invalid blur-correction flag")
+                    flag == 1
+                } else false,
                 rotationDegrees = rotation,
                 polarity = polarity,
                 automaticThresholds = automaticThresholds,

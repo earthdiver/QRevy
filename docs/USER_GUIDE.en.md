@@ -66,6 +66,9 @@ Cells whose readings are unstable also become `?`. Manual cell edits always take
 - **Treat large uniform 0/1 regions as unknown (?)**: Turn on when paper, glare, ink, or another object covers part of the code and that area reads as all `0` or all `1`. Areas of at least 5×5 cells, together with connected parts at least 3 cells wide, become `?`, including any finder, timing, or alignment patterns they cover. If that area is clearly darker or lighter than ordinary cells, narrower connected parts and separate groups of at least 3 cells with the same brightness also become `?`. Other small or narrow damage may not be detected; mark it as `?` yourself if needed. ON after quick automatic repair of an image, OFF for other new work. See [Detecting large uniform regions](RECOVERY_STRATEGY.en.md#detecting-large-uniform-regions) for the exact conditions.
 - **Estimate cells that change with position as 0/1 from their center brightness**: A cell whose reading changes when the reading position moves slightly, because of blur or a slightly offset grid, normally becomes `?`. When this is ON, such cells are estimated as `0` or `1` from the brightness at the cell center. Estimated cells are not certain image readings, so they are treated as low confidence with a margin of 0. Try this when too many `?` cells prevent repair. OFF by default.
 - **Read cells from a locally contrast-adjusted image**: Turn on when uneven lighting, shadows, or glare make light and dark cells very different in brightness from place to place. Cells are read and the grid is corrected on a copy of the image normalized to the surrounding brightness. The displayed and saved image does not change. If quick automatic repair confirms a candidate with this reading, the setting is also on in detailed analysis. OFF by default.
+- **Read cells from blur-corrected module darkness**: Turn on when defocus or camera shake makes small cells gray, leaving many `?` cells or misreadings. The app estimates the blur shape (Gaussian or a straight shake) and strength from how cells with known values, such as Finder patterns, appear, and reads each cell's darkness with the blur undone. The thresholds apply to this darkness on a scale from 0 (black) to 255 (white). With **Set thresholds automatically**, they are 64 and 191.
+  - The same blur is assumed across the image. Blur from rotation or forward movement during the exposure, curved surfaces, and occlusions are not handled well. Readings are estimates from the image.
+  - If quick automatic repair confirms a candidate with this reading, the setting is also on in detailed analysis, with the thresholds used. OFF by default.
 
 ### Check Finder roles
 
@@ -230,7 +233,7 @@ Debug builds (such as the one built from the [README](../README.md) instructions
 
 ## 8. Saved-work compatibility
 
-The app saves work in its own format (QRR). This version writes format version **45** and opens versions **23–45**; other versions cannot be opened. When you open work saved in an older format, settings that the older format did not record are set as follows.
+The app saves work in its own format (QRR). This version writes format version **46** and opens versions **23–46**; other versions cannot be opened. When you open work saved in an older format, settings that the older format did not record are set as follows.
 
 | Format versions | Item | Value when opened |
 | --- | --- | --- |
@@ -255,5 +258,6 @@ The app saves work in its own format (QRR). This version writes format version *
 | 23–43 | Estimate cells that change with position as 0/1 from their center brightness | OFF |
 | 23–43 | Read cells from a locally contrast-adjusted image | OFF |
 | 23–44 | Corners placed by hand, used as correction reference points | Not recorded; move the corner again to use it |
+| 23–45 | Read cells from blur-corrected module darkness | OFF |
 
 For work from format 23–40, selecting **Default** again applies the current 5% limit.

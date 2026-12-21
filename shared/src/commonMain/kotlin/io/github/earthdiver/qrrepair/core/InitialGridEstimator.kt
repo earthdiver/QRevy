@@ -62,7 +62,9 @@ object InitialGridEstimator {
             probingFallback(localUnverified, partial)?.let { return it }
         }
         val unverified = if (unverifiedFallback) UnverifiedGrids() else null
-        val native = nativeEstimate(image, detectedBoundaries, finders, cancellation, trace, unverified)
+        var blurred: InitialGridEstimate? = null
+        val native = nativeEstimate(image, detectedBoundaries, finders, cancellation, trace, unverified,
+            blurred = if (unverifiedFallback && detectedBoundaries.size == 1) ({ blurred = it }) else null)
         native.estimate?.let { return it }
         // Raw detections count symbols only after image evidence establishes their identity.
         val boundaries = if (native.symbols.isNotEmpty()) detectedBoundaries.take(1) else detectedBoundaries
@@ -80,7 +82,9 @@ object InitialGridEstimator {
         if (verified != null) return verified
         if (tripletExpired == null) additionalGrid()?.let { return it }
         if (unverified == null) return null
-        return unverified.select(boundaries.size, accepts, localUnverified ?: partial, trace)
+        // Blur can explain damaged timing, but must not suppress verified routes or settle a
+        // conflict between their proposals. Use it only when no ordinary proposal is available.
+        return unverified.select(boundaries.size, accepts, localUnverified ?: partial ?: blurred, trace)
     }
 
     /**
@@ -145,14 +149,19 @@ object InitialGridEstimator {
         val symbols: List<SymbolEvidence> = emptyList())
 
     private fun nativeEstimate(image: LumaImage, boundaries: List<ImageQuad>, finders: FinderSearch,
-        cancellation: RecoveryCancellation, trace: GridEstimationTrace?, unverified: UnverifiedGrids? = null): NativeAssessment {
+        cancellation: RecoveryCancellation, trace: GridEstimationTrace?, unverified: UnverifiedGrids? = null,
+        blurred: ((InitialGridEstimate) -> Unit)? = null): NativeAssessment {
         if (boundaries.isEmpty()) return NativeAssessment()
         val rejections = arrayOfNulls<GridRejection>(boundaries.size)
         val estimates = trace.measure("NATIVE_BOUNDARIES") {
             boundaries.mapIndexed { index, quad ->
                 fromBoundary(image, finders.inverse, quad, cancellation,
                     reject = trace?.let { { r: GridRejection -> rejections[index] = r } },
-                    unverified = unverified?.let { p -> { e: InitialGridEstimate, score: Double -> p.offer(e, score) } })
+                    unverified = unverified?.let { p -> { e: InitialGridEstimate, score: Double -> p.offer(e, score) } },
+                    blurred = blurred?.let { b -> { e: InitialGridEstimate ->
+                        trace?.record("BLURRED_BOUNDARY", "index=$index version=${e.version} timing=${e.unverifiedTimingMismatch} corners=${e.moduleCenterQuad.asList()}")
+                        b(e)
+                    } })
             }
         }
         val verified = estimates.filterNotNull()
@@ -448,6 +457,34 @@ object InitialGridEstimator {
      */
     internal const val UNVERIFIED_TIMING_LIMIT = 0.35
     /**
+     * Timing mismatch tolerated for a boundary whose Finders and separators pass when blur explains
+     * its fixed patterns. Unrelated grids average 0.5; the blur evidence, not this limit, carries the
+     * decision.
+     */
+    internal const val BLURRED_TIMING_LIMIT = 0.45
+
+    internal class BlurChoice(val version: Int, val quad: ImageQuad, val mismatch: Double, val timingMismatch: Double)
+
+    /**
+     * The best Finder-consistent choice of a boundary, if it is unambiguous and blur explains its
+     * fixed patterns (Finder, separator and timing; alignment positions are not needed here).
+     */
+    internal fun blurredBoundaryGrid(image: LumaImage, choices: List<BlurChoice>,
+        cancellation: RecoveryCancellation): InitialGridEstimate? {
+        val ordered = choices.sortedBy { it.mismatch }
+        val first = ordered.firstOrNull() ?: return null
+        // The same ambiguity rule as verified and unverified grids.
+        if (ordered.getOrNull(1).let { it != null && it.mismatch - first.mismatch < .03 }) return null
+        val geometry = try {
+            GridGeometry(first.version, FinderRole.TOP_LEFT, first.quad.topLeft.x, first.quad.topLeft.y, 1.0, 0.0,
+                first.quad, GeometryModel.MANUAL_PROJECTIVE).reanchored()
+        } catch (_: IllegalArgumentException) { return null }
+        val evidence = BlurAwareReadout.blurEvidence(image, geometry, IntArray(0), inverted = false, cancellation) ?: return null
+        if (!evidence.indicatesStrongBlur) return null
+        return InitialGridEstimate(first.version, first.quad, InitialGridSource.ZXING_CPP,
+            unverifiedTimingMismatch = first.timingMismatch)
+    }
+    /**
      * Mean Finder mismatch and timing mismatch accepted for a verified boundary grid. Unrelated
      * grids average 0.5; repair must still verify the result.
      */
@@ -652,7 +689,10 @@ object InitialGridEstimator {
         cancellation: RecoveryCancellation = RecoveryCancellation.NONE, versions: IntRange = 1..40,
         structureLimit: Double = STRUCTURE_MISMATCH_LIMIT,
         reject: ((GridRejection) -> Unit)? = null,
-        unverified: ((InitialGridEstimate, Double) -> Unit)? = null): InitialGridEstimate? {
+        unverified: ((InitialGridEstimate, Double) -> Unit)? = null,
+        blurred: ((InitialGridEstimate) -> Unit)? = null): InitialGridEstimate? {
+        var normalBlurred: InitialGridEstimate? = null
+        var invertedBlurred: InitialGridEstimate? = null
         var normalUnverified: Pair<InitialGridEstimate, Double>? = null
         var invertedUnverified: Pair<InitialGridEstimate, Double>? = null
         var normalRejection: GridRejection? = null
@@ -662,16 +702,19 @@ object InitialGridEstimator {
         val normal = fromNormalizedBoundary(image, boundary, cancellation, versions,
             reject?.let { { r: GridRejection -> normalRejection = r } },
             unverified?.let { { e: InitialGridEstimate, score: Double -> normalUnverified = e to score } }, structureLimit,
-            threshold = { histogram?.let(image::thresholdOf) })
+            threshold = { histogram?.let(image::thresholdOf) }, blurred = blurred?.let { { e: InitialGridEstimate -> normalBlurred = e } })
         val inverted = fromNormalizedBoundary(inverse, boundary, cancellation, versions,
             reject?.let { { r: GridRejection -> invertedRejection = r } },
             unverified?.let { { e: InitialGridEstimate, score: Double -> invertedUnverified = e to score } }, structureLimit,
-            threshold = { histogram?.let(image::invertedThresholdOf) })
+            threshold = { histogram?.let(image::invertedThresholdOf) }, blurred = blurred?.let { { e: InitialGridEstimate -> invertedBlurred = e } })
         // A unverified grid needs one unambiguous polarity and no verified grid for this boundary.
         if (unverified != null && normal == null && inverted == null) {
             val n = normalUnverified; val i = invertedUnverified
             if ((n == null) != (i == null)) (n ?: i)?.let { (e, score) -> unverified(e, score) }
         }
+        // A blurred grid, like an unverified one, needs one unambiguous polarity.
+        if (blurred != null && normal == null && inverted == null && (normalBlurred == null) != (invertedBlurred == null))
+            (normalBlurred ?: invertedBlurred)?.let(blurred)
         // Conflicting polarity evidence must not silently select an orientation.
         if (normal != null && inverted != null) {
             reject?.invoke(GridRejection("POLARITY_CONFLICT",
@@ -699,7 +742,8 @@ object InitialGridEstimator {
         reject: ((GridRejection) -> Unit)? = null,
         unverified: ((InitialGridEstimate, Double) -> Unit)? = null,
         structureLimit: Double = STRUCTURE_MISMATCH_LIMIT,
-        threshold: () -> Int? = { image.thresholdInside(boundary) }): InitialGridEstimate? {
+        threshold: () -> Int? = { image.thresholdInside(boundary) },
+        blurred: ((InitialGridEstimate) -> Unit)? = null): InitialGridEstimate? {
         cancellation.check()
         val points = boundary.asList()
         if (points.any { !it.x.isFinite() || !it.y.isFinite() }) {
@@ -727,6 +771,7 @@ object InitialGridEstimator {
         var outsideCenters = 0
         var gated: Choice? = null
         val timingOnly = mutableListOf<Choice>()
+        val blurTimingOnly = mutableListOf<Choice>()
         for (version in versions) {
             cancellation.check()
             val n = 17 + 4 * version
@@ -794,6 +839,10 @@ object InitialGridEstimator {
                             separatorMismatch <= SEPARATOR_MISMATCH_LIMIT)
                             timingOnly += Choice(version, rotation, ImageQuad(centers[0], centers[1], centers[2], centers[3]),
                                 score, worstFinderMismatch, timingMismatch, separatorMismatch)
+                        if (blurred != null && finderMismatch <= structureLimit && timingMismatch <= BLURRED_TIMING_LIMIT &&
+                            separatorMismatch <= SEPARATOR_MISMATCH_LIMIT)
+                            blurTimingOnly += Choice(version, rotation, ImageQuad(centers[0], centers[1], centers[2], centers[3]),
+                                score, worstFinderMismatch, timingMismatch, separatorMismatch)
                         if (reject != null && gated.let { it == null || score < it.mismatch })
                             gated = Choice(version, rotation, ImageQuad(centers[0], centers[1], centers[2], centers[3]),
                                 score, finderMismatch, timingMismatch, separatorMismatch)
@@ -808,6 +857,8 @@ object InitialGridEstimator {
         }
         val ordered = choices.sortedBy { it.mismatch }
         val best = ordered.firstOrNull() ?: run {
+            if (blurred != null) blurredBoundaryGrid(image, blurTimingOnly.map { BlurChoice(it.version, it.quad, it.mismatch, it.timingMismatch) },
+                cancellation)?.let(blurred)
             if (unverified != null) {
                 val candidates = timingOnly.sortedBy { it.mismatch }
                 val first = candidates.firstOrNull()

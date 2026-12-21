@@ -12,13 +12,15 @@ function nativeRotation(w,h,angle,x,y){const a=angle*Math.PI/180,c=Math.cos(a),s
 async function installFixtureHelpers(page){await page.evaluate(async()=>{
  const {execute}=await import('/engine/js/engine.js');window.run=r=>{const v=JSON.parse(execute(r));if(v.error)throw new Error(v.error);return v;};
  window.fixture=(w=1800,h=1800,ox=500,oy=500)=>{const matrix=run({action:'demo',text:'PARITY AUDIT',damage:false}),rows=matrix.text.split('\n'),n=rows.length,version=(n-17)/4,pitch=20;const image=document.createElement('canvas');image.width=w;image.height=h;const cx=image.getContext('2d');cx.fillStyle='white';cx.fillRect(0,0,w,h);cx.fillStyle='black';rows.forEach((r,y)=>[...r].forEach((v,x)=>{if(v==='1')cx.fillRect(ox+x*pitch,oy+y*pitch,pitch,pitch);}));const x=ox+9.5,y=oy+9.5,last=(n-1)*pitch;return {image,matrix,settings:{version,quad:[x,y,x+last,y,x+last,y+last,x,y+last],lmEnabled:false,assigned:true,automatic:false,black:64,white:192,quietZone:false}};};
- // Schemas 43 to 45 appended the uniform-region, shift-sensitive cell and local-contrast choices and the manual corners to each settings record.
+ // Schemas 43 to 46 appended the uniform-region, shift-sensitive cell and local-contrast choices, the manual corners and the blur correction to each settings record.
  // In a single disabled record each is the only trailing byte that enables its choice when set; removing them gives the schema-42 layout.
  window.schema42=encoded=>{const bytes=Uint8Array.from(atob(encoded.raw),c=>c.charCodeAt(0)),base64=b=>{let s='';for(const v of b)s+=String.fromCharCode(v);return btoa(s);};
   const enables=(i,key)=>{const probe=bytes.slice();probe[i]=1;try{return run({action:'qrrDecode',raw:base64(probe),version:encoded.version}).history[0].settings[key]===true;}catch{return false;}};
-  const flags=['uniformUnknown','shiftSensitiveCells','localContrast'].map(key=>{const found=[...Array(12).keys()].map(k=>bytes.length-1-k).filter(i=>bytes[i]===0&&enables(i,key));if(found.length!==1)throw new Error('Unexpected QRR layout');return found[0];});
+  const flags=['uniformUnknown','shiftSensitiveCells','localContrast'].map(key=>{const found=[...Array(13).keys()].map(k=>bytes.length-1-k).filter(i=>bytes[i]===0&&enables(i,key));if(found.length!==1)throw new Error('Unexpected QRR layout');return found[0];});
   // Without manual corners, their empty mask directly follows the local-contrast choice.
   const corners=flags[2]+1;if(bytes[corners]!==0)throw new Error('Unexpected QRR layout');flags.push(corners);
+  // The blur-correction choice (off) follows the corner mask.
+  if(bytes[corners+1]!==0)throw new Error('Unexpected QRR layout');flags.push(corners+1);
   return {...encoded,raw:base64([...bytes].filter((_,i)=>!flags.includes(i)))};};
  window.sample=(image,settings)=>{const rgba=image.getContext('2d').getImageData(0,0,image.width,image.height).data,pixels=Array.from({length:image.width*image.height},(_,i)=>(rgba[i*4]<<16)|(rgba[i*4+1]<<8)|rgba[i*4+2]);return run({action:'sample',width:image.width,height:image.height,pixels,settings}).matrix.text;};
 });}

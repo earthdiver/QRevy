@@ -146,6 +146,8 @@ Gradle-generated wrapper scripts and wrapper components are licensed under Apach
 
 The recovery approach was informed by Robert Xiao's write-up “MMA CTF 2015 - QR Code Recovery”. The project does not reproduce the article text or images and implements the recovery logic independently in Kotlin.
 
+The blur-corrected cell reading was informed by Zeng et al., “Decoding Motion-Blurred QR Codes: Motion-Parameter Error Tolerance and Model-Based Recovery” (arXiv:2610.34788). The project does not reproduce the paper's text, figures, or code and implements its uniform-blur reading independently in Kotlin.
+
 ## ZXing-C++ bundled conversion code and native runtime notices
 
 ZXing-C++ bundled libzueci

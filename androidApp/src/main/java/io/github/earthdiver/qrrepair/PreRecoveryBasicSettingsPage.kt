@@ -39,6 +39,7 @@ internal class PreRecoveryBasicSettingsPage(
     useUniformRegions: CheckBox? = null,
     decideShiftSensitiveCells: CheckBox? = null,
     localContrastSampling: CheckBox? = null,
+    blurCorrection: CheckBox? = null,
     scrollContentFooter: View? = null,
     automaticThresholds: CheckBox? = null,
     cornerControls: View? = null,
@@ -107,6 +108,7 @@ internal class PreRecoveryBasicSettingsPage(
             useUniformRegions?.let { addSettingsItem(it, 4) }
             decideShiftSensitiveCells?.let { addSettingsItem(it, 4) }
             localContrastSampling?.let { addSettingsItem(it, 4) }
+            blurCorrection?.let { addSettingsItem(it, 4) }
             automaticThresholds?.let { addSettingsItem(it, 4) }
             fun thresholdRow(label: TextView, enterValue: () -> Unit): View = LinearLayout(context).apply {
                 gravity = android.view.Gravity.CENTER_VERTICAL
