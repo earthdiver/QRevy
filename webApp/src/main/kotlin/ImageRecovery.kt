@@ -24,15 +24,16 @@ internal object ImageRecovery {
         val points=Interop.nativeScan(o,pixels,w,h).obj("boundaries")
         require(Interop.length(points)%8==0 && Interop.length(points)<=128)
         cancellation.check()
-        if(Interop.length(points)==0)return GridBoundaries(ZxingJavaGridDetector.detect(img, cancellation), GridDetectionBackend.ZXING_JAVA)
-        return GridBoundaries((0 until Interop.length(points)/8).map { i ->
+        val positioned=(0 until Interop.length(points)/8).map { i ->
             fun p(j:Int):PointD {
                 val x=Interop.item(points,i*8+j*2);val y=Interop.item(points,i*8+j*2+1)
                 require(x.isFinite() && y.isFinite())
                 return PointD(x,y)
             }
             ImageQuad(p(0),p(1),p(2),p(3))
-        }, GridDetectionBackend.ZXING_CPP)
+        }.filter { it.hasPosition() }
+        if(positioned.isEmpty())return GridBoundaries(ZxingJavaGridDetector.detect(img, cancellation), GridDetectionBackend.ZXING_JAVA)
+        return GridBoundaries(positioned, GridDetectionBackend.ZXING_CPP)
     }
 
     /**

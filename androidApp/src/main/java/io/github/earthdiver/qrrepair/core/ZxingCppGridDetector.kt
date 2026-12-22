@@ -51,7 +51,7 @@ object ZxingCppGridDetector {
                 PointD(p.bottomRight.x.toDouble(), p.bottomRight.y.toDouble()),
                 PointD(p.bottomLeft.x.toDouble(), p.bottomLeft.y.toDouble()),
             )
-        }
+        }.filter { it.hasPosition() }
         // Native payload bytes are only for the ordinary scan display, never RS repair evidence.
         val decoded = results.firstOrNull { it.error == null }?.let {
             Result(it.text, it.bytes?.copyOf(), emptyArray(), BarcodeFormat.QR_CODE)

@@ -33,5 +33,16 @@ enum class GridDetectionBackend { UNKNOWN, ZXING_CPP, ZXING_JAVA, INTERNAL }
 enum class GridPreprocessing { ORIGINAL, LOCAL_CONTRAST, ADAPTIVE_BINARY }
 data class GridBoundaries(val boundaries: List<ImageQuad>, val backend: GridDetectionBackend)
 
+/**
+ * A reported symbol position with finite corners enclosing at least one square pixel. Readers can
+ * report a symbol without a position as all-zero corners; such a report is not a separate detection.
+ */
+fun ImageQuad.hasPosition(): Boolean {
+    val p = asList()
+    if (p.any { !it.x.isFinite() || !it.y.isFinite() }) return false
+    val twiceArea = p.indices.sumOf { i -> p[i].x * p[(i + 1) % 4].y - p[(i + 1) % 4].x * p[i].y }
+    return kotlin.math.abs(twiceArea) >= 2.0
+}
+
 // ZXING_CPP is retained as the legacy boundary-route identifier; backend records the actual reader.
 enum class InitialGridSource { ZXING_CPP, PERIODICITY, TWO_FINDER, THREE_FINDER, LOCAL_CONTRAST, PARTIAL_FINDER }

@@ -482,6 +482,79 @@ class InitialGridEstimatorTest {
         assertTrue("SYMBOL_WINDOW START" !in stages)
     }
 
+    @Test fun overlappingDuplicatesRequireEveryPairToOverlapAlmostCompletely() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        assertTrue(!InitialGridEstimator.overlappingDuplicates(listOf(q)))
+        assertTrue(InitialGridEstimator.overlappingDuplicates(listOf(q, shift(q, 20.0), shift(q, 60.0))))
+        // Neighbors overlap, but the ends of the chain are too far apart.
+        assertTrue(!InitialGridEstimator.overlappingDuplicates(listOf(shift(q, -40.0), q, shift(q, 40.0))))
+        assertTrue(!InitialGridEstimator.overlappingDuplicates(listOf(q, shift(q, 200.0))))
+        val larger = ImageQuad(PointD(-20.0, -20.0), PointD(380.0, -20.0), PointD(380.0, 380.0), PointD(-20.0, 380.0))
+        assertTrue(!InitialGridEstimator.overlappingDuplicates(listOf(q, larger)))
+        assertTrue(!InitialGridEstimator.overlappingDuplicates(listOf(q, q.copy(topLeft = PointD(Double.NaN, 30.0)))))
+        // A self-intersecting quad with the same centroid and a similar size is rejected as in Finder grouping.
+        val crossed = ImageQuad(q.topLeft, q.bottomRight, q.topRight, q.bottomLeft)
+        assertTrue(InitialGridEstimator.overlappingDuplicates(listOf(q, shift(q, 10.0))))
+        assertTrue(!InitialGridEstimator.overlappingDuplicates(listOf(q, crossed)))
+        // So is a quad whose corners run in the opposite order, which Finder grouping also rejects.
+        assertTrue(!InitialGridEstimator.overlappingDuplicates(listOf(q, ImageQuad(q.topLeft, q.bottomLeft, q.bottomRight, q.topRight))))
+    }
+
+    @Test fun readerReportsWithoutAPositionAreNotBoundaries() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        assertTrue(q.hasPosition())
+        // Corner order does not matter here; geometry checks judge the shape later.
+        assertTrue(ImageQuad(q.topLeft, q.bottomLeft, q.bottomRight, q.topRight).hasPosition())
+        val origin = PointD(0.0, 0.0)
+        assertTrue(!ImageQuad(origin, origin, origin, origin).hasPosition())
+        assertTrue(!ImageQuad(PointD(5.0, 5.0), PointD(5.0, 5.0), PointD(5.0, 5.0), PointD(5.0, 5.0)).hasPosition())
+        assertTrue(!ImageQuad(PointD(0.0, 0.0), PointD(100.0, 0.0), PointD(200.0, 0.0), PointD(50.0, 0.0)).hasPosition())
+        assertTrue(!q.copy(topLeft = PointD(Double.NaN, 30.0)).hasPosition())
+        assertTrue(ImageQuad(PointD(0.0, 0.0), PointD(1.0, 0.0), PointD(1.0, 1.0), PointD(0.0, 1.0)).hasPosition())
+    }
+
+    @Test fun duplicateGridsMustAgreeAtEveryFinderCorner() {
+        // Version 5: the module-center quad spans 36 modules of 8 pixels.
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(318.0, 30.0), PointD(318.0, 318.0), PointD(30.0, 318.0))
+        fun grid(quad: ImageQuad, version: Int = 5, polarity: FinderPolarity = FinderPolarity.NORMAL) =
+            InitialGridEstimate(version, quad, InitialGridSource.ZXING_CPP, confirmedPolarity = polarity)
+        val a = grid(q)
+        assertTrue(InitialGridEstimator.consistentDuplicateGrids(emptyList()))
+        assertTrue(InitialGridEstimator.consistentDuplicateGrids(listOf(a)))
+        // Within a module at the Finder corners; the bottom-right corner may differ.
+        assertTrue(InitialGridEstimator.consistentDuplicateGrids(listOf(a, grid(ImageQuad(PointD(35.0, 33.0),
+            PointD(312.0, 27.0), PointD(340.0, 300.0), PointD(30.5, 324.0))))))
+        assertTrue(InitialGridEstimator.consistentDuplicateGrids(listOf(a, grid(q, polarity = FinderPolarity.UNKNOWN))))
+        // A Finder corner more than a module away is a different grid, even with the same version and polarity.
+        assertTrue(!InitialGridEstimator.consistentDuplicateGrids(listOf(a, grid(q.copy(topRight = PointD(328.0, 30.0))))))
+        assertTrue(!InitialGridEstimator.consistentDuplicateGrids(listOf(a, grid(q.copy(bottomLeft = PointD(30.0, 309.0))))))
+        // The same position in another logical orientation is a different grid.
+        assertTrue(!InitialGridEstimator.consistentDuplicateGrids(listOf(a, grid(ImageQuad(q.topRight, q.bottomRight, q.bottomLeft, q.topLeft)))))
+        assertTrue(!InitialGridEstimator.consistentDuplicateGrids(listOf(a, grid(q, version = 4))))
+        assertTrue(!InitialGridEstimator.consistentDuplicateGrids(listOf(a, grid(q, polarity = FinderPolarity.INVERTED))))
+        // Every pair must agree.
+        assertTrue(!InitialGridEstimator.consistentDuplicateGrids(listOf(a, grid(q.copy(topLeft = PointD(37.0, 30.0))),
+            grid(q.copy(topLeft = PointD(23.0, 30.0))))))
+    }
+
+    @Test fun overlappingDetectionsWithoutFinderGroupingAreOneSymbol() {
+        val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
+        val image = render(5, q)
+        val displaced = shift(q, 20.0)
+        assertNull(InitialGridEstimator.fromBoundary(image, displaced))
+        val expected = assertNotNull(InitialGridEstimator.fromBoundary(image, q))
+        for (boundaries in listOf(listOf(displaced, q), listOf(q, displaced))) {
+            val (result, stages) = traced(image, boundaries)
+            assertTrue(stages.any { it.startsWith("NATIVE_GROUPING singleSymbol=false") }, stages.joinToString("\n"))
+            assertTrue("NATIVE_DUPLICATES count=2 verified=1 versions=[5]" in stages, stages.joinToString("\n"))
+            assertEquals(expected, result)
+        }
+        // Without a verified grid, the search continues as for a single boundary.
+        val (_, unverified) = traced(image, listOf(shift(q, 20.0), shift(q, 25.0)))
+        assertTrue("NATIVE_DUPLICATES count=2 verified=0 versions=[]" in unverified, unverified.joinToString("\n"))
+        assertTrue(unverified.none { it.startsWith("FINDER_FALLBACKS skipped") }, unverified.joinToString("\n"))
+    }
+
     /** Runs with diagnostics and checks that the same estimate is returned without them. */
     private fun traced(image: LumaImage, boundaries: List<ImageQuad>): Pair<InitialGridEstimate?, List<String>> {
         val stages = mutableListOf<String>()

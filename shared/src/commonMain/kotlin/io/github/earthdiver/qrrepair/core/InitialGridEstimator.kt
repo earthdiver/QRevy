@@ -67,7 +67,7 @@ object InitialGridEstimator {
             blurred = if (unverifiedFallback && detectedBoundaries.size == 1) ({ blurred = it }) else null)
         native.estimate?.let { return it }
         // Raw detections count symbols only after image evidence establishes their identity.
-        val boundaries = if (native.symbols.isNotEmpty()) detectedBoundaries.take(1) else detectedBoundaries
+        val boundaries = if (native.symbols.isNotEmpty() || native.duplicates) detectedBoundaries.take(1) else detectedBoundaries
         val accepts: (InitialGridEstimate) -> Boolean = { estimate ->
             val supported = native.symbols.isEmpty() || native.symbols.any { it.supports(estimate) }
             if (!supported) trace?.record("NATIVE_GROUPING", "fallbackRejected source=${estimate.source} version=${estimate.version} corners=${estimate.moduleCenterQuad.asList()}")
@@ -146,7 +146,53 @@ object InitialGridEstimator {
             fits.all { nearby(it, BoundaryFit(estimate.moduleCenterQuad, it.pitch, emptyMap())) }
     }
     private data class NativeAssessment(val estimate: InitialGridEstimate? = null,
-        val symbols: List<SymbolEvidence> = emptyList())
+        val symbols: List<SymbolEvidence> = emptyList(),
+        /** The boundaries overlap almost completely: repeated detections of one symbol. */
+        val duplicates: Boolean = false)
+
+    /** Finite corners in a convex, consistently ordered quadrilateral; self-intersecting quads fail. */
+    private fun wellFormedBoundary(q: ImageQuad): Boolean {
+        val p = q.asList()
+        return p.all { it.x.isFinite() && it.y.isFinite() } && p.indices.all { i ->
+            val a = p[(i + 1) % 4] - p[i]; val b = p[(i + 2) % 4] - p[(i + 1) % 4]
+            a.x * b.y - a.y * b.x > 0
+        }
+    }
+
+    /**
+     * Repeated detections of one symbol overlap almost completely, while separate symbols cannot
+     * overlap. Every boundary must be well formed, as for Finder grouping, and every pair must have
+     * similar sizes and centroids within a quarter side, so a chain of small shifts cannot join
+     * distant detections. Finder and timing checks still decide which boundary, if any, supplies a grid.
+     */
+    internal fun overlappingDuplicates(boundaries: List<ImageQuad>): Boolean {
+        if (boundaries.size < 2 || !boundaries.all(::wellFormedBoundary)) return false
+        fun side(q: ImageQuad) = q.asList().let { p -> (0..3).sumOf { p[it].distanceTo(p[(it + 1) % 4]) } / 4 }
+        fun center(q: ImageQuad) = q.asList().let { p -> PointD(p.sumOf { it.x } / 4, p.sumOf { it.y } / 4) }
+        return boundaries.all { a -> boundaries.all { b ->
+            val sa = side(a); val sb = side(b)
+            sa.isFinite() && sb.isFinite() && sa > 0 && sb > 0 && maxOf(sa, sb) / minOf(sa, sb) <= 1.25 &&
+                center(a).distanceTo(center(b)) <= .25 * minOf(sa, sb)
+        } }
+    }
+
+    /**
+     * Verified grids from repeated detections must describe the same symbol in the same orientation:
+     * one version and polarity, and each Finder corner (top-left, top-right, bottom-left) within one
+     * module of the same logical corner of every other grid. The bottom-right corner has no Finder and
+     * may differ, for example on curved or blurred prints; the selected grid is one of the verified ones.
+     */
+    internal fun consistentDuplicateGrids(estimates: List<InitialGridEstimate>): Boolean {
+        if (estimates.map { it.version }.distinct().size > 1) return false
+        if (estimates.map { it.confirmedPolarity }.filter { it != FinderPolarity.UNKNOWN }.distinct().size > 1) return false
+        fun pitch(e: InitialGridEstimate) = e.moduleCenterQuad.asList().let { p ->
+            (0..3).sumOf { p[it].distanceTo(p[(it + 1) % 4]) } / 4 / (16 + 4 * e.version) }
+        return estimates.all { a -> estimates.all { b ->
+            val pa = a.moduleCenterQuad.asList(); val pb = b.moduleCenterQuad.asList()
+            val tolerance = minOf(pitch(a), pitch(b))
+            tolerance.isFinite() && tolerance > 0 && listOf(0, 1, 3).all { pa[it].distanceTo(pb[it]) <= tolerance }
+        } }
+    }
 
     private fun nativeEstimate(image: LumaImage, boundaries: List<ImageQuad>, finders: FinderSearch,
         cancellation: RecoveryCancellation, trace: GridEstimationTrace?, unverified: UnverifiedGrids? = null,
@@ -182,6 +228,15 @@ object InitialGridEstimator {
         }
         trace?.record("NATIVE_GROUPING", "singleSymbol=${symbols.isNotEmpty()} verified=${verified.size} versions=${symbols.map { it.version }.distinct()}" +
             (groupingRejection?.takeIf { symbols.isEmpty() }?.let { " rejected=$it" } ?: ""))
+        // Last resort when Finder evidence cannot group them: boundaries that overlap almost completely
+        // are repeated detections of one symbol. Verified grids must agree as consistentDuplicateGrids
+        // requires; with none, the search continues as for a single boundary.
+        if (symbols.isEmpty() && overlappingDuplicates(boundaries)) {
+            val consistent = consistentDuplicateGrids(verified)
+            trace?.record("NATIVE_DUPLICATES", "count=${boundaries.size} verified=${verified.size} versions=${verified.map { it.version }.distinct()}" +
+                if (consistent) "" else " rejected=CONFLICT")
+            if (consistent) return NativeAssessment(selectNativeEstimate(verified.distinct()), duplicates = true)
+        }
         // An unverified boundary is retained unless independent Finder evidence accounts for it.
         // Candidate multiplicity never adds confidence; select an individually verified grid.
         return NativeAssessment(if (symbols.isNotEmpty()) selectNativeEstimate(verified.distinct()) else null, symbols)
@@ -203,13 +258,7 @@ object InitialGridEstimator {
     private fun sameSymbolEvidence(boundaries: List<ImageQuad>, estimates: List<InitialGridEstimate?>,
         search: FinderSearch, cancellation: RecoveryCancellation,
         reject: ((String) -> Unit)? = null): List<SymbolEvidence> {
-        if (boundaries.any { q ->
-            val p = q.asList()
-            p.any { !it.x.isFinite() || !it.y.isFinite() } || p.indices.any { i ->
-                val a = p[(i + 1) % 4] - p[i]; val b = p[(i + 2) % 4] - p[(i + 1) % 4]
-                a.x * b.y - a.y * b.x <= 0
-            }
-        }) {
+        if (!boundaries.all(::wellFormedBoundary)) {
             reject?.invoke("GEOMETRY")
             return emptyList()
         }
