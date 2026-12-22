@@ -22,16 +22,7 @@ internal fun decodeImportedTiles(width: Int, height: Int, orientation: Int,
     val stepY = if (swapped) h else band
     val output = Bitmap.createBitmap(ImageResampling.sampledSize(w, sample),
         ImageResampling.sampledSize(h, sample), Bitmap.Config.ARGB_8888)
-    fun raw(x: Int, y: Int): Pair<Int, Int> = when (orientation) {
-        2 -> width - 1 - x to y
-        3 -> width - 1 - x to height - 1 - y
-        4 -> x to height - 1 - y
-        5 -> y to x
-        6 -> y to height - 1 - x
-        7 -> width - 1 - y to height - 1 - x
-        8 -> width - 1 - y to x
-        else -> x to y
-    }
+    fun raw(x: Int, y: Int): Pair<Int, Int> = io.github.earthdiver.qrrepair.ui.rawPixel(orientation, width, height, x, y)
     try {
         for (y in 0 until h step stepY) for (x in 0 until w step stepX) {
             val tw = minOf(stepX, w - x)

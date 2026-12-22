@@ -56,6 +56,7 @@ class ImportedImageTilesTest {
             var decoder: android.graphics.BitmapRegionDecoder? = null
             var calls = 0
             var result: Bitmap? = null
+            var original: io.github.earthdiver.qrrepair.ui.OriginalPixels? = null
             try {
                 file.outputStream().use { assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                 val controller = ImageImportController(org.robolectric.RuntimeEnvironment.getApplication().contentResolver,
@@ -68,9 +69,16 @@ class ImportedImageTilesTest {
                             else -> throw IllegalArgumentException("Synthetic region failure")
                         } else native.decodeRegion(rect, android.graphics.BitmapFactory.Options()).also { tiles += it }
                     })
-                controller.load(1, android.net.Uri.fromFile(file), null) { result = it }
+                controller.load(1, android.net.Uri.fromFile(file), null) { bitmap, pixels -> result = bitmap; original = pixels }
                 val decoded = requireNotNull(result)
                 assertEquals(2, calls)
+                // The region codec exists, so small crops can still be read from the original.
+                val pixels = requireNotNull(original)
+                assertEquals(listOf(2, 2603, 2007, 0, 0), listOf(pixels.sample, pixels.width, pixels.height, pixels.originX, pixels.originY))
+                val crop = requireNotNull(pixels.decode(android.graphics.Rect(2400, 1800, 2603, 2007)))
+                assertEquals(203 to 207, crop.width to crop.height)
+                assertEquals(0xff123456.toInt(), crop.getPixel(202, 206))
+                crop.recycle()
                 assertTrue(requireNotNull(decoder).isRecycled)
                 assertTrue(tiles.all { it.isRecycled })
                 assertTrue(decoded.width <= 2600 && decoded.height <= 2600)
@@ -98,7 +106,7 @@ class ImportedImageTilesTest {
                             file.writeBytes(byteArrayOf(0, 1, 2))
                             null
                         })
-                    controller.load(1, android.net.Uri.fromFile(file), null) { fail("Invalid input must not be imported") }
+                    controller.load(1, android.net.Uri.fromFile(file), null) { _, _ -> fail("Invalid input must not be imported") }
                     assertTrue(requireNotNull(decoder).isRecycled)
                     assertEquals(if (language == AppLanguage.JAPANESE) "画像をデコードできませんでした" else "Could not decode the image",
                         requireNotNull(error).message)
@@ -112,6 +120,30 @@ class ImportedImageTilesTest {
         assertSame(error, assertThrows(IllegalStateException::class.java) {
             readImportedRegion(80, android.graphics.Rect(0, 0, 40, 40)) { throw error }
         })
+    }
+
+    @Test fun imagesWithoutARegionCodecOfferNoOriginalPixels() {
+        // A 24-bit BMP, which the region codec does not support, larger than the import bound.
+        val width = 2700; val height = 4; val row = (width * 3 + 3) / 4 * 4
+        val bytes = java.nio.ByteBuffer.allocate(54 + row * height).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+            put('B'.code.toByte()); put('M'.code.toByte()); putInt(54 + row * height); putInt(0); putInt(54)
+            putInt(40); putInt(width); putInt(height); putShort(1); putShort(24); putInt(0); putInt(row * height)
+            putInt(2835); putInt(2835); putInt(0); putInt(0)
+            repeat(row * height) { put(0x80.toByte()) }
+        }.array()
+        @Suppress("DEPRECATION")
+        assertNull(runCatching { android.graphics.BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false) }.getOrNull())
+        val file = java.io.File.createTempFile("qrevy-synthetic-bmp-", ".bmp")
+        var result: Bitmap? = null
+        var original: io.github.earthdiver.qrrepair.ui.OriginalPixels? = null
+        try {
+            file.writeBytes(bytes)
+            val controller = ImageImportController(org.robolectric.RuntimeEnvironment.getApplication().contentResolver,
+                java.util.concurrent.Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) })
+            controller.load(1, android.net.Uri.fromFile(file), null) { bitmap, pixels -> result = bitmap; original = pixels }
+            assertEquals(1350, requireNotNull(result).width)
+            assertNull(original)
+        } finally { result?.recycle(); file.delete() }
     }
 
     private fun syntheticJpeg(width: Int, height: Int, horizontal: Int, vertical: Int): ByteArray {
@@ -148,7 +180,7 @@ class ImportedImageTilesTest {
             file.outputStream().use { assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             val controller = ImageImportController(org.robolectric.RuntimeEnvironment.getApplication().contentResolver,
                 java.util.concurrent.Executor { it.run() }, { it() }, { 1 }, { false }, {}, { throw AssertionError(it) })
-            controller.load(1, android.net.Uri.fromFile(file), null) { result = it }
+            controller.load(1, android.net.Uri.fromFile(file), null) { bitmap, _ -> result = bitmap }
             val decoded = requireNotNull(result)
             assertEquals(1302, decoded.width)
             assertEquals(17, decoded.height)

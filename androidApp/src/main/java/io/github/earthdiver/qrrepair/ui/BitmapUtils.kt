@@ -162,13 +162,15 @@ object BitmapUtils {
     }
 
     /**
-     * Scale applied to a crop before analysis. The basis is the larger of the crop and the initial
-     * crop. Narrowing the crop does not increase the scale; wider crops reduce it when needed to
-     * keep the analysis image within the maximum dimension.
+     * Scale applied to a crop before analysis. A crop within the maximum dimension keeps its pixels,
+     * so a small symbol in a large photo is not reduced. A larger crop is reduced by the larger of
+     * the crop and the initial crop: narrowing it does not increase the scale, and wider crops reduce
+     * it when needed to keep the analysis image within the maximum dimension.
      */
     fun analysisCropScale(cropWidth: Float, cropHeight: Float, basisWidth: Float, basisHeight: Float,
                           maxDimension: Int = MAX_PREPARED_DIMENSION): Double =
-        minOf(1.0, maxDimension / maxOf(cropWidth, cropHeight, basisWidth, basisHeight).toDouble())
+        if (maxOf(cropWidth, cropHeight) <= maxDimension) 1.0
+        else minOf(1.0, maxDimension / maxOf(cropWidth, cropHeight, basisWidth, basisHeight).toDouble())
 
     fun prepare(source: Bitmap, maxDimension: Int = MAX_PREPARED_DIMENSION): Prepared {
         val (width, height) = preparedSize(source.width, source.height, maxDimension)
@@ -322,6 +324,12 @@ object BitmapUtils {
         }
         val degrees = settings.rotationDegrees.toDouble() -
             (settings.legacyImageRotationDegrees?.takeIf { settings.perspectiveCorrectionQuad != null } ?: 0f)
+        val (outWidth, outHeight, rotation) = rotationLayout(width, height, degrees, maxDimension)
+        return ImageTransform(outWidth, outHeight, compose(rotation, sourceToBase), width, height, rotation.inverse())
+    }
+
+    /** Size and pixel-center map of a [width]×[height] image rotated by [degrees], within [maxDimension]. */
+    private fun rotationLayout(width: Int, height: Int, degrees: Double, maxDimension: Int): Triple<Int, Int, Homography> {
         val radians = degrees * kotlin.math.PI / 180.0
         fun snapped(value: Double) = if (kotlin.math.abs(value) < 1e-12) 0.0 else value
         val c = snapped(kotlin.math.cos(radians)); val s = snapped(kotlin.math.sin(radians))
@@ -332,10 +340,20 @@ object BitmapUtils {
         val (outWidth, outHeight) = preparedSize(rotatedWidth, rotatedHeight, maxDimension)
         val sx = outWidth.toDouble() / rotatedWidth
         val sy = outHeight.toDouble() / rotatedHeight
-        val rotation = Homography(c * sx, -s * sx, ((c - s) * .5 - left) * sx - .5,
-            s * sy, c * sy, ((s + c) * .5 - top) * sy - .5, 0.0, 0.0)
-        return ImageTransform(outWidth, outHeight, compose(rotation, sourceToBase), width, height, rotation.inverse())
+        return Triple(outWidth, outHeight, Homography(c * sx, -s * sx, ((c - s) * .5 - left) * sx - .5,
+            s * sy, c * sy, ((s + c) * .5 - top) * sy - .5, 0.0, 0.0))
     }
+
+    /** [fullRotation] for an image known only by its size, such as the original of a reduced copy. */
+    internal fun fullRotation(width: Int, height: Int, degrees: Float): ImageTransform {
+        val (outWidth, outHeight, rotation) = rotationLayout(width, height, degrees.toDouble(), Int.MAX_VALUE)
+        return ImageTransform(outWidth, outHeight, rotation, width, height, rotation.inverse())
+    }
+
+    /** [transform] applied to a [region] of its source, given as a bitmap of just that region. */
+    internal fun regionTransform(transform: ImageTransform, region: android.graphics.Rect): ImageTransform = transform.copy(
+        sourceToImage = compose(transform.sourceToImage,
+            Homography(1.0, 0.0, region.left.toDouble(), 0.0, 1.0, region.top.toDouble(), 0.0, 0.0)))
 
     /**
      * Geometry of [source] rotated by [degrees] at its own resolution: [rotate] uses the same pixel

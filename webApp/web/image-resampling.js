@@ -1,9 +1,10 @@
+/** Power-of-two reduction that brings the longest side to at most 2600 pixels, as on Android. */
+export function importSample(width,height){let sample=1;while(Math.max(width,height)/sample>2600)sample*=2;return sample;}
 /** Decode bounded tiles; shared Kotlin owns all averaging and interpolation. */
 export async function resampleImage(image,method='import',outWidth=0,outHeight=0){
   const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>65536||height>65536)throw new Error('Invalid image dimensions');
-  let sample=1;
-  while(Math.max(width,height)/sample>2600)sample*=2;
+  const sample=importSample(width,height);
   const bounded=method==='import';
   const canvas=document.createElement('canvas');
   canvas.width=bounded?Math.ceil(width/sample):outWidth;

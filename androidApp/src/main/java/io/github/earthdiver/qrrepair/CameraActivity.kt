@@ -244,7 +244,8 @@ class CameraActivity : ComponentActivity() {
     }
 
     private fun showCropScreen(captureFile: File) {
-        val decoded = decodeOrientedBitmap(captureFile)
+        var original: io.github.earthdiver.qrrepair.ui.OriginalPixels? = null
+        val decoded = decodeOrientedBitmap(captureFile) { original = it }
         if (decoded == null) {
             captureFile.delete()
             if (currentCaptureFile == captureFile) currentCaptureFile = null
@@ -264,7 +265,8 @@ class CameraActivity : ComponentActivity() {
                 showCameraScreen()
                 startCamera()
             },
-            onApply = { adjustment -> finishWithCrop(editor, captureFile, adjustment) })
+            onApply = { adjustment -> finishWithCrop(editor, captureFile, adjustment) },
+            originalPixels = original)
         cropEditor = editor
         restoredEditor?.let { editor.restoreState(it) }
         restoredEditor = null
@@ -326,14 +328,16 @@ class CameraActivity : ComponentActivity() {
         }
     }
 
-    private fun decodeOrientedBitmap(file: File): Bitmap? {
+    /** [onOriginal] receives access to the full-resolution capture when the returned image is reduced. */
+    private fun decodeOrientedBitmap(file: File, onOriginal: (io.github.earthdiver.qrrepair.ui.OriginalPixels) -> Unit): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sample = boundedBitmapSampleSize(bounds.outWidth, bounds.outHeight)
         val source = BitmapFactory.decodeFile(
             file.absolutePath,
             BitmapFactory.Options().apply {
-                inSampleSize = boundedBitmapSampleSize(bounds.outWidth, bounds.outHeight)
+                inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             },
         ) ?: return null
@@ -343,6 +347,10 @@ class CameraActivity : ComponentActivity() {
                 ExifInterface.ORIENTATION_NORMAL,
             )
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val swapped = orientation in 5..8
+        io.github.earthdiver.qrrepair.ui.RegionOriginalPixels.sampledThenOriented({ file.inputStream() },
+            bounds.outWidth, bounds.outHeight, orientation, sample,
+            if (swapped) source.height else source.width, if (swapped) source.width else source.height)?.let(onOriginal)
         val transform = Matrix().apply {
             when (orientation) {
                 ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)

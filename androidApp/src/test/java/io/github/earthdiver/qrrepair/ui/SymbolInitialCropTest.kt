@@ -49,8 +49,11 @@ class SymbolInitialCropTest {
         val editor = ImageAdjustmentEditor(activity, source, onCancel = {}, onApply = {})
         try {
             editor.createCrop().let { assertEquals(1800, it.width); assertEquals(1198, it.height); it.recycle() }
+            editor.preview.restoreCrop(RectF(10.8f, 20.2f, 1910.4f, 221.1f))
+            editor.createCrop().let { assertEquals(1425, it.width); assertEquals(151, it.height); it.recycle() }
+            // A selection within the analysis size keeps its pixels.
             editor.preview.restoreCrop(RectF(10.8f, 20.2f, 111.2f, 221.1f))
-            editor.createCrop().let { assertEquals(76, it.width); assertEquals(151, it.height); it.recycle() }
+            editor.createCrop().let { assertEquals(101, it.width); assertEquals(201, it.height); it.recycle() }
         } finally { editor.dispose(); source.recycle() }
     }
 
@@ -94,6 +97,9 @@ class SymbolInitialCropTest {
             // A narrower selection keeps the scale of the initial crop.
             val narrow = RectF(initial.left + 200, initial.top + 200, initial.right - 200, initial.bottom - 200)
             cropWith(narrow).let { assertEquals(narrow.width() * expectedScale, it.width.toFloat(), 1.5f); it.recycle() }
+            // A selection within the analysis size keeps the source pixels.
+            val symbol = RectF(initial.centerX() - 800, initial.centerY() - 800, initial.centerX() + 800, initial.centerY() + 800)
+            cropWith(symbol).let { assertEquals(1600, it.width); assertEquals(1600, it.height); it.recycle() }
             // A wider selection is the new basis.
             val whole = RectF(0f, 0f, source.width.toFloat(), source.height.toFloat())
             cropWith(whole).let { assertEquals(BitmapUtils.MAX_PREPARED_DIMENSION, maxOf(it.width, it.height)); it.recycle() }

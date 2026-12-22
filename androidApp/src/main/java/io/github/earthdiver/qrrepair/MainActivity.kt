@@ -150,7 +150,8 @@ class MainActivity : Activity() {
         val imageImport: RetainedImageImport? = null,
         val immediateResult: ImmediateQrResult? = null,
     )
-    private data class RetainedImageImport(val source: Bitmap, val state: Bundle)
+    private data class RetainedImageImport(val source: Bitmap, val state: Bundle,
+        val original: io.github.earthdiver.qrrepair.ui.OriginalPixels?)
     private var inputProgressDialog: AlertDialog? = null
     private var inputProgressGeneration: Int? = null
     private var pendingInitialAnalysis: Pair<BitmapUtils.Prepared, InitialImageAnalysis>? = null
@@ -160,6 +161,7 @@ class MainActivity : Activity() {
     private var importEditorDialog: AlertDialog? = null
     private var importEditor: ImageAdjustmentEditor? = null
     private var importSource: Bitmap? = null
+    private var importOriginal: io.github.earthdiver.qrrepair.ui.OriginalPixels? = null
     private var retainImportSource = false
 
     private data class RetainedEditorWork(
@@ -307,7 +309,7 @@ class MainActivity : Activity() {
         purgeStaleCameraCaptures()
         setContentView(buildUi())
         retained?.imageImport?.let { image ->
-            showImportedImageAdjustment(image.source)
+            showImportedImageAdjustment(image.source, image.original)
             importEditor?.restoreState(image.state)
             return
         }
@@ -353,7 +355,7 @@ class MainActivity : Activity() {
             }
         }
         val imageImport = importSource?.let { image ->
-            importEditor?.let { RetainedImageImport(image, it.saveState()) }
+            importEditor?.let { RetainedImageImport(image, it.saveState(), importOriginal) }
         }
         retainImportSource = imageImport != null
         return RetainedActivityState(activeStyle, history, editorWork, imageImport, immediateResult)
@@ -2081,8 +2083,8 @@ class MainActivity : Activity() {
 
     private fun loadImage(uri: Uri, cleanupFile: File? = null, imageAdjustment: ImageAdjustment = ImageAdjustment(), distortionCorrection: Boolean = false) {
         val token = beginInputImport(ui("画像を読み込み中…", "Loading image…"))
-        imageImports.load(token, uri, cleanupFile) { bitmap ->
-            if (cleanupFile == null) showImportedImageAdjustment(bitmap)
+        imageImports.load(token, uri, cleanupFile) { bitmap, original ->
+            if (cleanupFile == null) showImportedImageAdjustment(bitmap, original)
             else acceptDecodedImage(bitmap, cleanupFile, imageAdjustment, distortionCorrection)
         }
     }
@@ -2164,10 +2166,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showImportedImageAdjustment(initialBitmap: Bitmap) {
+    @JvmOverloads
+    private fun showImportedImageAdjustment(initialBitmap: Bitmap, original: io.github.earthdiver.qrrepair.ui.OriginalPixels? = null) {
         importEditorDialog?.dismiss()
         retainImportSource = false
         importSource = initialBitmap
+        importOriginal = original
         lateinit var dialog: AlertDialog
         lateinit var editor: ImageAdjustmentEditor
         editor = ImageAdjustmentEditor(this, initialBitmap, onCancel = { dialog.dismiss() }, onApply = { adjustment ->
@@ -2175,7 +2179,7 @@ class MainActivity : Activity() {
                 dialog.dismiss()
                 acceptDecodedImage(cropped, imageAdjustment = adjustment)
             }.onFailure(editor::showError)
-        })
+        }, originalPixels = original)
         importEditor = editor
         val editorTheme = if (AppStylePreferences.isModern(this)) R.style.ModernAppTheme else R.style.AppTheme
         dialog = AlertDialog.Builder(this, editorTheme).create()
@@ -2195,6 +2199,7 @@ class MainActivity : Activity() {
             if (!retainImportSource && !initialBitmap.isRecycled) initialBitmap.recycle()
             importEditor = null
             importSource = null
+            importOriginal = null
             importEditorDialog = null
         }
         dialog.show()

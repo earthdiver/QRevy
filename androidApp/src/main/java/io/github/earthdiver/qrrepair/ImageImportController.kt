@@ -26,6 +26,8 @@ import io.github.earthdiver.qrrepair.core.EnhancedReadingCopies
 import io.github.earthdiver.qrrepair.core.RecoveryCancellation
 import io.github.earthdiver.qrrepair.core.RecoveryCancelledException
 import io.github.earthdiver.qrrepair.ui.BitmapUtils
+import io.github.earthdiver.qrrepair.ui.OriginalPixels
+import io.github.earthdiver.qrrepair.ui.RegionOriginalPixels
 import java.io.File
 import java.util.concurrent.Executor
 
@@ -130,10 +132,12 @@ internal class ImageImportController(
         decoder.decodeRegion(rect, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
     },
 ) {
-    fun load(token: Int, uri: Uri, cleanupFile: File?, onDecoded: (Bitmap) -> Unit) {
+    /** [onDecoded] receives the bounded image and, when it was reduced, access to the original pixels. */
+    fun load(token: Int, uri: Uri, cleanupFile: File?, onDecoded: (Bitmap, OriginalPixels?) -> Unit) {
         executor.execute {
             try {
-                val bitmap = decode(uri)
+                var original: OriginalPixels? = null
+                val bitmap = decode(uri) { original = it }
                     ?: throw IllegalArgumentException(localizedText("画像をデコードできません", "Could not decode the image"))
                 if (token != currentGeneration()) {
                     bitmap.recycle()
@@ -146,7 +150,7 @@ internal class ImageImportController(
                         cleanupFile?.let { runCatching { it.delete() } }
                     } else {
                         onFinished(token)
-                        onDecoded(bitmap)
+                        onDecoded(bitmap, original)
                     }
                 }
             } catch (t: Throwable) {
@@ -269,7 +273,7 @@ internal class ImageImportController(
         }
     }
 
-    private fun decode(uri: Uri): Bitmap? {
+    private fun decode(uri: Uri, onOriginal: (OriginalPixels) -> Unit): Bitmap? {
         val orientation = contentResolver.openInputStream(uri)?.use { stream ->
             runCatching {
                 ExifInterface(stream).getAttributeInt(
@@ -291,6 +295,11 @@ internal class ImageImportController(
             try {
                 return decodeImportedTiles(decoder.width, decoder.height, orientation) { rect ->
                     readImportedRegion(decoder.width, rect) { padded -> readRegion(decoder, padded) }
+                }.also {
+                    val upright = if (orientation in 5..8) decoder.height to decoder.width else decoder.width to decoder.height
+                    val sample = io.github.earthdiver.qrrepair.core.ImageResampling.importSample(upright.first, upright.second)
+                    if (sample > 1) onOriginal(RegionOriginalPixels({ contentResolver.openInputStream(uri) },
+                        decoder.width, decoder.height, orientation, sample))
                 }
             } catch (_: ImageRegionDecodeException) {
                 // Release partial output and the codec before trying a bounded full decode.
@@ -298,6 +307,7 @@ internal class ImageImportController(
         }
         // Unsupported or failed region codecs use bounded decoding before EXIF copies.
         // The codec may choose a different subsampling filter.
+        val regionCodec = decoder != null
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inSampleSize = io.github.earthdiver.qrrepair.core.ImageResampling.importSample(bounds.outWidth, bounds.outHeight)
@@ -308,6 +318,11 @@ internal class ImageImportController(
             decodeImportedTiles(decoded.width, decoded.height, orientation) { rect ->
                 Bitmap.createBitmap(decoded, rect.left, rect.top, rect.width(), rect.height())
                     .let { if (it === decoded) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+            }.also { shown ->
+                // A region codec that failed on a tile may still read a small crop; its own checks
+                // reject failed reads. Without a region codec, crops come from the reduced image.
+                if (regionCodec) RegionOriginalPixels.sampledThenOriented({ contentResolver.openInputStream(uri) },
+                    bounds.outWidth, bounds.outHeight, orientation, options.inSampleSize, shown.width, shown.height)?.let(onOriginal)
             }
         } finally { decoded.recycle() }
     }

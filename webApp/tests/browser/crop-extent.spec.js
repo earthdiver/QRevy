@@ -135,14 +135,50 @@ test('fractional crop bounds and output dimensions match Android rounding',async
  const layouts=await page.evaluate(async()=>{
   const {analysisCropLayout}=await import('/image-tools.js');
   return [analysisCropLayout(2400,1597,[0,0,2400,1597],[0,0,2400,1597]),
+   analysisCropLayout(2400,1597,[10.8,20.2,1899.6,200.9],[0,0,2400,1597]),
    analysisCropLayout(2400,1597,[10.8,20.2,100.4,200.9],[0,0,2400,1597])];
  });
  expect(layouts[0]).toEqual({left:0,top:0,width:2400,height:1597,outputWidth:1800,outputHeight:1198});
- expect(layouts[1]).toEqual({left:10,top:20,width:101,height:201,outputWidth:76,outputHeight:151});
+ expect(layouts[1]).toEqual({left:10,top:20,width:1900,height:201,outputWidth:1425,outputHeight:151});
+ // A selection within the analysis size keeps its pixels.
+ expect(layouts[2]).toEqual({left:10,top:20,width:101,height:201,outputWidth:101,outputHeight:201});
  const url=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=2400;canvas.height=1597;const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,2400,1597);return canvas.toDataURL('image/png');});
  await page.locator('#imageFile').setInputFiles({name:'crop-rounding.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64')});
  await page.locator('#cropApply').click();await expect(page.locator('#canvas')).toHaveAttribute('data-image-width','1800');
  await expect(page.locator('#canvas')).toHaveAttribute('data-image-height','1198');
+});
+
+test('small selections of reduced images map inward to the full-resolution original',async({page})=>{
+ const layouts=await page.evaluate(async()=>{
+  const {originalCropLayout}=await import('/image-tools.js');
+  return [originalCropLayout(1500,500,3000,1000,0,[100.3,200.7,300.3,99.5]),
+   originalCropLayout(1500,500,3000,1000,90,[10,20,30,40]),
+   originalCropLayout(1501,501,3001,1001,0,[1400,450,101,51]),
+   originalCropLayout(1500,500,3000,1000,0,[0,0,900,10]),
+   originalCropLayout(1500,500,3000,1000,0,[0,0,901,10]),
+   originalCropLayout(2000,500,2000,500,0,[0,0,10,10]),
+   originalCropLayout(1499,500,3000,1000,0,[0,0,10,10])];
+ });
+ expect(layouts[0]).toMatchObject({left:201,top:402,width:600,height:198,outputWidth:600,outputHeight:198});
+ // Rotated by 90°, the shown 500×1500 image and the 1000×3000 original share their center.
+ expect(layouts[1]).toMatchObject({left:20,top:40,width:60,height:80,rotatedWidth:1000,rotatedHeight:3000});
+ // The partial sample block at odd edges is clipped to the original.
+ expect(layouts[2]).toMatchObject({left:2800,top:900,width:201,height:101});
+ expect(layouts[3]).toMatchObject({width:1800,height:20});
+ // Larger selections, images that were not reduced, and other sources keep the shown image.
+ expect(layouts.slice(4)).toEqual([null,null,null]);
+});
+
+test('a small crop of a reduced import is analyzed at the original resolution',async({page})=>{
+ const url=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=2700;c.height=900;const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,2700,900);cx.fillStyle='#000';cx.fillRect(300,200,250,150);return c.toDataURL('image/png');});
+ await page.locator('#imageFile').setInputFiles({name:'reduced-original.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64')});
+ await expect(page.locator('#cropApply')).toBeEnabled();
+ await frameSettled(page);
+ for(const [id,value] of [['cropX','100'],['cropY','50'],['cropW','200'],['cropH','150']]){await page.locator('#'+id).fill(value);await page.locator('#'+id).dispatchEvent('change');}
+ expect(await cropValues(page)).toEqual([100,50,200,150]);
+ await page.locator('#cropApply').click();
+ await expect(page.locator('#canvas')).toHaveAttribute('data-image-width','400');
+ await expect(page.locator('#canvas')).toHaveAttribute('data-image-height','300');
 });
 
 // Reading is covered separately; these scenarios continue into the detailed editor.

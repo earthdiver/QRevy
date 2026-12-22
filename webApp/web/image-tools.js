@@ -1,5 +1,5 @@
 import {hasPreviewGeometry} from './preview-geometry.js';
-import {resampleImage} from './image-resampling.js';
+import {importSample,resampleImage} from './image-resampling.js';
 import {drawQrGrid} from './grid-overlay.js';
 import {t} from './i18n.js';
 // Image edits remain drafts until Apply. Crop coordinates use original decoded pixels.
@@ -58,16 +58,36 @@ export function cropImage(image, initial={}) {
   const point=e=>{const b=c.getBoundingClientRect();return [clamp((e.clientX-b.left)*w/b.width,0,w),clamp((e.clientY-b.top)*h/b.height,0,h)];};
   surface.onpointerdown=e=>{if(drag){drag=null;return;}const p=point(e),[x,y,rw,rh]=rect,points=[[x,y],[x+rw,y],[x+rw,y+rh],[x,y+rh]],dist=points.map(q=>Math.hypot(p[0]-q[0],p[1]-q[1])),i=dist.indexOf(Math.min(...dist));const radius=20*w/c.getBoundingClientRect().width,edge=dist[i]<radius?null:Math.abs(p[0]-x)<radius?'left':Math.abs(p[0]-x-rw)<radius?'right':Math.abs(p[1]-y)<radius?'top':Math.abs(p[1]-y-rh)<radius?'bottom':null;drag={p,rect:[...rect],edge,corner:dist[i]<radius?i:-1};takeOver();surface.setPointerCapture(e.pointerId);};
   surface.onpointermove=e=>{if(!drag)return;const p=point(e),[x,y,rw,rh]=drag.rect;if(drag.edge){const left=drag.edge==='left'?clamp(p[0],0,x+rw-1):x,right=drag.edge==='right'?clamp(p[0],x+1,w):x+rw,top=drag.edge==='top'?clamp(p[1],0,y+rh-1):y,bottom=drag.edge==='bottom'?clamp(p[1],y+1,h):y+rh;rect=[left,top,right-left,bottom-top];}else if(drag.corner<0)rect=[clamp(x+p[0]-drag.p[0],0,w-rw),clamp(y+p[1]-drag.p[1],0,h-rh),rw,rh];else{const opposite=[[x+rw,y+rh],[x,y+rh],[x,y],[x+rw,y]][drag.corner];rect=[Math.min(p[0],opposite[0]),Math.min(p[1],opposite[1]),Math.max(1,Math.abs(p[0]-opposite[0])),Math.max(1,Math.abs(p[1]-opposite[1]))];}render();};surface.onpointerup=()=>drag=null;surface.onpointercancel=()=>{if(drag)rect=drag.rect;drag=null;render();};
-  el('cropApply').onclick=async()=>{el('cropApply').disabled=true;try{takeOver();await stopFrame();// The larger of the selection and the initial crop sets the analysis scale.
-  const layout=analysisCropLayout(w,h,rect,initialRect),cropped=document.createElement('canvas');cropped.width=layout.width;cropped.height=layout.height;const cx=cropped.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cropped.width,cropped.height);drawSource(cx,1,layout.left,layout.top);const out=await resampleImage(cropped,'resize',layout.outputWidth,layout.outputHeight);const blob=await new Promise(r=>out.toBlob(r,'image/png'));finish({blob,brightness:+el('cropBrightness').value,contrast:+el('cropContrast').value,toneInvert:el('cropInvert').checked});}catch(error){el('cropToneError').textContent=String(error?.message||error);el('cropApply').disabled=false;}};
+  el('cropApply').onclick=async()=>{el('cropApply').disabled=true;try{takeOver();await stopFrame();// A selection within the analysis size keeps its pixels; a larger one is reduced by the larger of it and the initial crop.
+  // A small selection of a reduced image is drawn from the full-resolution original instead.
+  const full=initial.original,fullLayout=full?originalCropLayout(iw,ih,full.naturalWidth||full.width,full.naturalHeight||full.height,angle,rect):null;
+  const layout=fullLayout||analysisCropLayout(w,h,rect,initialRect),cropped=document.createElement('canvas');cropped.width=layout.width;cropped.height=layout.height;const cx=cropped.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cropped.width,cropped.height);
+  if(fullLayout){cx.translate(fullLayout.rotatedWidth/2-fullLayout.left,fullLayout.rotatedHeight/2-fullLayout.top);cx.rotate(angle*Math.PI/180);cx.drawImage(full,-fullLayout.sourceWidth/2,-fullLayout.sourceHeight/2);}else drawSource(cx,1,layout.left,layout.top);const out=await resampleImage(cropped,'resize',layout.outputWidth,layout.outputHeight);const blob=await new Promise(r=>out.toBlob(r,'image/png'));finish({blob,brightness:+el('cropBrightness').value,contrast:+el('cropContrast').value,toneInvert:el('cropInvert').checked});}catch(error){el('cropToneError').textContent=String(error?.message||error);el('cropApply').disabled=false;}};
   el('cropInvert').checked=!!initial.toneInvert;d.showModal();render();locateSymbol();
  });
 }
 export function analysisCropLayout(width,height,rect,basis){
  const left=clamp(Math.trunc(rect[0]),0,width-1),top=clamp(Math.trunc(rect[1]),0,height-1);
  const right=clamp(Math.trunc(rect[0]+rect[2]),left+1,width),bottom=clamp(Math.trunc(rect[1]+rect[3]),top+1,height);
- const cropWidth=right-left,cropHeight=bottom-top,scale=Math.min(1,1800/Math.max(cropWidth,cropHeight,basis[2],basis[3]));
+ const cropWidth=right-left,cropHeight=bottom-top,scale=Math.max(cropWidth,cropHeight)<=1800?1:Math.min(1,1800/Math.max(cropWidth,cropHeight,basis[2],basis[3]));
  return {left,top,width:cropWidth,height:cropHeight,outputWidth:Math.max(1,Math.round(cropWidth*scale)),outputHeight:Math.max(1,Math.round(cropHeight*scale))};
+}
+/**
+ * Crop of the full-resolution original of a reduced iw×ih image, for a selection [x,y,width,height]
+ * of that image rotated by angle, or null. Shown pixel i covers original pixels [i*sample,(i+1)*sample).
+ * Both images rotate about their centers, so the selection maps by the sample to an axis-aligned
+ * rectangle; its edges are rounded inward. Only selections up to 1800 pixels on the longer side
+ * use the original; larger ones keep the reduced image and its analysis scale.
+ */
+export function originalCropLayout(iw,ih,fw,fh,angle,rect){
+ const sample=importSample(fw,fh);if(sample<=1||Math.ceil(fw/sample)!==iw||Math.ceil(fh/sample)!==ih)return null;
+ const shown=rotatedLayout(iw,ih,angle),full=rotatedLayout(fw,fh,angle),a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+ const ox=sample*iw/2-fw/2,oy=sample*ih/2-fh/2,tx=c*ox-s*oy+full.w/2,ty=s*ox+c*oy+full.h/2,e=1e-6;
+ const left=Math.max(0,Math.ceil(sample*(rect[0]-shown.w/2)+tx-e)),top=Math.max(0,Math.ceil(sample*(rect[1]-shown.h/2)+ty-e));
+ const right=Math.min(full.w,Math.floor(sample*(rect[0]+rect[2]-shown.w/2)+tx+e)),bottom=Math.min(full.h,Math.floor(sample*(rect[1]+rect[3]-shown.h/2)+ty+e));
+ const width=right-left,height=bottom-top;
+ if(width<1||height<1||Math.max(width,height)>1800)return null;
+ return {left,top,width,height,outputWidth:width,outputHeight:height,rotatedWidth:full.w,rotatedHeight:full.h,sourceWidth:fw,sourceHeight:fh};
 }
 // Flat [index,x,y,...] positions of corners the user placed, keyed by quad corner.
 export function mapIndexedPoints(points,map){return Array.from({length:(points||[]).length/3},(_,i)=>[points[i*3],...map(points[i*3+1],points[i*3+2])]).flat();}

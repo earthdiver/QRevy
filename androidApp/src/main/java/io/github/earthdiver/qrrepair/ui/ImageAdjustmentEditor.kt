@@ -19,6 +19,7 @@ import io.github.earthdiver.qrrepair.R
 import io.github.earthdiver.qrrepair.PrecisionStyle
 import io.github.earthdiver.qrrepair.core.ImageAdjustment
 import io.github.earthdiver.qrrepair.core.LumaImage
+import io.github.earthdiver.qrrepair.core.PointD
 import io.github.earthdiver.qrrepair.core.RecoveryCancellation
 import io.github.earthdiver.qrrepair.core.RecoveryCancelledException
 import io.github.earthdiver.qrrepair.createIndependentCrop
@@ -47,6 +48,8 @@ class ImageAdjustmentEditor(
     private val automaticFrame: ((Bitmap, LumaImage, RecoveryCancellation) -> DoubleArray?)? =
         io.github.earthdiver.qrrepair.InitialGridDetection::cropFrame,
     private val automaticFrameExecutor: Executor = AUTOMATIC_FRAME_EXECUTOR,
+    /** Full-resolution pixels when [original] is a reduced copy; small crops are read from them. */
+    private val originalPixels: OriginalPixels? = null,
 ) : LinearLayout(context) {
     private val whiteSource = BitmapUtils.onWhiteBackground(original)
     val preview = CropOverlayView(context).apply { cropEnabled = allowCrop; setBitmap(whiteSource, initialCrop(whiteSource)) }
@@ -377,10 +380,15 @@ class ImageAdjustmentEditor(
 
     private fun initialCrop(source: Bitmap): RectF? = if (allowCrop) BitmapUtils.symbolInitialCrop(source) else null
 
-    /** The selected pixels, reduced so the larger of the selection and the initial crop fits the analysis size. */
+    /**
+     * The selected pixels. A selection that covers at most the analysis size of the original image is
+     * read from [originalPixels] at full resolution; otherwise the shown image is cropped and reduced
+     * by [BitmapUtils.analysisCropScale] when the selection exceeds the analysis size.
+     */
     fun createCrop(): Bitmap {
         val selection = preview.cropRect()
         val basis = preview.initialCropRect()
+        originalCrop(selection)?.let { return it }
         if (rotated !== whiteSource) return createRotatedCrop(selection, basis)
         val cropped = createIndependentCrop(rotated, selection).getOrThrow()
         val scale = BitmapUtils.analysisCropScale(cropped.width.toFloat(), cropped.height.toFloat(), basis.width(), basis.height())
@@ -391,6 +399,61 @@ class ImageAdjustmentEditor(
         } catch (error: Throwable) {
             cropped.recycle()
             throw error
+        }
+    }
+
+    /**
+     * The selection read from the original image, or null to crop the shown image. Editor pixel edges
+     * scale by the sample about the upright image; a rotation is the same at both resolutions, so the
+     * selection stays an axis-aligned rectangle. Its edges are rounded inward.
+     */
+    private fun originalCrop(selection: RectF): Bitmap? {
+        val source = originalPixels?.takeIf { it.sample > 1 } ?: return null
+        val sample = source.sample.toDouble()
+        return try {
+            if (rotated === whiteSource) {
+                val region = OriginalCrop.inward(selection.left * sample + source.originX, selection.top * sample + source.originY,
+                    selection.right * sample + source.originX, selection.bottom * sample + source.originY, source.width, source.height)
+                    ?.takeIf(OriginalCrop::fits) ?: return null
+                return source.decode(region)
+            }
+            val shown = BitmapUtils.fullRotation(whiteSource, rotation)
+            val full = BitmapUtils.fullRotation(source.width, source.height, rotation)
+            val sx = shown.width.toDouble() / rotated.width
+            val sy = shown.height.toDouble() / rotated.height
+            val toShownSource = shown.sourceToImage.inverse()
+            // Pixel edges to pixel centers (-0.5), through the upright images, and back (+0.5).
+            fun edge(x: Double, y: Double): PointD {
+                val p = toShownSource.map(x * sx - .5, y * sy - .5)
+                return full.sourceToImage.map((p.x + .5) * sample + source.originX - .5, (p.y + .5) * sample + source.originY - .5)
+                    .let { PointD(it.x + .5, it.y + .5) }
+            }
+            val corners = listOf(edge(selection.left.toDouble(), selection.top.toDouble()),
+                edge(selection.right.toDouble(), selection.top.toDouble()),
+                edge(selection.right.toDouble(), selection.bottom.toDouble()),
+                edge(selection.left.toDouble(), selection.bottom.toDouble()))
+            val region = OriginalCrop.inward(maxOf(corners[0].x, corners[3].x), maxOf(corners[0].y, corners[1].y),
+                minOf(corners[1].x, corners[2].x), minOf(corners[2].y, corners[3].y), full.width, full.height)
+                ?.takeIf(OriginalCrop::fits) ?: return null
+            // The upright pixels that the rotated region samples, with a margin for bilinear filtering.
+            val toSource = full.sourceToImage.inverse()
+            val needed = listOf(region.left to region.top, region.right to region.top, region.right to region.bottom,
+                region.left to region.bottom).map { (x, y) -> toSource.map(x - .5, y - .5) }
+            val area = android.graphics.Rect(
+                (kotlin.math.floor(needed.minOf { it.x }).toInt() - 2).coerceAtLeast(0),
+                (kotlin.math.floor(needed.minOf { it.y }).toInt() - 2).coerceAtLeast(0),
+                (kotlin.math.ceil(needed.maxOf { it.x }).toInt() + 3).coerceAtMost(source.width),
+                (kotlin.math.ceil(needed.maxOf { it.y }).toInt() + 3).coerceAtMost(source.height))
+            if (area.isEmpty) return null
+            val pixels = source.decode(area) ?: return null
+            try {
+                BitmapUtils.renderRegion(pixels, BitmapUtils.regionTransform(full, area),
+                    region.left, region.top, region.width(), region.height())
+            } finally { pixels.recycle() }
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
         }
     }
 
