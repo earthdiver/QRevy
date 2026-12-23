@@ -39,12 +39,10 @@ internal class AutomaticRepairDiagnosticSession(
 
     data class Extension(val result: QuickAutoRecoveryResult, val settings: PreprocessSettings)
 
-    /**
-     * The retry to offer after a failure. A corrected-pixel retry that ran out of time merits only the
-     * bounded retry: the retry without time limits does not repeat it.
-     */
-    fun offeredRetry(reason: QuickAutoFailureReason, correctedRetryTimedOut: Boolean): QuickAutoRetryMode? =
-        QuickAutoCompletionPolicy.offeredRetry(nextRetry, reason, correctedRetryTimedOut)
+    /** The retry to offer after a failure; see [QuickAutoCompletionPolicy.offeredRetry]. */
+    fun offeredRetry(reason: QuickAutoFailureReason, correctedRetryTimedOut: Boolean,
+        reducedCopyUnfinished: Boolean = false): QuickAutoRetryMode? =
+        QuickAutoCompletionPolicy.offeredRetry(nextRetry, reason, correctedRetryTimedOut, reducedCopyUnfinished)
 
     /** One bounded attempt, then one unlimited attempt; both reuse completed geometry. */
     fun extend(trace: AutomaticScanTrace, stopped: () -> Boolean,
@@ -58,6 +56,12 @@ internal class AutomaticRepairDiagnosticSession(
         retryContrast: (QuickAutoRecoveryResult, LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult =
             { original, input, saved, budget ->
                 QuickAutoRecovery().retryLocalContrast(original, input, saved, budget, InitialGridDetection::normalizedBoundaries)
+            },
+        retryReduced: (QuickAutoRecoveryResult, LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult =
+            { original, input, saved, budget ->
+                QuickAutoRecovery().retryReducedCopy(original, input, saved, budget, { copy, stop ->
+                    InitialGridDetection.reducedCopySettings(copy, saved, stop, trace.gridObserver())
+                }, InitialGridDetection::normalizedBoundaries)
             }): Extension {
         val mode = checkNotNull(nextRetry) { "Automatic retry sequence is complete" }
         nextRetry = mode.next
@@ -69,9 +73,15 @@ internal class AutomaticRepairDiagnosticSession(
             if (extendedSettings.manualQuad == null) extendedSettings = settingsForRetry(trace,
                 RecoveryCancellation(budget::stopped), timeLimitsEnabled = bounded, estimateGrid = estimateGrid)
             else trace.event("INITIAL_GRID_RETRY", "REUSED")
-            val original = recover(image, extendedSettings, budget)
-            // A bounded retry may spend its remaining time on corrected pixels, as the import does.
-            if (bounded && !textMatrix) retryContrast(original, image, extendedSettings, budget) else original
+            when {
+                textMatrix -> recover(image, extendedSettings, budget)
+                // A bounded retry may spend its remaining time on corrected pixels and a reduced copy, as the import does.
+                bounded -> retryReduced(retryContrast(recover(image, extendedSettings, budget), image, extendedSettings, budget),
+                    image, extendedSettings, budget)
+                else -> QuickAutoRecovery().runCopyFirst({ retryReduced(it, image, extendedSettings, budget) }) {
+                    recover(image, extendedSettings, budget)
+                }
+            }
         } catch (_: RecoveryCancelledException) {
             QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), diagnosticReport = trace.report(),
                 failureReason = if (stopped()) QuickAutoFailureReason.INTERRUPTED else QuickAutoFailureReason.TIME_LIMIT,

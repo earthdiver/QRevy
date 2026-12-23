@@ -70,7 +70,7 @@ class AutomaticRepairDiagnosticSessionTest {
                     }
                     QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()),
                         failureReason = if (pass == 0) QuickAutoFailureReason.TIME_LIMIT else QuickAutoFailureReason.SEARCH_LIMIT)
-                })
+                }, retryContrast = { result, _, _, _ -> result }, retryReduced = { result, _, _, _ -> result })
             assertEquals(if (pass == 0) QuickAutoFailureReason.TIME_LIMIT else QuickAutoFailureReason.SEARCH_LIMIT,
                 extended.result.failureReason)
             assertEquals(if (pass == 0) QuickAutoRetryMode.UNLIMITED else null, session.nextRetry)
@@ -83,24 +83,29 @@ class AutomaticRepairDiagnosticSessionTest {
         assertThrows(IllegalStateException::class.java) { session.extend(AutomaticScanTrace(), { false }) }
     }
 
-    @Test fun onlyTheBoundedRetrySpendsRemainingTimeOnLocalContrast() {
+    @Test fun theBoundedRetryEndsWithAReducedCopyAndTheUnlimitedRetryStartsWithIt() {
         val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline", listOf(quad))
         val retried = mutableListOf<QuickAutoRecoveryResult>()
+        val reduced = mutableListOf<QuickAutoRecoveryResult>()
+        val order = mutableListOf<String>()
         repeat(2) { pass ->
             val original = QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()),
                 failureReason = if (pass == 0) QuickAutoFailureReason.TIME_LIMIT else QuickAutoFailureReason.SEARCH_LIMIT)
             val corrected = original.copy(failureReason = QuickAutoFailureReason.UNRESOLVED)
             val extended = session.extend(AutomaticScanTrace(), { false }, estimateGrid = { _, _, _, _ -> estimate },
-                recover = { _, _, _ -> original },
+                recover = { _, _, _ -> original.also { order += "original" } },
                 retryContrast = { result, input, saved, _ ->
+                    order += "contrast"
                     assertSame(image, input)
                     assertEquals(quad, saved.manualQuad)
                     retried += result
                     corrected
-                })
+                }, retryReduced = { result, _, _, _ -> result.also { reduced += it; order += "copy" } })
             assertEquals(if (pass == 0) corrected.failureReason else original.failureReason, extended.result.failureReason)
         }
         assertEquals(1, retried.size)
+        assertEquals(QuickAutoFailureReason.UNRESOLVED, reduced.first().failureReason)
+        assertEquals(listOf("original", "contrast", "copy", "copy", "original"), order)
         assertEquals(QuickAutoFailureReason.TIME_LIMIT, retried.single().failureReason)
     }
 
@@ -111,9 +116,11 @@ class AutomaticRepairDiagnosticSessionTest {
         assertNull(session.offeredRetry(unresolved, correctedRetryTimedOut = false))
         session.extend(AutomaticScanTrace(), { false }, estimateGrid = { _, _, _, _ -> estimate },
             recover = { _, _, _ -> QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), failureReason = unresolved) },
-            retryContrast = { result, _, _, _ -> result })
-        // The retry without time limits does not repeat the corrected-pixel retry.
+            retryContrast = { result, _, _, _ -> result }, retryReduced = { result, _, _, _ -> result })
+        // The retry without time limits repeats the original image and the reduced copy, not local contrast correction.
         assertNull(session.offeredRetry(unresolved, correctedRetryTimedOut = true))
+        assertEquals(QuickAutoRetryMode.UNLIMITED, session.offeredRetry(unresolved, correctedRetryTimedOut = true, reducedCopyUnfinished = true))
+        assertEquals(QuickAutoRetryMode.UNLIMITED, session.offeredRetry(unresolved, correctedRetryTimedOut = false, reducedCopyUnfinished = true))
         assertEquals(QuickAutoRetryMode.UNLIMITED, session.offeredRetry(QuickAutoFailureReason.TIME_LIMIT, correctedRetryTimedOut = true))
     }
 
@@ -122,7 +129,7 @@ class AutomaticRepairDiagnosticSessionTest {
         session.extend(AutomaticScanTrace(), { false }, estimateGrid = { _, _, _, _ -> null },
             recover = { _, _, _ -> QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()),
                 failureReason = QuickAutoFailureReason.TIME_LIMIT) },
-            retryContrast = { result, _, _, _ -> result })
+            retryContrast = { result, _, _, _ -> result }, retryReduced = { result, _, _, _ -> result })
         var stop = false
         val result = session.extend(AutomaticScanTrace(), { stop }, estimateGrid = { _, _, cancellation, _ ->
             stop = true

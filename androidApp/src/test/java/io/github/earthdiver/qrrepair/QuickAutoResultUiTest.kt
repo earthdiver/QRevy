@@ -73,6 +73,23 @@ class QuickAutoResultUiTest {
         assertEquals(TEXT, state.selectedRecovery?.text)
     }
 
+    @Test fun detailedImageAnalysisStartsFromTheDecodedGridAndKeepsSearchPreferences() =
+        withResult(photographic = true) { activity, dialog, saved ->
+            val state = field("recoveryState").get(activity) as RecoveryUiState
+            val adopted = field("preprocessSettings").get(activity) as PreprocessSettings
+            assertEquals(state.geometry!!.moduleCenterQuad(), adopted.manualQuad)
+            assertNotEquals(saved.manualQuad, adopted.manualQuad)
+            assertTrue(adopted.logicalGridAssigned)
+            assertEquals(saved.assumeUtf8ByteSegments, adopted.assumeUtf8ByteSegments)
+            assertEquals(saved.dataEccMismatchLimitMode, adopted.dataEccMismatchLimitMode)
+            assertEquals(adopted, activity.workspaceSessionForTest().history.current!!.snapshot.preprocessSettings)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(field("preprocessEditor").get(activity))
+            assertEquals(adopted, field("preprocessSettings").get(activity))
+            assertEquals(TEXT, state.selectedRecovery?.text)
+        }
+
     @Test fun doneKeepsTheResultAndCopyPreservesAllCharactersWithoutOpeningUrls() = withResult { activity, dialog, _ ->
         assertTrue(shadowOf(dialog).message.toString().contains(TEXT))
         assertTrue(shadowOf(dialog).message.toString().contains("UTF-8"))
@@ -129,6 +146,7 @@ class QuickAutoResultUiTest {
         listExtension: Int = 1,
         priorDiagnostic: RecoverySearchDiagnostic? = null,
         textAvailable: Boolean = true,
+        photographic: Boolean = false,
         check: (MainActivity, AlertDialog, PreprocessSettings) -> Unit) {
         AppLanguageManager.save(RuntimeEnvironment.getApplication(), AppLanguage.ENGLISH)
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -142,7 +160,11 @@ class QuickAutoResultUiTest {
             }
             val geometry = GridGeometry((matrix.dimension - 17) / 4, FinderRole.TOP_LEFT, 30.0, 30.0, 5.0, 0.0).asProjective()
             val saved = PreprocessSettings(version = geometry.version, manualQuad = geometry.imageQuad,
-                lmCorrectionEnabled = false, automaticThresholds = true).withInitialErrorLimits()
+                lmCorrectionEnabled = false, automaticThresholds = true).withInitialErrorLimits().let { settings ->
+                // An image repair started from slightly different corners than the grid that it decoded.
+                if (photographic) settings.copy(photographicSource = true,
+                    manualQuad = geometry.imageQuad!!.let { it.copy(topLeft = PointD(it.topLeft.x + 2, it.topLeft.y)) }) else settings
+            }
             val source = BitmapUtils.prepare(Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) })
             field("prepared").set(activity, source)
             field("analysisPrepared").set(activity, source)

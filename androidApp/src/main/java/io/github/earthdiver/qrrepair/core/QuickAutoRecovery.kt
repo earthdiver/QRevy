@@ -19,6 +19,8 @@ class AutomaticScanBudget(
         /** Shared by any missing initial-grid estimation and repair in the bounded retry. */
         const val EXTENDED_RETRY_MILLIS = 20_000L
         private const val STARTUP_EXTRA_MILLIS = 1_500L
+        /** Grid estimation and repair of the reduced copy after an unsuccessful first import. */
+        const val REDUCED_COPY_MILLIS = 5_000L
 
         /** Image preparation. Called on the worker, so queueing does not consume processing time. */
         fun forImport(firstRun: Boolean, stopRequested: () -> Boolean = { false },
@@ -55,6 +57,10 @@ class AutomaticScanBudget(
         return AutomaticScanBudget(repairMillis, stopRequested, clockMillis, timeLimitsEnabled, trace, firstRun)
     }
 
+    /** A separate allowance for the reduced copy; an unlimited run stays unlimited. */
+    fun reducedCopyAfterImport(): AutomaticScanBudget =
+        AutomaticScanBudget(REDUCED_COPY_MILLIS, stopRequested, clockMillis, timeLimitsEnabled, trace)
+
     fun stopReason(): String? = when {
         stopRequested() -> "STOP_REQUESTED"
         timeLimitsEnabled && clockMillis() - started >= limitMillis -> "TOTAL_TIME_LIMIT"
@@ -86,7 +92,69 @@ data class QuickAutoRecoveryResult(
      * the original attempt; more time may let the retry finish.
      */
     val correctedRetryTimedOut: Boolean = false,
+    /** Time ran out before the reduced copy was tried or finished; a longer retry can still complete it. */
+    val reducedCopyUnfinished: Boolean = false,
+    /** Grid of a result read from the reduced copy, in the coordinates of the original image. */
+    val reducedGrid: InitialGridEstimate? = null,
 )
+
+/** The trial that produced the selected candidate; null when automatic repair did not settle on one result. */
+internal val QuickAutoRecoveryResult.selectedEntry: RecoveryResultEntry?
+    get() = selected?.identity()?.let { identity -> recovery.entries.firstOrNull { it.candidate.identity() == identity } }
+
+/**
+ * Settings for detailed repair after a selected image result: the grid, orientation and polarity that
+ * were decoded, and the way its cells were read. Payload assumptions, error limits and other search
+ * conditions of the automatic trial are never adopted. Without a selection the settings are unchanged.
+ */
+internal fun PreprocessSettings.withSelectedReading(result: QuickAutoRecoveryResult): PreprocessSettings {
+    val entry = result.selectedEntry ?: return this
+    val profile = entry.profile ?: return this
+    if (!photographicSource) return this
+    val geometry = entry.attempt.hypothesis.geometry
+    val reading = profile.settings
+    val curved = geometry.warp != null
+    val quad = geometry.moduleCenterQuad()
+    val across = quad.topRight - quad.topLeft; val down = quad.bottomLeft - quad.topLeft
+    return copy(
+        version = geometry.version, manualQuad = quad, manualCorners = emptyMap(),
+        mirroredInput = across.x * down.y - across.y * down.x < 0,
+        logicalGridAssigned = true, visibleFinderRole = null, manualFinders = emptyMap(),
+        confirmedFinderPolarity = if (profile.inverted) FinderPolarity.INVERTED else FinderPolarity.NORMAL,
+        lmGeometry = null, previewGeometry = geometry.takeIf { curved },
+        distortionCorrection = distortionCorrection || curved,
+        unverifiedInitialGrid = false, initialGridEstimate = reading.initialGridEstimate ?: initialGridEstimate,
+        decideShiftSensitiveCells = decideShiftSensitiveCells || reading.decideShiftSensitiveCells,
+        localContrastSampling = localContrastSampling || reading.localContrastSampling,
+    ).let { if (reading.blurCorrection) it.withBlurReading(reading) else it }
+}
+
+/** Maps pixel centers of a reduced copy to the image it was averaged from. */
+internal class ReducedCopyMap(image: LumaImage, copy: LumaImage) {
+    private val sx = image.width.toDouble() / copy.width
+    private val sy = image.height.toDouble() / copy.height
+    fun point(p: PointD) = PointD((p.x + .5) * sx - .5, (p.y + .5) * sy - .5)
+    fun quad(q: ImageQuad) = ImageQuad(point(q.topLeft), point(q.topRight), point(q.bottomRight), point(q.bottomLeft))
+    fun grid(g: InitialGridEstimate) = g.copy(moduleCenterQuad = quad(g.moduleCenterQuad),
+        autoAssignedFinders = g.autoAssignedFinders.mapValues { point(it.value) })
+    fun geometry(g: GridGeometry): GridGeometry {
+        val center = point(PointD(g.finderCenterX, g.finderCenterY))
+        return g.copy(finderCenterX = center.x, finderCenterY = center.y, modulePitch = g.modulePitch * (sx + sy) / 2,
+            imageQuad = g.imageQuad?.let(::quad),
+            warp = g.warp?.let { w -> ThinPlateWarp(w.landmarks.map { l ->
+                l.copy(displacement = PointD(l.displacement.x * sx, l.displacement.y * sy)) }) })
+    }
+    private fun settings(s: PreprocessSettings) = s.copy(manualQuad = s.manualQuad?.let(::quad),
+        manualFinders = s.manualFinders.mapValues { point(it.value) }, initialGridEstimate = s.initialGridEstimate?.let(::grid))
+    fun result(r: AutoRecoveryResult): AutoRecoveryResult {
+        fun hypothesis(h: GeometryHypothesis) = h.copy(geometry = geometry(h.geometry), alignment = null)
+        fun attempt(a: GeometryAttempt) = a.copy(hypothesis = hypothesis(a.hypothesis))
+        fun profile(p: SamplingProfile?) = p?.copy(settings = settings(p.settings))
+        return r.copy(finders = emptyList(), attempts = r.attempts.map(::attempt), profile = profile(r.profile),
+            entries = r.entries.map { it.copy(attempt = attempt(it.attempt), profile = profile(it.profile)) },
+            testedHypotheses = r.testedHypotheses.map(::hypothesis))
+    }
+}
 
 internal data class AutomaticScanSample(val hypothesis: GeometryHypothesis, val profile: SamplingProfile,
     val matrix: QrMatrix, val stats: MatrixSampler.SamplingStats) {
@@ -168,6 +236,58 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         }
         return keepOriginal()
     }
+
+    /**
+     * After an unsuccessful pass, repeats grid estimation and repair on a half-size copy. Selection
+     * rules are unchanged, and a selected result is returned in the original image's coordinates.
+     */
+    internal fun retryReducedCopy(original: QuickAutoRecoveryResult, image: LumaImage, settings: PreprocessSettings,
+        budget: AutomaticScanBudget, prepare: (LumaImage, RecoveryCancellation) -> PreprocessSettings?,
+        detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): QuickAutoRecoveryResult {
+        if (original.selected != null || original.failureReason == QuickAutoFailureReason.INTERNAL_ERROR ||
+            original.failureReason == QuickAutoFailureReason.INTERRUPTED || !EnhancedReadingCopies.supportsHalfSize(image) ||
+            settings.preRecoveryEdits.isNotEmpty() || settings.preRecoveryPrioritySearch.isNotEmpty()) return original
+        // On a slow device the earlier passes can use the whole allowance.
+        if (budget.stopped()) return if (budget.stopIsTimeLimit()) original.copy(reducedCopyUnfinished = true) else original
+        val trace = budget.trace
+        val stop = RecoveryCancellation { budget.stopped() }
+        trace?.event("REDUCED_COPY", "START remainingMs=${budget.remainingMillis}")
+        try {
+            val copy = EnhancedReadingCopies.halfSize(image, stop)
+            val trial = prepare(copy, stop)
+            if (trial != null) {
+                val first = run(copy, trial, budget)
+                val result = retryLocalContrast(first, copy, trial, budget, detect)
+                if (result.selected != null) {
+                    val map = ReducedCopyMap(image, copy)
+                    trace?.event("REDUCED_COPY", "END selected=true")
+                    return result.copy(recovery = map.result(result.recovery), contrastGrid = result.contrastGrid?.let(map::grid),
+                        reducedGrid = (result.contrastGrid ?: trial.initialGridEstimate)?.let(map::grid),
+                        diagnosticReport = trace?.report())
+                }
+            }
+        } catch (_: RecoveryCancelledException) {
+            // The original result is still available.
+        } catch (error: Exception) {
+            trace?.event("REDUCED_COPY", "ERROR ${error.javaClass.simpleName}")
+        } catch (_: OutOfMemoryError) {
+            trace?.event("REDUCED_COPY", "ERROR OutOfMemoryError")
+        }
+        val timedOut = budget.stopReason() == "TOTAL_TIME_LIMIT"
+        trace?.event("REDUCED_COPY", "END selected=false timedOut=$timedOut")
+        return original.copy(failureReason = if (budget.stopReason() == "STOP_REQUESTED") QuickAutoFailureReason.INTERRUPTED
+            else original.failureReason, diagnosticReport = trace?.report(),
+            correctedRetryTimedOut = original.correctedRetryTimedOut || timedOut, reducedCopyUnfinished = timedOut)
+    }
+
+    /**
+     * The retry without time limits: the half-size copy first, because it finishes sooner on the images
+     * that reach this retry, then the original image. Local contrast is corrected only on the copy;
+     * repeating it on the original found nothing more in evaluation.
+     */
+    internal fun runCopyFirst(copy: (QuickAutoRecoveryResult) -> QuickAutoRecoveryResult,
+        original: () -> QuickAutoRecoveryResult): QuickAutoRecoveryResult =
+        copy(QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()))).takeIf { it.selected != null } ?: original()
 
     /** The rendered TXT grid has exact cell positions; only explicit stars authorize assignments. */
     fun runTextMatrix(image: LumaImage, settings: PreprocessSettings,

@@ -520,9 +520,10 @@ An imported image goes through the following stages. User cancellation takes pre
 | 1. Ordinary reading | Standard readers read the original image and enhanced copies ([Ordinary reading](#ordinary-reading)). | Within the 5-second preparation | Nothing could be read |
 | 2. Initial grid estimation | Estimate a grid from boundaries, periodicity, Finders and similar evidence ([Section 2](#initial-grid-estimation-and-sampling-refinements)). | Within the 5-second preparation | A grid is found. Otherwise the run reports a failure. |
 | 3. Repair | Decode while varying orientation, grid correction and assumptions ([Image correction and trial order](#image-correction-and-trial-order)). | 5 seconds for repair | No single candidate is confirmed |
-| 4. Retry with local contrast correction | Estimate the grid and sample cells again on a corrected image. | The rest of the 5-second repair | If nothing is confirmed, the original result is shown. |
+| 4. Retry with local contrast correction | Estimate the grid and sample cells again on a corrected image. | The rest of the 5-second repair | No single candidate is confirmed |
+| 5. Retry on a 50% copy | Repeat grid estimation, repair and local contrast correction on a reduced copy, then map the result back to the original image. | Up to 5 separate seconds | If nothing is confirmed, the original result is shown. |
 
-After a failure, the user can choose the 20-second retry or the retry without time limits. The 20-second retry repeats stage 4; the retry without time limits does not, and is offered only when the original repair ran out of time. TXT matrices skip stages 1, 2 and 4 and run only stage 3.
+After a failure, the user can choose the 20-second retry or the retry without time limits. The 20-second retry also runs stages 4 and 5 while time remains; the retry without time limits runs stage 5 first, without its time allowance, and then stage 3 at the original size, without stage 4. It is offered when the original repair ran out of time, or when time ran out before stage 5 finished or started. TXT matrices skip stages 1, 2, 4 and 5 and run only stage 3.
 
 ### Ordinary reading
 
@@ -597,6 +598,10 @@ Within one run, only an identical grid reuses its blur estimate, orientation com
 
 During the retry on a locally contrast-adjusted copy, blur is estimated and read on the original photograph, and the reading is recorded without local contrast correction. The darkness is classified at three unknown bands, with thresholds 89/166, 64/191 and 38/217. Each band is decoded like any other trial. A candidate is selected when it is the sole reportable candidate of at least one band and no band reports a different candidate. Bands fail in different ways: narrow bands keep a few confidently wrong cells, which breaks calculations that trust every read bit, and wide bands leave too many unknown cells. Detailed analysis then opens with **Read cells from blur-corrected module darkness** ON and the thresholds of a reporting band. The 64/191 band is preferred, which keeps automatic thresholds ON.
 
+Stage 5 helps when a grid is found faster on a reduced image, as in blurred photographs with large cells. Selection checks are unchanged. Detailed analysis does not use the reduced copy; it reads the original image.
+
+When an image yields exactly one candidate, detailed analysis starts from the corners, version, orientation and polarity of the decoded grid and from the way its cells were read. Character-encoding and single-segment assumptions, error limits and other search conditions are not carried over. Without a confirmed candidate, it starts from the initially estimated grid. For blur-corrected readings, detailed analysis estimates the blur again, so its result can differ even at the same corners.
+
 The local contrast correction in stage 4 normalizes each pixel by the brightness around it, within a square whose radius is 1/18 of the shorter image side. On the corrected image, cells whose reading changes under small sampling shifts are estimated from their center brightness. Selection checks are unchanged. The result replaces the original only when it confirms a candidate; otherwise the original candidates are kept. When it confirms a candidate, detailed analysis opens with **Read cells from a locally contrast-adjusted image** and **Estimate cells that change with position as 0/1 from their center brightness** ON so that it can reproduce the same reading. The editable image is unchanged.
 
 In detailed analysis, when at most two Finders can be verified and no alignment pattern is detected, LM-enabled analysis checks the grid before correction in addition to the displayed corrected grid. Both use the same manual edits, fixed cells, and explicit decoding conditions. Finders are counted from image evidence, not manual assignments.
@@ -605,9 +610,9 @@ In detailed analysis, when at most two Finders can be verified and no alignment 
 
 | Run | Time allowance |
 | --- | --- |
-| Ordinary image analysis | 5 seconds for preparation/grid estimation, then a separate 5 seconds for repair. |
+| Ordinary image analysis | 5 seconds for preparation/grid estimation, then a separate 5 seconds for repair, and up to 5 more seconds for the retry on a 50% copy. |
 | Ordinary TXT automatic repair | 5 seconds for repair. |
-| First eligible input after startup | Up to 1.5 extra seconds. Images share this across preparation and repair: at most 6.5 seconds for preparation and 11.5 seconds combined. TXT repair gets at most 6.5 seconds. |
+| First eligible input after startup | Up to 1.5 extra seconds. Images share this across preparation and repair: at most 6.5 seconds for preparation and 11.5 seconds combined, not counting the retry on a 50% copy. TXT repair gets at most 6.5 seconds. |
 | 20-second retry | 20 seconds shared by any missing initial-grid estimation and repair. |
 | Retry without time limits | Remove time limits; retain search-count, memory, and validation constraints. |
 

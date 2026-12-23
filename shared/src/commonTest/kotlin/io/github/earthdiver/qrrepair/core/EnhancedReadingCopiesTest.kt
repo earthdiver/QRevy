@@ -27,6 +27,16 @@ class EnhancedReadingCopiesTest {
         assertTrue(EnhancedReadingCopies.copies(small).all { it.label.endsWith("%").not() || it.label.endsWith("75%") })
     }
 
+    @Test fun halfSizeCopiesAverageLuminanceAndColorAndNeedRoomForASymbol() {
+        val rgb = IntArray(60 * 44) { if (it % 2 == 0) 0x204060 else 0x406080 }
+        val half = EnhancedReadingCopies.halfSize(LumaImage(60, 44, IntArray(60 * 44) { if (it % 2 == 0) 40 else 60 }, rgb), RecoveryCancellation.NONE)
+        assertEquals(30 to 22, half.width to half.height)
+        assertTrue(half.pixels.all { it == 50 })
+        assertTrue(half.rgbPixels!!.all { it == 0x305070 })
+        assertTrue(EnhancedReadingCopies.supportsHalfSize(LumaImage(42, 42, IntArray(42 * 42))))
+        assertTrue(!EnhancedReadingCopies.supportsHalfSize(LumaImage(40, 300, IntArray(40 * 300))))
+    }
+
     @Test fun gammaKeepsOrderAndEndpoints() {
         val ramp = LumaImage(256, 1, IntArray(256) { it })
         for ((exponent, darker) in listOf(.6 to false, 2.6 to true)) {

@@ -8,10 +8,13 @@ enum class QuickAutoRetryMode {
 
 /** Completion and retry presentation shared by Android and the browser. */
 object QuickAutoCompletionPolicy {
-    /** A corrected-image timeout merits only the bounded retry, which repeats that route. */
+    /**
+     * Offer the next retry when time stopped a pass that it repeats: either retry repeats the original
+     * image and the reduced copy, and only the bounded retry repeats local contrast correction.
+     */
     fun offeredRetry(next: QuickAutoRetryMode?, reason: QuickAutoFailureReason?,
-        correctedRetryTimedOut: Boolean): QuickAutoRetryMode? =
-        next?.takeIf { reason == QuickAutoFailureReason.TIME_LIMIT ||
+        correctedRetryTimedOut: Boolean, reducedCopyUnfinished: Boolean = false): QuickAutoRetryMode? =
+        next?.takeIf { reason == QuickAutoFailureReason.TIME_LIMIT || reducedCopyUnfinished ||
             correctedRetryTimedOut && it == QuickAutoRetryMode.EXTENDED }
 
     /** Preserve a missing grid's preparation timeout across the separate repair allowance. */

@@ -22,6 +22,29 @@ internal object InitialGridDetection {
         InitialGridEstimator.estimate(image, boundaries, cancellation, trace, unverifiedFallback,
             if (boundedImport) InitialGridEstimator.importTripletDeadline() else null, ::normalizedBoundaries)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = backend) else it }
 
+    /** Fresh tones and grid for a reduced copy, as for a new import of it; null without a grid. */
+    fun reducedCopySettings(copy: LumaImage, settings: PreprocessSettings, stop: RecoveryCancellation,
+        trace: GridEstimationTrace?): PreprocessSettings? {
+        fun <T> bitmap(pixels: IntArray, use: (Bitmap) -> T): T {
+            val created = Bitmap.createBitmap(pixels, copy.width, copy.height, Bitmap.Config.ARGB_8888)
+            return try { use(created) } finally { created.recycle() }
+        }
+        // The luminance carries brightness, contrast and inversion; the colors are those of the source.
+        val gray = LocalGridSearch.argbPixels(copy, stop)
+        val tones = bitmap(gray) { InitialThresholdEstimator.estimate(it) }
+        val colors = copy.rgbPixels?.let { rgb ->
+            bitmap(IntArray(rgb.size) { rgb[it] or (255 shl 24) }) { InitialThresholdEstimator.estimate(it) }
+        } ?: tones
+        val detected = normalizedBoundaries(copy, stop)
+        val grid = estimate(copy, detected.boundaries, stop, trace, unverifiedFallback = true, backend = detected.backend,
+            boundedImport = true) ?: return null
+        return settings.withInitialGrid(grid).copy(
+            blackMax = tones?.blackMax ?: 96, whiteMin = tones?.whiteMin ?: 160,
+            provisionalBlackMax = tones?.blackMax ?: 96, provisionalWhiteMin = tones?.whiteMin ?: 160,
+            unknownColorClusters = colors?.unknownColorClusters.orEmpty(),
+            lmCorrectionEnabled = settings.lmCorrectionEnabled).withInitialErrorLimits()
+    }
+
     fun normalizedBoundaries(local: LumaImage, stop: RecoveryCancellation): GridBoundaries {
         stop.check()
         val pixels = LocalGridSearch.argbPixels(local, stop)

@@ -73,7 +73,7 @@ internal object QuickRecovery {
         val result=if(text)QuickAutoRecovery().runTextMatrix(img,s,budget,partial)
             else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial,extendedRetry=!unlimited&&o.num("timeLimitMillis")>0)
         ResultInspection.clear()
-        return ImageRecovery.formatResult(result.recovery,initial,s,o,result)
+        return ImageRecovery.formatResult(result.recovery,initial,result.reducedGrid?.let{s.withInitialGrid(it)}?:s,o,result)
     }
 
     /** Match Android import preparation: classify tones before spending the grid allowance. */
@@ -103,11 +103,28 @@ internal object QuickRecovery {
         preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean,onPartialResult:((AutoRecoveryResult)->Unit)?=null,extendedRetry:Boolean=false):QuickAutoRecoveryResult {
         val repairBudget=if(separateRepairBudget)preparationBudget.repairAfterPreparation()else preparationBudget
         val engine=QuickAutoRecovery()
+        val reduced={before:QuickAutoRecoveryResult->engine.retryReducedCopy(before,image,settings,
+            if(separateRepairBudget)repairBudget.reducedCopyAfterImport()else repairBudget,
+            {copy,stop->reducedSettings(copy,settings,stop,repairBudget.trace)},BrowserInitialGridEstimator::normalizedBoundaries)}
+        if(!separateRepairBudget&&!extendedRetry)return engine.runCopyFirst(reduced){
+            QuickAutoCompletionPolicy.completePreparation(engine.run(image,settings,repairBudget,onPartialResult),settings.manualQuad!=null,preparationBudget)
+        }
         val original=engine.run(image,settings,repairBudget,onPartialResult)
-        val result=if(separateRepairBudget||extendedRetry)
-            engine.retryLocalContrast(original,image,settings,repairBudget,BrowserInitialGridEstimator::normalizedBoundaries)
-        else original
-        return QuickAutoCompletionPolicy.completePreparation(result, settings.manualQuad != null, preparationBudget)
+        val result=engine.retryLocalContrast(original,image,settings,repairBudget,BrowserInitialGridEstimator::normalizedBoundaries)
+        return reduced(QuickAutoCompletionPolicy.completePreparation(result, settings.manualQuad != null, preparationBudget))
+    }
+
+    /** Fresh tones and grid for the reduced copy, as for a new import of it; null without a grid. */
+    private fun reducedSettings(copy:LumaImage,settings:PreprocessSettings,stop:RecoveryCancellation,trace:AutomaticScanTrace?):PreprocessSettings? {
+        val gray=LocalGridSearch.argbPixels(copy,stop)
+        val prepared=prepareImageSettings(settings.withInitialGrid(null),stop,
+            thresholds={InitialThresholdEstimator.estimate(android.graphics.Bitmap(copy.width,copy.height,gray))},
+            colors={copy.rgbPixels?.let{InitialThresholdEstimator.estimate(android.graphics.Bitmap(copy.width,copy.height,it))}},
+            estimateGrid={cancellation->
+                // The luminance carries brightness, contrast and inversion; the colors are those of the source.
+                BrowserInitialGridEstimator.estimate(copy,BrowserInitialGridEstimator.normalizedBoundaries(copy,cancellation),cancellation,trace?.gridObserver(),
+                    unverifiedFallback=true,boundedImport=true,detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)})
+        return prepared.takeIf{it.manualQuad!=null}
     }
 
     fun historyState(saved:PreprocessSettings,attempt:GeometryAttempt,profile:SamplingProfile?):Map<String,Any?> {

@@ -142,10 +142,10 @@ test.describe(() => {
  test.use({serviceWorkers:'block'});
 test('a timed-out corrected retry is followed only by the twenty-second retry',async({page})=>{
   await observeRequests(page);await controlledAutomatic(page,{failureReason:'UNRESOLVED',correctedRetryTimedOut:true});await ready(page);await automaticSample(page);
-  await expect(page.locator('#automaticMessage')).toContainText(/局所コントラスト|locally contrast-adjusted/);
+  await expect(page.locator('#automaticMessage')).toContainText(/補正または縮小した画像|adjusted or reduced image/);
   await expect(page.locator('#automaticRetry')).toContainText('20');
   await page.locator('#automaticRetry').click();await expect(page.locator('#automaticDialog')).toBeVisible();
-  // The retry without time limits does not repeat the corrected-pixel retry.
+  // The retry without time limits needs a timeout of the original repair.
   await expect(page.locator('#automaticRetry')).toBeHidden();
   const requests=await page.evaluate(()=>window.recoveryRequests.filter(r=>r.action==='quickRecover'));
   expect(requests).toHaveLength(2);expect(requests[1].timeLimitMillis).toBe(20000);

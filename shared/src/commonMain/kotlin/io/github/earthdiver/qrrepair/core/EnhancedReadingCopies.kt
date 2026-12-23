@@ -47,6 +47,24 @@ object EnhancedReadingCopies {
         return LumaImage(width, height, out)
     }
 
+    /** A half-size copy keeps at least one pixel per module of the smallest symbol. */
+    fun supportsHalfSize(image: LumaImage): Boolean =
+        min((image.width * .5).roundToInt(), (image.height * .5).roundToInt()) >= 21
+
+    fun halfSize(image: LumaImage, cancellation: RecoveryCancellation): LumaImage =
+        downscaleColor(image, (image.width * .5).roundToInt(), (image.height * .5).roundToInt(), cancellation)
+
+    /** [downscale] that also averages the color pixels, when the image has them. */
+    private fun downscaleColor(image: LumaImage, width: Int, height: Int, cancellation: RecoveryCancellation): LumaImage {
+        val copy = downscale(image, width, height, cancellation)
+        val rgb = image.rgbPixels ?: return copy
+        val channels = listOf(16, 8, 0).map { shift ->
+            downscale(LumaImage(image.width, image.height, IntArray(rgb.size) { (rgb[it] shr shift) and 255 }), width, height, cancellation).pixels
+        }
+        return LumaImage(width, height, copy.pixels, IntArray(copy.pixels.size) {
+            (channels[0][it] shl 16) or (channels[1][it] shl 8) or channels[2][it] })
+    }
+
     fun gamma(image: LumaImage, exponent: Double, cancellation: RecoveryCancellation): LumaImage {
         cancellation.check()
         val table = IntArray(256) { (255 * (it / 255.0).pow(exponent)).roundToInt().coerceIn(0, 255) }

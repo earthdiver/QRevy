@@ -88,10 +88,12 @@ internal object ImageRecovery {
      * Preserve the sampled matrix and adjustable corners when moving to detailed analysis.
      * Retries use the original automatic settings.
      */
-    internal fun editorState(s: PreprocessSettings,input: QrMatrix): Map<String,Any?> {
-        val editor=s.forDetailedEditor()
-        return mapOf("editorInput" to matrixJson(input),
-            "editorSettings" to settingsJson(editor),"retrySettings" to settingsJson(s))
+    internal fun editorState(s: PreprocessSettings,input: QrMatrix,automatic: QuickAutoRecoveryResult?=null): Map<String,Any?> {
+        // A selected image result supplies the grid and cell reading; its search conditions stay with the result.
+        val editor=s.forDetailedEditor().let { if(automatic==null)it else it.withSelectedReading(automatic) }
+        val adopted=automatic?.selectedEntry?.attempt?.takeIf { s.photographicSource && editor.logicalGridAssigned }
+        return mapOf("editorInput" to matrixJson(adopted?.matrix?:input),
+            "editorSettings" to settingsJson(editor)+(adopted?.hypothesis?.geometry?.let { mapOf("grid" to grid(it)) }?:emptyMap()),"retrySettings" to settingsJson(s))
     }
 
     fun grid(g: GridGeometry)=(0 until g.dimension*g.dimension).map { i -> g.moduleToImage((i%g.dimension).toDouble(),(i/g.dimension).toDouble()).let { listOf(it.x,it.y) } }
@@ -182,8 +184,8 @@ internal object ImageRecovery {
             val diagnostic=diagnosticReport?.fullText().orEmpty()
             val nextRetry = QuickAutoCompletionPolicy.offeredRetry(
                 if (o.bool("unlimited")) null else if (o.bool("retry")) QuickAutoRetryMode.UNLIMITED else QuickAutoRetryMode.EXTENDED,
-                automatic?.failureReason, automatic?.correctedRetryTimedOut == true)
-            val automaticState=if(automatic==null)emptyMap()else mapOf("automatic" to mapOf("selectedIndex" to r.entries.indexOfFirst{it.candidate===automatic.selected},"failureReason" to automatic.failureReason?.name,"report" to automatic.diagnosticReport,"timeLimitsEnabled" to !o.bool("unlimited"),"unverifiedInitialGrid" to automatic.unverifiedInitialGrid,"correctedRetryTimedOut" to automatic.correctedRetryTimedOut,"nextRetry" to nextRetry?.name),"input" to matrixJson(best?.matrix?:input),"settings" to settingsJson(s)) + (best?.let { QuickRecovery.historyState(s,it,r.profile) }?:emptyMap()) + editorState(s,input)
+                automatic?.failureReason, automatic?.correctedRetryTimedOut == true, automatic?.reducedCopyUnfinished == true)
+            val automaticState=if(automatic==null)emptyMap()else mapOf("automatic" to mapOf("selectedIndex" to r.entries.indexOfFirst{it.candidate===automatic.selected},"failureReason" to automatic.failureReason?.name,"report" to automatic.diagnosticReport,"timeLimitsEnabled" to !o.bool("unlimited"),"unverifiedInitialGrid" to automatic.unverifiedInitialGrid,"correctedRetryTimedOut" to automatic.correctedRetryTimedOut,"nextRetry" to nextRetry?.name),"input" to matrixJson(best?.matrix?:input),"settings" to settingsJson(s)) + (best?.let { QuickRecovery.historyState(s,it,r.profile) }?:emptyMap()) + editorState(s,input,automatic)
             val origin=automatic?.contrastGrid?:s.initialGridEstimate
             return mapOf("initialGrid" to origin?.let(::initialGridJson),
                 "contrastSampling" to (automatic?.contrastGrid!=null),

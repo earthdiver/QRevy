@@ -63,6 +63,112 @@ class QuickAutoRecoveryTest {
         untouched(missing)
     }
 
+    @Test fun aHalfSizeCopyIsTriedOnlyWithoutASelectionAndReturnsOriginalCoordinates() {
+        val payload = "HALF SIZE COPY"
+        val code = Encoder.encode(payload, ErrorCorrectionLevel.M).matrix
+        val n = code.width; val pitch = 10; val size = (n + 8) * pitch
+        val image = LumaImage(size, size, IntArray(size * size) { i ->
+            val x = i % size / pitch - 4; val y = i / size / pitch - 4
+            if (x in 0 until n && y in 0 until n && code[x, y].toInt() == 1) 20 else 235
+        })
+        val first = 4 * pitch + (pitch - 1) / 2.0; val last = first + (n - 1) * pitch
+        val quad = ImageQuad(PointD(first, first), PointD(last, first), PointD(last, last), PointD(first, last))
+        val settings = PreprocessSettings(photographicSource = true, automaticThresholds = true).withInitialGrid(null)
+        val engine = QuickAutoRecovery()
+        val missing = engine.run(image, settings, AutomaticScanBudget(clockMillis = { 0L }))
+        assertNull(missing.selected)
+        val none = { _: LumaImage, _: RecoveryCancellation -> GridBoundaries(emptyList(), GridDetectionBackend.ZXING_JAVA) }
+        val recovered = engine.retryReducedCopy(missing, image, settings, AutomaticScanBudget(clockMillis = { 0L }), { copy, stop ->
+            assertEquals(size / 2 to size / 2, copy.width to copy.height)
+            InitialGridEstimator.estimate(copy, emptyList(), stop)?.let(settings::withInitialGrid)
+        }, none)
+        assertEquals(payload, recovered.selected?.text)
+        val entry = recovered.selectedEntry!!
+        for ((expected, actual) in quad.asList().zip(entry.attempt.hypothesis.geometry.moduleCenterQuad().asList()))
+            assertTrue("$expected $actual", expected.distanceTo(actual) < 2.0)
+        assertTrue(quad.topLeft.distanceTo(recovered.reducedGrid!!.moduleCenterQuad.topLeft) < 3.0)
+        // The copy never replaces a selection, and a copy without a grid keeps the original result.
+        assertSame(recovered, engine.retryReducedCopy(recovered, image, settings, AutomaticScanBudget(clockMillis = { 0L }),
+            { _, _ -> error("Unexpected copy") }, none))
+        val kept = engine.retryReducedCopy(missing, image, settings, AutomaticScanBudget(clockMillis = { 0L }), { _, _ -> null }, none)
+        assertNull(kept.selected); assertNull(kept.reducedGrid)
+        assertEquals(missing.failureReason, kept.failureReason); assertSame(missing.recovery, kept.recovery)
+        assertFalse(kept.correctedRetryTimedOut); assertFalse(kept.reducedCopyUnfinished)
+        // A failure of the extra attempt never discards the original result.
+        for (error in listOf(IllegalStateException("Synthetic"), OutOfMemoryError("Synthetic"))) {
+            val failed = engine.retryReducedCopy(missing, image, settings, AutomaticScanBudget(clockMillis = { 0L }), { _, _ -> throw error }, none)
+            assertSame(missing.recovery, failed.recovery); assertEquals(missing.failureReason, failed.failureReason)
+            assertFalse(failed.reducedCopyUnfinished)
+        }
+        // Without time limits, a copy that settles the result ends the retry before the original image is repeated.
+        assertSame(recovered, engine.runCopyFirst({ recovered }) { error("Unexpected original pass") })
+        assertSame(missing, engine.runCopyFirst({ it.also { before -> assertNull(before.selected) } }) { missing })
+        // Running out of time marks only that a longer retry may help.
+        var now = 0L
+        val late = engine.retryReducedCopy(missing, image, settings, AutomaticScanBudget(clockMillis = { now }), { _, stop ->
+            now = AutomaticScanBudget.REPAIR_MILLIS; stop.check(); null }, none)
+        assertEquals(missing.failureReason, late.failureReason); assertTrue(late.correctedRetryTimedOut)
+        assertTrue(late.reducedCopyUnfinished)
+        // The earlier passes can leave no time for the copy; a stop or an unsupported image is not unfinished work.
+        val unexpected = { _: LumaImage, _: RecoveryCancellation -> error("Unexpected copy") }
+        fun spent(stop: Boolean) = AutomaticScanBudget(limitMillis = 0, stopRequested = { stop }, clockMillis = { 0L })
+        assertTrue(engine.retryReducedCopy(missing, image, settings, spent(false), unexpected, none).reducedCopyUnfinished)
+        assertSame(missing, engine.retryReducedCopy(missing, image, settings, spent(true), unexpected, none))
+        val tiny = LumaImage(40, 40, IntArray(1600) { 255 })
+        assertSame(missing, engine.retryReducedCopy(missing, tiny, settings, spent(false), unexpected, none))
+    }
+
+    @Test fun reducedCopyPositionsMapCurvedGridsToTheOriginalImage() {
+        val image = LumaImage(201, 300, IntArray(201 * 300)); val copy = LumaImage(101, 150, IntArray(101 * 150))
+        val map = ReducedCopyMap(image, copy)
+        val quad = ImageQuad(PointD(10.0, 12.0), PointD(80.0, 14.0), PointD(84.0, 90.0), PointD(8.0, 86.0))
+        val warp = ThinPlateWarp(listOf(WarpLandmark(PointD(.1, .1), PointD(2.0, -1.0)), WarpLandmark(PointD(.9, .2), PointD(-1.5, .5)),
+            WarpLandmark(PointD(.5, .9), PointD(.25, 1.25))))
+        val curved = GridGeometry(2, FinderRole.TOP_LEFT, 18.0, 20.0, 3.0, 0.0, quad, GeometryModel.THIN_PLATE_SPLINE, warp)
+        val mapped = map.geometry(curved)
+        for ((x, y) in listOf(0.0 to 0.0, 24.0 to 0.0, 12.0 to 12.0, 24.0 to 24.0, 3.0 to 21.0)) {
+            val expected = map.point(curved.moduleToImage(x, y)); val actual = mapped.moduleToImage(x, y)
+            assertTrue("($x,$y) $expected $actual", expected.distanceTo(actual) < 1e-6)
+        }
+    }
+
+    @Test fun detailedRepairStartsFromTheSelectedGridAndReadingWithoutItsSearchConditions() {
+        val code = Encoder.encode("ADOPTED GRID", ErrorCorrectionLevel.M).matrix
+        val n = code.width; val pitch = 8; val size = (n + 8) * pitch
+        val image = LumaImage(size, size, IntArray(size * size) { i ->
+            val x = i % size / pitch - 4; val y = i / size / pitch - 4
+            if (x in 0 until n && y in 0 until n && code[x, y].toInt() == 1) 235 else 20
+        })
+        val first = 4 * pitch + 3.5; val last = first + (n - 1) * pitch
+        val quad = ImageQuad(PointD(first, first), PointD(last, first), PointD(last, last), PointD(first, last))
+        val initial = PreprocessSettings(photographicSource = true, automaticThresholds = true, version = (n - 17) / 4,
+            manualQuad = quad, unverifiedInitialGrid = true, provisionalBlackMax = 64, provisionalWhiteMin = 192).withInitialErrorLimits()
+        val result = QuickAutoRecovery().run(image, initial, AutomaticScanBudget(clockMillis = { 0L }))
+        val entry = result.selectedEntry!!
+        val adopted = initial.withSelectedReading(result)
+        assertEquals(entry.attempt.hypothesis.geometry.moduleCenterQuad(), adopted.manualQuad)
+        assertEquals(entry.attempt.hypothesis.geometry.version, adopted.version)
+        assertTrue(adopted.logicalGridAssigned)
+        assertEquals(FinderPolarity.INVERTED, adopted.confirmedFinderPolarity)
+        assertFalse(adopted.startsFromUnverifiedGrid)
+        assertFalse(adopted.mirroredInput)
+        // A mirrored photograph keeps its handedness for later corner edits and perspective correction.
+        val mirrored = LumaImage(size, size, IntArray(size * size) { image.pixels[it / size * size + size - 1 - it % size] })
+        val mirroredResult = QuickAutoRecovery().run(mirrored, initial, AutomaticScanBudget(clockMillis = { 0L }))
+        assertNotNull(mirroredResult.selected)
+        assertTrue(initial.withSelectedReading(mirroredResult).mirroredInput)
+        // The trial's payload assumptions and error limits stay with its result.
+        assertEquals(initial.assumeUtf8ByteSegments, adopted.assumeUtf8ByteSegments)
+        assertEquals(initial.trustKnownPayloadCount, adopted.trustKnownPayloadCount)
+        assertEquals(initial.dataEccMismatchLimitMode, adopted.dataEccMismatchLimitMode)
+        assertEquals(initial.listDecodingAdditionalErrors, adopted.listDecodingAdditionalErrors)
+        assertEquals(initial.copy(decideShiftSensitiveCells = true, localContrastSampling = true).withSelectedReading(result).localContrastSampling, true)
+        // Unresolved results and text matrices keep their own settings.
+        assertSame(initial, initial.withSelectedReading(result.copy(selected = null)))
+        val text = initial.copy(photographicSource = false)
+        assertSame(text, text.withSelectedReading(result))
+    }
+
     @Test fun automaticImageRepairErasesUniformDamageAndRetainsTheChoiceInItsResult() {
         val payload = "AUTOMATIC OCCLUSION"
         val code = Encoder.encode(payload, ErrorCorrectionLevel.H, mapOf(EncodeHintType.QR_VERSION to 3)).matrix

@@ -55,7 +55,7 @@ function observedSource(matrix){const source=clone(matrix);source.text=source.te
 function adoptAutomaticCandidate(candidate){
  if(!candidate)return;
  state.automaticTrial=readAutomaticTrial(candidate);
- // Selecting evidence never applies its geometry, polarity, or thresholds to the editor.
+ // Switching candidates never changes the editor; the engine already started it from a selected result.
  if(result)result.fingerprint=JSON.stringify([state.matrix,state.settings,!!state.oneTimeSingleSegment]);
 }
 let ordinaryResult=null;
@@ -92,7 +92,9 @@ async function runAutomatic(mode='initial'){
    // A failed estimate still needs editable corners in detailed analysis.
    // Keep the engine's retry settings separate from this manual fallback.
    if(state.image&&!state.settings.quad)state.settings.quad=clone(manualQuad||[request.width*.1,request.height*.1,request.width*.9,request.height*.1,request.width*.9,request.height*.9,request.width*.1,request.height*.9]);
-   if(state.image&&state.settings.quad){
+   // A selected curved result keeps its own grid; other grids follow from the corners.
+   if(state.image&&editorSettings.warp?.length)restoreCurveChoices();
+   else if(state.image&&state.settings.quad){
     const n=rowsOf(state.matrix).length,map=moduleMap(state.settings);
     state.settings.grid=Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n)));
    }

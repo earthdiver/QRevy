@@ -1,6 +1,6 @@
 package io.github.earthdiver.qrrepair
 
-import io.github.earthdiver.qrrepair.core.withBlurReading
+import io.github.earthdiver.qrrepair.core.withSelectedReading
 import io.github.earthdiver.qrrepair.core.FormatCellGroup
 import io.github.earthdiver.qrrepair.core.formatGroupDetailText
 import io.github.earthdiver.qrrepair.core.ModuleSource
@@ -2214,7 +2214,7 @@ class MainActivity : Activity() {
             val p = result.source
             val adjusted = result.adjusted
             val contrastGrid = result.automaticResult?.contrastGrid
-            val initialGrid = contrastGrid ?: result.initialGrid
+            val initialGrid = result.automaticResult?.reducedGrid ?: contrastGrid ?: result.initialGrid
             val standardResult = result.standardResult
             immediateResultShown = false
             prepared = p
@@ -2250,6 +2250,7 @@ class MainActivity : Activity() {
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.TWO_FINDER -> ui("2つのFinderから推定", "two-Finder estimate")
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.THREE_FINDER -> ui("3つのFinderから推定", "three-Finder estimate")
                             }
+                            (if (result.automaticResult?.reducedGrid != null) ui("; 50%の縮小コピーで修復", "; Repaired from a 50% copy") else "") +
                             (if (contrastGrid != null) ui("; 局所コントラスト補正後に再修復", "; Retried with local contrast") else "") +
                             ui("; 格子推定: $method / V${it.version}", "; Grid estimate: $method / V${it.version}") +
                                 if (it.autoAssignedFinders.isNotEmpty()) ui("; Finder位置・役割を自動設定", "; Finder positions and roles assigned automatically") else ""
@@ -2315,16 +2316,10 @@ class MainActivity : Activity() {
             // A displayed candidate is not an automatic-success decision. Keep retained
             // candidates available for inspection even when the automatic trial is unresolved.
             val displayIndex = recovery.entries.indexOfFirst { it.candidate.identity() == selected }.coerceAtLeast(0)
-            // A selection read with center-brightness guesses, corrected pixels or blur correction keeps
-            // that reading for detailed repair.
-            val reading = recovery.entries[displayIndex].profile?.settings?.takeIf { selected != null }
-            if (reading != null && (reading.decideShiftSensitiveCells && !preprocessSettings.decideShiftSensitiveCells ||
-                    reading.localContrastSampling && !preprocessSettings.localContrastSampling)) {
-                preprocessSettings = preprocessSettings.copy(
-                    decideShiftSensitiveCells = preprocessSettings.decideShiftSensitiveCells || reading.decideShiftSensitiveCells,
-                    localContrastSampling = preprocessSettings.localContrastSampling || reading.localContrastSampling)
+            // Detailed repair starts from the decoded grid and reading of a selected image result.
+            preprocessSettings.withSelectedReading(result).let {
+                if (it != preprocessSettings) { preprocessSettings = it; savedCellEditState = null }
             }
-            if (reading != null && reading.blurCorrection) preprocessSettings = preprocessSettings.withBlurReading(reading)
             recoveryState.showResults(recovery, displayIndex)
         } else recovery.bestAttempt?.let { attempt ->
             recoveryState.showAttempt(recovery.attempts.indexOf(attempt), attempt.hypothesis.geometry,
@@ -2355,12 +2350,12 @@ class MainActivity : Activity() {
         statusText.text = listOf(reason.message(),
             if (recoveryState.workingMatrix != null) searchResultDescription() else "")
             .filter(String::isNotBlank).joinToString("\n\n")
-        // A corrected-pixel retry that ran out of time keeps the original reason but still merits the bounded retry.
-        val retryMode = session?.offeredRetry(reason, result.correctedRetryTimedOut)
+        // A corrected or reduced image that ran out of time keeps the original reason but can still merit a retry.
+        val retryMode = session?.offeredRetry(reason, result.correctedRetryTimedOut, result.reducedCopyUnfinished)
         val termination = result.recovery.searchDiagnostic?.terminationText().orEmpty()
         val correctedRetry = if (result.correctedRetryTimedOut) ui(
-            "局所コントラスト補正した画像での再試行は、時間内に終わりませんでした。",
-            "The retry on a locally contrast-adjusted image did not finish within the time allowance.") else ""
+            "補正または縮小した画像での再試行は、時間内に終わりませんでした。",
+            "The retry on an adjusted or reduced image did not finish within the time allowance.") else ""
         val message = listOf(reason.message(), correctedRetry, termination).filter(String::isNotBlank).joinToString("\n\n") + "\n\n" + when (retryMode) {
             QuickAutoRetryMode.EXTENDED -> ui(
                 "同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。",

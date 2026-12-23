@@ -233,7 +233,12 @@ internal class ImageImportController(
                     } else null
                 } else null
                 val completed = automatic?.let {
-                    QuickAutoCompletionPolicy.completePreparation(it, initialization.initialGrid != null, budget)
+                    val first = QuickAutoCompletionPolicy.completePreparation(it, initialization.initialGrid != null, budget)
+                    if (estimateGrid == null) QuickAutoRecovery().retryReducedCopy(first, adjusted.luma, initialization.settings,
+                        budget.reducedCopyAfterImport(), { copy, stop ->
+                            InitialGridDetection.reducedCopySettings(copy, initialization.settings, stop, trace?.gridObserver())
+                        }, InitialGridDetection::normalizedBoundaries)
+                    else first
                 }
                 val result = PreparedImageImport(p, adjusted, initialization.settings.forDetailedEditor(),
                     initialization.initialGrid,

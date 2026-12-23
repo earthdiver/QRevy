@@ -20,7 +20,7 @@ Each import is saved automatically (see [Save, resume, and export](#5-save-resum
 
 ### Quick automatic repair
 
-If the original image cannot be read, ordinary reading also tries the standard readers on darker and brighter copies and on copies reduced to 75% and 50%. The copies are never shown or saved. When ordinary reading fails, the app first tries a short automatic repair. Turn this on or off with **Menu → Quick automatic repair**. It is ON by default, and the choice is kept for later imports.
+If the original image cannot be read, ordinary reading also tries the standard readers on darker and brighter copies and on copies reduced to 75% and 50%. The copies are never shown or saved. When ordinary reading fails, the app first tries a short automatic repair. Turn this on or off with **Menu → Quick automatic repair**. It is ON by default, and the choice is kept for later imports. For images, if repair fails at the original size, it also tries a copy reduced to 50%.
 
 - While it runs, choose **Detailed analysis** to stop it and adjust the grid, cells, and settings yourself.
 - If ordinary reading succeeds, the content is shown. Choose **Repair** on that screen to open detailed analysis.
@@ -32,10 +32,10 @@ For images, quick automatic repair turns on **Treat large uniform 0/1 regions as
 
 | Result | Next step |
 | --- | --- |
-| One candidate remains | Check the content and the conditions used. Choose **Analyze in detail** to keep working, or **Done** to keep the result. |
+| One candidate remains | Check the content and the conditions used. For images, **Analyze in detail** continues from the corners and cell reading of the decoded grid; with a blurred image, detailed analysis may not find the same candidate. Choose **Done** to keep the result. |
 | Repair failed | Read the reason, then choose **Detailed analysis** to continue with the grid and results obtained so far. |
-| Time ran out, or the retry on a locally contrast-adjusted image did not finish in time | Choose **Retry with more time (20 seconds)**. In the second case, the original failure reason is shown as well. |
-| The 20-second retry also timed out | Choose **Retry without time limits**. This is the last retry offered. It is not offered when only the retry on a locally contrast-adjusted image ran out of time, because it does not repeat that retry. |
+| Time ran out, or the retry on an adjusted or reduced image did not finish in time | Choose **Retry with more time (20 seconds)**. In the second case, the original failure reason is shown as well. |
+| The 20-second retry also timed out, or did not finish the copy reduced to 50% | Choose **Retry without time limits**. This is the last retry offered; it tries a copy reduced to 50%, then the original size. |
 
 A retry starts again from the same input and reuses the grid if one was found. Even without time limits, a retry can stop, for example when memory runs out. Choose **Detailed analysis** to stop a retry.
 
