@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 // PWA uses one layout; obsolete appearance preferences do not change it.
 document.body.dataset.appearance='classic';
 
-$('versionButton').onclick=()=>{$('versionText').textContent=getLanguage()==='ja'?`QRevy PWA\nバージョン 0.3.0\nビルド ${BUILD_ID}\n修復エンジン: QRevy 0.23.0`:`QRevy PWA\nVersion 0.3.0\nBuild ${BUILD_ID}\nRecovery engine: QRevy 0.23.0`;$('versionDialog').showModal();};
+$('versionButton').onclick=()=>{$('versionText').textContent=getLanguage()==='ja'?`QRevy PWA\nバージョン 0.3.1\nビルド ${BUILD_ID}\n修復エンジン: QRevy 0.23.2`:`QRevy PWA\nVersion 0.3.1\nBuild ${BUILD_ID}\nRecovery engine: QRevy 0.23.2`;$('versionDialog').showModal();};
 let licenseRequest=0;
 async function showLicense(){const request=++licenseRequest,choice=$('licenseChoice').value,file=choice==='privacy'?(getLanguage()==='ja'?'PRIVACY.ja.md':'PRIVACY.md'):choice;$('licenseText').textContent='';try{const response=await fetch('./licenses/'+file);if(!response.ok)throw new Error(String(response.status));const content=await response.text();if(request===licenseRequest)$('licenseText').textContent=content;}catch{$('licenseText').textContent=getLanguage()==='ja'?'ファイルを読み込めませんでした。':'Could not read the file.';}}
 $('licensesButton').onclick=()=>{$('licensesDialog').showModal();showLicense();};$('licenseChoice').onchange=showLicense;

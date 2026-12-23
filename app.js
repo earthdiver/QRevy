@@ -55,7 +55,7 @@ function observedSource(matrix){const source=clone(matrix);source.text=source.te
 function adoptAutomaticCandidate(candidate){
  if(!candidate)return;
  state.automaticTrial=readAutomaticTrial(candidate);
- // Selecting evidence never applies its geometry, polarity, or thresholds to the editor.
+ // Switching candidates never changes the editor; the engine already started it from a selected result.
  if(result)result.fingerprint=JSON.stringify([state.matrix,state.settings,!!state.oneTimeSingleSegment]);
 }
 let ordinaryResult=null;
@@ -92,7 +92,9 @@ async function runAutomatic(mode='initial'){
    // A failed estimate still needs editable corners in detailed analysis.
    // Keep the engine's retry settings separate from this manual fallback.
    if(state.image&&!state.settings.quad)state.settings.quad=clone(manualQuad||[request.width*.1,request.height*.1,request.width*.9,request.height*.1,request.width*.9,request.height*.9,request.width*.1,request.height*.9]);
-   if(state.image&&state.settings.quad){
+   // A selected curved result keeps its own grid; other grids follow from the corners.
+   if(state.image&&editorSettings.warp?.length)restoreCurveChoices();
+   else if(state.image&&state.settings.quad){
     const n=rowsOf(state.matrix).length,map=moduleMap(state.settings);
     state.settings.grid=Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n)));
    }
@@ -587,7 +589,8 @@ async function stopCropFrame(){const pending=recoveryWorker.pending;if(pending?.
 async function locateSymbol(canvas){while(recoveryWorker.pending)await recoveryWorker.pending.promise.catch(()=>{});const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data,pixels=new Uint32Array(canvas.width*canvas.height);for(let i=0;i<pixels.length;i++)pixels[i]=(rgba[i*4]<<16)|(rgba[i*4+1]<<8)|rgba[i*4+2];return call({action:'symbolExtent',width:canvas.width,height:canvas.height,pixels});}
 async function importImage(file,initial={}){
   if(!file)return;if(file.size>32*1024*1024)throw new Error('画像は32MB以下にしてください');
-  const original=await boundedSource(await loadImageElement(file));const cropped=await cropImage(original,{...initial,locate:locateSymbol,frame:detectCropFrame,stopFrame:stopCropFrame});if(!cropped)return;const blob=cropped.blob;if(!blob)throw new Error('画像の変換に失敗しました');const img=await loadImageElement(blob),c={width:img.naturalWidth,height:img.naturalHeight};
+  // Small crops are read from the full-resolution image; it is released when the crop closes.
+  const full=await loadImageElement(file),original=await boundedSource(full);const cropped=await cropImage(original,{...initial,original:full,locate:locateSymbol,frame:detectCropFrame,stopFrame:stopCropFrame});if(!cropped)return;const blob=cropped.blob;if(!blob)throw new Error('画像の変換に失敗しました');const img=await loadImageElement(blob),c={width:img.naturalWidth,height:img.naturalHeight};
   await saveChain;overlayFingerprint=0;curve.candidates=[];curve.failed=false;curve.memoryLimited=false;state={id:crypto.randomUUID(),name:'画像からの修復',nameKey:'画像からの修復',matrix:null,source:null,settings:{...defaults,photographicSource:initial.photographicSource??true,brightness:cropped.brightness,contrast:cropped.contrast,toneInvert:cropped.toneInvert,polarityTone:[cropped.brightness,cropped.contrast,cropped.toneInvert],curved:false,assigned:false,quad:[c.width*.1,c.height*.1,c.width*.9,c.height*.1,c.width*.9,c.height*.9,c.width*.1,c.height*.9]},history:[],cursor:-1,image:blob,imageHash:await digest(await blob.arrayBuffer())};
   imageElement=await loadImageElement(blob);result=null;selected=null;selectedCells=[];zoom=1;mode='image';syncSettings();renderResult();setTab('input');
   imagePixelsCache=null;ordinaryResult=null;if($('automaticRepair').checked)await runAutomatic();else {const read=await call({action:'ordinaryRead',...imageRequest()},'QRコードを読み取り');if(read.ordinary){showOrdinaryResult(read.ordinary);autoSave();}else await detect();}$('fitView').onclick();
