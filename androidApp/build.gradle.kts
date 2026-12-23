@@ -79,7 +79,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.4")
     implementation("io.github.zxing-cpp:android:3.2.2")
     implementation("androidx.activity:activity-ktx:1.13.0")
-    implementation("androidx.core:core:1.19.1")
+    implementation("androidx.core:core:1.20.0")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.camera:camera-core:1.7.0")
     implementation("androidx.camera:camera-camera2:1.7.0")
