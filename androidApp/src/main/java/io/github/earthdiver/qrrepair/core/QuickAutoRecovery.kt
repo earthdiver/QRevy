@@ -10,6 +10,8 @@ class AutomaticScanBudget(
     val timeLimitsEnabled: Boolean = true,
     val trace: AutomaticScanTrace? = null,
     val firstRun: Boolean = false,
+    /** Stop checks allowed in one decoding that is subject to a work limit, by QR version; null without a limit. */
+    internal val decodeCheckLimit: ((version: Int) -> Long)? = null,
 ) {
     companion object {
         /** Image preparation, including initial-grid estimation. */
@@ -21,6 +23,13 @@ class AutomaticScanBudget(
         private const val STARTUP_EXTRA_MILLIS = 1_500L
         /** Grid estimation and repair of the reduced copy after an unsuccessful first import. */
         const val REDUCED_COPY_MILLIS = 5_000L
+        /**
+         * Work allowed in one decoding while a new import is repaired, so that long unsuccessful searches
+         * leave time for the other corrections. It counts stop checks instead of time, so the stopping point
+         * does not depend on the device. Larger versions have more blocks and need more checks to succeed.
+         * Retries have no such limit.
+         */
+        internal val IMPORT_DECODE_CHECKS: (Int) -> Long = { version -> maxOf(2_000L, 500L * version) }
 
         /** Image preparation. Called on the worker, so queueing does not consume processing time. */
         fun forImport(firstRun: Boolean, stopRequested: () -> Boolean = { false },
@@ -54,12 +63,14 @@ class AutomaticScanBudget(
     fun repairAfterPreparation(): AutomaticScanBudget {
         val repairMillis = if (firstRun) minOf(REPAIR_MILLIS + STARTUP_EXTRA_MILLIS,
             (PREPARATION_MILLIS + REPAIR_MILLIS + STARTUP_EXTRA_MILLIS - elapsedMillis).coerceAtLeast(0)) else REPAIR_MILLIS
-        return AutomaticScanBudget(repairMillis, stopRequested, clockMillis, timeLimitsEnabled, trace, firstRun)
+        return AutomaticScanBudget(repairMillis, stopRequested, clockMillis, timeLimitsEnabled, trace, firstRun,
+            decodeCheckLimit = IMPORT_DECODE_CHECKS.takeIf { timeLimitsEnabled })
     }
 
     /** A separate allowance for the reduced copy; an unlimited run stays unlimited. */
     fun reducedCopyAfterImport(): AutomaticScanBudget =
-        AutomaticScanBudget(REDUCED_COPY_MILLIS, stopRequested, clockMillis, timeLimitsEnabled, trace)
+        AutomaticScanBudget(REDUCED_COPY_MILLIS, stopRequested, clockMillis, timeLimitsEnabled, trace,
+            decodeCheckLimit = IMPORT_DECODE_CHECKS.takeIf { timeLimitsEnabled })
 
     fun stopReason(): String? = when {
         stopRequested() -> "STOP_REQUESTED"
@@ -70,7 +81,7 @@ class AutomaticScanBudget(
     /** Called only after a trial stopped: either the allowance ended or the user stopped. */
     internal fun stopIsTimeLimit(): Boolean = !stopRequested()
 
-    /** Every trial runs until the shared allowance ends; list decoding has no separate time budget. */
+    /** Without [decodeCheckLimit], every trial runs until the shared allowance ends; list decoding has no separate time budget. */
     internal fun listDecodingBudget(): ListDecodingBudget =
         ListDecodingBudget(limitMillis = Long.MAX_VALUE, clockMillis = { 0L })
 }
@@ -88,11 +99,11 @@ data class QuickAutoRecoveryResult(
     /** The repaired grid started from an unverified initial grid; selection was not relaxed. */
     val unverifiedInitialGrid: Boolean = false,
     /**
-     * The retry on locally contrast-adjusted pixels ran out of time. [failureReason] still describes
-     * the original attempt; more time may let the retry finish.
+     * The retry on locally contrast-adjusted pixels reached a time or work limit. [failureReason] still
+     * describes the original attempt; the 20-second retry may finish it.
      */
     val correctedRetryTimedOut: Boolean = false,
-    /** Time ran out before the reduced copy was tried or finished; a longer retry can still complete it. */
+    /** A time or work limit was reached before the reduced copy was tried or finished; a longer retry can still complete it. */
     val reducedCopyUnfinished: Boolean = false,
     /** Grid of a result read from the reduced copy, in the coordinates of the original image. */
     val reducedGrid: InitialGridEstimate? = null,
@@ -196,9 +207,10 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         val stop = RecoveryCancellation { budget.stopped() }
         val trace = budget.trace
         trace?.event("CONTRAST_RETRY", "START remainingMs=${budget.remainingMillis}")
+        var trialLimited = false
         fun keepOriginal(): QuickAutoRecoveryResult {
-            // A timed-out retry keeps the original reason, so that a missing grid is not reported as a time limit.
-            val timedOut = budget.stopReason() == "TOTAL_TIME_LIMIT"
+            // An unfinished retry keeps the original reason, so that a missing grid is not reported as a limit.
+            val timedOut = trialLimited || budget.stopReason() == "TOTAL_TIME_LIMIT"
             val failure = if (budget.stopReason() == "STOP_REQUESTED") QuickAutoFailureReason.INTERRUPTED else original.failureReason
             trace?.event("CONTRAST_RETRY", "END selected=false failure=$failure timedOut=$timedOut")
             return original.copy(failureReason = failure, diagnosticReport = trace?.report(), correctedRetryTimedOut = timedOut)
@@ -231,6 +243,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             val result = run(corrected, trial.copy(decideShiftSensitiveCells = true, localContrastSampling = true), budget,
                 blurImage = image)
             if (result.selected != null) return result.copy(contrastGrid = trial.initialGridEstimate)
+            trialLimited = result.failureReason == QuickAutoFailureReason.WORK_LIMIT
         } catch (_: RecoveryCancelledException) {
             // The original result is still available.
         }
@@ -252,6 +265,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         val trace = budget.trace
         val stop = RecoveryCancellation { budget.stopped() }
         trace?.event("REDUCED_COPY", "START remainingMs=${budget.remainingMillis}")
+        var trialLimited = false
         try {
             val copy = EnhancedReadingCopies.halfSize(image, stop)
             val trial = prepare(copy, stop)
@@ -265,6 +279,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                         reducedGrid = (result.contrastGrid ?: trial.initialGridEstimate)?.let(map::grid),
                         diagnosticReport = trace?.report())
                 }
+                trialLimited = result.failureReason == QuickAutoFailureReason.WORK_LIMIT || result.correctedRetryTimedOut
             }
         } catch (_: RecoveryCancelledException) {
             // The original result is still available.
@@ -273,7 +288,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         } catch (_: OutOfMemoryError) {
             trace?.event("REDUCED_COPY", "ERROR OutOfMemoryError")
         }
-        val timedOut = budget.stopReason() == "TOTAL_TIME_LIMIT"
+        val timedOut = trialLimited || budget.stopReason() == "TOTAL_TIME_LIMIT"
         trace?.event("REDUCED_COPY", "END selected=false timedOut=$timedOut")
         return original.copy(failureReason = if (budget.stopReason() == "STOP_REQUESTED") QuickAutoFailureReason.INTERRUPTED
             else original.failureReason, diagnosticReport = trace?.report(),
@@ -365,9 +380,11 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         }
 
         /** One decoding of [sample]; the candidate is set only when it alone is reportable and the trial was not stopped. */
-        class Decoded(val attempt: GeometryAttempt, val profile: SamplingProfile, val candidate: RecoveryCandidate?)
+        class Decoded(val attempt: GeometryAttempt, val profile: SamplingProfile, val candidate: RecoveryCandidate?,
+            val finished: Boolean)
 
-        fun decode(sample: AutomaticScanSample, policy: RecoveryExecutionPolicy, assumption: AutomaticScanAssumption): Decoded {
+        fun decode(sample: AutomaticScanSample, policy: RecoveryExecutionPolicy, assumption: AutomaticScanAssumption,
+            workLimited: Boolean = true): Decoded {
             val reading = sample.profile.settings
             val request = executionSettings(settings, assumption).let {
                 if (textMatrix) it.copy(lmCorrectionEnabled = false, distortionCorrection = false) else it
@@ -379,8 +396,19 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             val trialStarted = trace?.elapsedMillis ?: 0L
             val exactTrial = policy == RecoveryExecutionPolicy.AUTOMATIC_EXACT
             val discoveryCounter = if (exactTrial) RecoveryDiscoveryCounter() else counters.getValue(assumption)
-            // Every trial may use the rest of the shared allowance.
-            val stop = budget::stopped
+            // Mostly unknown readings and extended trials with an added assumption take most of the time of
+            // unsuccessful imports. Other trials may need many checks to succeed, for example when the format
+            // is unknown and all 32 are tried.
+            val limit = budget.decodeCheckLimit?.takeIf { workLimited && (sample.prefersImageCorrection ||
+                policy == RecoveryExecutionPolicy.AUTOMATIC_EXTENDED && assumption != AutomaticScanAssumption.NONE) }
+                ?.invoke(sample.hypothesis.geometry.version)
+            var checks = 0L
+            var limited = false
+            val stop = {
+                checks++
+                if (limit != null && checks > limit) limited = true
+                limited || budget.stopped()
+            }
             trace?.event("DECODE", "START policy=$policy assumption=$assumption curved=${sample.hypothesis.geometry.warp != null} " +
                 "inverted=${sample.profile.inverted} thresholds=${sample.stats.thresholds} " +
                 "unknown=${sample.unknownCount} dataEccLimit=${request.effectiveDataEccMismatchLimit} " +
@@ -402,6 +430,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     retentionBudget = retention.fresh(),
                     stopRequested = stop,
                     stopIsTimeLimit = budget::stopIsTimeLimit,
+                    stopIsWorkLimit = { limited && !budget.stopped() },
                     listDecodingBudget = listBudget,
                     discoveryCounter = discoveryCounter,
                     onPartialResult = onPartialResult?.let { publish -> { outcome ->
@@ -423,14 +452,15 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 whiteMin = sample.stats.thresholds?.whiteMin ?: request.whiteMin))
             val attempt = GeometryAttempt(sample.hypothesis, sample.matrix, sample.stats,
                 outcome.candidates, outcome.failure, outcome.searchDiagnostic)
+            val stoppedAtLimit = limited && !budget.stopped()
             accumulator.add(attempt, profile)
             // The trial's own snapshots end with it; present a withheld change from the accumulated results.
             if (onPartialResult != null) partialSpacing.continueWith { onPartialResult(accumulator.interruptedSnapshot()) }
-            val trialStopped = stop()
-            if (trialStopped && budget.stopIsTimeLimit()) timeLimited = true
+            val trialStopped = stoppedAtLimit || budget.stopped()
+            if (budget.stopped() && budget.stopIsTimeLimit()) timeLimited = true
             val reportable = canReport(outcome)
             trace?.event("DECODE", "END durationMs=${(trace.elapsedMillis - trialStarted)} " +
-                "stop=${budget.stopReason() ?: "NONE"} " +
+                "stop=${if (stoppedAtLimit) "CHECK_LIMIT" else budget.stopReason() ?: "NONE"} checks=$checks " +
                 "candidates=${outcome.discoveredCandidates} retainedCandidates=${outcome.candidates.size} reportable=$reportable failure=${outcome.failure?.reason} " +
                 "incomplete=${outcome.searchDiagnostic.incompleteReasons} unresolved=${outcome.searchDiagnostic.unresolvedCalculations} " +
                 "rejected=${outcome.searchDiagnostic.candidateRejections} " +
@@ -439,7 +469,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 "${it.ecLevel}/${it.dataMask}=${it.state}(candidate=${it.hasCandidate},reason=${it.reason})"
             })
             return Decoded(attempt, profile,
-                if (!trialStopped && reportable) outcome.candidates.single { it.isSelectableRecovery } else null)
+                if (!trialStopped && reportable) outcome.candidates.single { it.isSelectableRecovery } else null, !trialStopped)
         }
 
         /** A representative must survive the outer retention stage as well. */
@@ -544,6 +574,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             val observations = BlurCorrectedSampling.observations(readout.darkness)
             val hypothesis = GeometryHypothesis(emptyList(), readout.geometry, quickGeometryScore(source, readout.geometry, input.profile))
             val reportable = mutableListOf<Decoded>()
+            var unfinishedBand = false
             for (band in BlurAwareReadout.DEFAULT_BANDS) {
                 if (budget.stopped()) return null
                 partialSpacing.deliverWithheld()
@@ -555,12 +586,16 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 val (matrix, stats) = MatrixSampler(source, profile).sampleObserved(readout.geometry, profile, observations)
                 val sample = AutomaticScanSample(hypothesis, profile, matrix, stats)
                 trace?.event("BLUR_READOUT", "BAND $band thresholds=$pair unknown=${sample.unknownCount}")
-                val decoded = decode(sample, RecoveryExecutionPolicy.AUTOMATIC_BASIC, AutomaticScanAssumption.NONE)
+                // Once a band is reportable, the others must finish: a stopped one could hide a contradiction.
+                val decoded = decode(sample, RecoveryExecutionPolicy.AUTOMATIC_BASIC, AutomaticScanAssumption.NONE,
+                    workLimited = reportable.isEmpty())
                 if (decoded.candidate != null) reportable += decoded
+                // A work or time limit or the user can stop any band, including the last one.
+                unfinishedBand = unfinishedBand || !decoded.finished
             }
             val chosen = blurBandChoice(reportable.map { it.candidate!!.identity() },
-                reportable.map { it.attempt.samplingStats.thresholds == BlurCorrectedSampling.AUTOMATIC_THRESHOLDS })
-            trace?.event("BLUR_READOUT", "END selected=${chosen != null} reportableBands=${reportable.size} " +
+                reportable.map { it.attempt.samplingStats.thresholds == BlurCorrectedSampling.AUTOMATIC_THRESHOLDS }, unfinishedBand)
+            trace?.event("BLUR_READOUT", "END selected=${chosen != null} reportableBands=${reportable.size} unfinishedBand=$unfinishedBand " +
                 "distinctCandidates=${reportable.map { it.candidate!!.identity() }.distinct().size}")
             return chosen?.let { select(reportable[it], AutomaticScanAssumption.NONE) }
         }
@@ -745,12 +780,12 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
 
         /**
          * Index of the band to adopt among bands with a sole reportable candidate, or null when there
-         * is none or bands report different candidates. The band that automatic blur-correction
+         * is none, bands report different candidates, or an unfinished band could still do so. The band that automatic blur-correction
          * thresholds reproduce is preferred.
          */
-        internal fun blurBandChoice(identities: List<Any>, automaticThresholds: List<Boolean>): Int? {
+        internal fun blurBandChoice(identities: List<Any>, automaticThresholds: List<Boolean>, unfinishedBand: Boolean = false): Int? {
             require(identities.size == automaticThresholds.size)
-            if (identities.isEmpty() || identities.distinct().size != 1) return null
+            if (unfinishedBand || identities.isEmpty() || identities.distinct().size != 1) return null
             return automaticThresholds.indexOf(true).takeIf { it >= 0 } ?: 0
         }
 

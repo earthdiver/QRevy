@@ -349,6 +349,7 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
                     finish = { finish(run, it) },
                     executionPolicy = executionPolicy,
                     stopIsTimeLimit = stopIsTimeLimit,
+                    stopIsWorkLimit = stopIsWorkLimit,
                 ).execute()
             } finally {
                 // The completed outcome supersedes this trial's snapshots; callers hand over a withheld change.

@@ -7,7 +7,7 @@ enum class RecoveryInputBlocker { FORMAT_SELECTION, FORMAT_LIMIT, STRUCTURAL_FIX
 
 enum class RecoveryCandidateRejection { FIXED_CELLS, MISMATCH_LIMIT, QR_STRUCTURE, UTF8_BYTE_SEGMENT, SINGLE_SEGMENT_STRUCTURE, LIST_DECODING_MISMATCH_LIMIT }
 
-enum class SearchIncompleteReason { USER_INTERRUPTED, WORKING_MEMORY_LIMIT, LIST_DECODING_TIME_LIMIT, KNOWN_BIT_SEARCH_LIMIT, KNOWN_BIT_SEARCH_TIME_LIMIT, INTERNAL_ERROR, TIME_LIMIT }
+enum class SearchIncompleteReason { USER_INTERRUPTED, WORKING_MEMORY_LIMIT, LIST_DECODING_TIME_LIMIT, KNOWN_BIT_SEARCH_LIMIT, KNOWN_BIT_SEARCH_TIME_LIMIT, INTERNAL_ERROR, TIME_LIMIT, WORK_LIMIT }
 
 /** Evidence from the whole search, independent of the representative candidate or failure. */
 data class RecoverySearchDiagnostic(
@@ -59,6 +59,7 @@ data class RecoverySearchDiagnostic(
             SearchIncompleteReason.KNOWN_BIT_SEARCH_LIMIT -> localizedText("既知bit誤り探索が試行数の上限に達しました。", "Known-bit error search reached its trial limit.")
             SearchIncompleteReason.USER_INTERRUPTED -> localizedText("利用者が探索を中断しました。", "Search was interrupted by the user.")
             SearchIncompleteReason.TIME_LIMIT -> localizedText("探索の時間上限に達したため終了しました。", "Search stopped at its time limit.")
+            SearchIncompleteReason.WORK_LIMIT -> localizedText("1回の復号の計算量の上限に達したため終了しました。", "Search stopped at the work limit of one decoding.")
             SearchIncompleteReason.WORKING_MEMORY_LIMIT -> localizedText(
                 "計算用メモリの上限により、一部または全部の探索を実行できませんでした。",
                 "The working-memory limit prevented some or all of the search from running.")

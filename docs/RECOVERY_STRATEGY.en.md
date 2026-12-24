@@ -523,7 +523,7 @@ An imported image goes through the following stages. User cancellation takes pre
 | 4. Retry with local contrast correction | Estimate the grid and sample cells again on a corrected image. | The rest of the 5-second repair | No single candidate is confirmed |
 | 5. Retry on a 50% copy | Repeat grid estimation, repair and local contrast correction on a reduced copy, then map the result back to the original image. | Up to 5 separate seconds | If nothing is confirmed, the original result is shown. |
 
-After a failure, the user can choose the 20-second retry or the retry without time limits. The 20-second retry also runs stages 4 and 5 while time remains; the retry without time limits runs stage 5 first, without its time allowance, and then stage 3 at the original size, without stage 4. It is offered when the original repair ran out of time, or when time ran out before stage 5 finished or started. TXT matrices skip stages 1, 2, 4 and 5 and run only stage 3.
+After a failure, the user can choose the 20-second retry or the retry without time limits. The 20-second retry also runs stages 4 and 5 while time remains; the retry without time limits runs stage 5 first, without its time allowance, and then stage 3 at the original size, without stage 4. A retry is offered when the original repair reached a time or work limit, or when a limit kept stage 5 from starting or finishing. TXT matrices skip stages 1, 2, 4 and 5 and run only stage 3.
 
 ### Ordinary reading
 
@@ -585,7 +585,14 @@ Each promising grid is tried in this order:
 5. Decode the kept grids, the LM-corrected grid and the initial grid with UTF-8 and single-segment assumptions added.
 6. On the same grids, add image-derived temporary erasures and list decoding without tentative assignments.
 
-Each trial may continue until the overall repair allowance ends or the user cancels.
+Each trial may continue until the time allowance of its stage ends or the user cancels. In the first repair after importing an image (stages 3 to 5), however, the following decodings have a work limit, because they rarely succeed and take long. This leaves time for the other corrections.
+
+- Decoding of readings with more than half of the cells unknown.
+- Trials in step 6 that add the UTF-8 or single-segment assumption.
+
+The limit is a number of progress checks during decoding: 2,000, or 500 times the version if that is larger. It limits the amount of work, not the time, so the stopping point does not depend on the speed of the device. Retries and TXT matrices have no such limit.
+
+A decoding stopped by this limit is never reported as a success, but its candidates are kept. When blur correction reads the cells with several thresholds, the limit no longer applies once one of those readings has a candidate, so that a contradiction is not missed. If an earlier one was stopped, a candidate found after it is not reported as a success either. If a decoding was stopped and nothing is confirmed, the 20-second retry is offered.
 
 Blurred images also get a blur-corrected reading ([Blur correction](#blur-correction)). It is tried on each of the two highest-ranked orientations after step 2, on the LM-corrected grid in step 3, and on each remaining orientation after its decoding. First, the blur shape is estimated on fixed patterns. The reading follows only when all of the following hold:
 
@@ -617,7 +624,7 @@ In detailed analysis, when at most two Finders can be verified and no alignment 
 | Retry without time limits | Remove time limits; retain search-count, memory, and validation constraints. |
 
 - The first eligible input is the first image analysis with automatic repair ON, or TXT automatic repair. Image, camera, and TXT inputs share this allowance; screen rotation does not reset it.
-- Each allowance covers a whole stage. Individual decoding, LM correction, list decoding and curved-candidate generation have no separate allowances; they stop when the overall allowance ends.
+- Each allowance covers a whole stage. Individual decoding, LM correction, list decoding and curved-candidate generation have no separate time allowances; they stop when the overall allowance ends. The first repair after an import also has a work limit for some decodings ([Image correction and trial order](#image-correction-and-trial-order)).
 - Queueing time is excluded. Work already in progress can exceed the allowance before it checks for cancellation.
 - During initial grid estimation with no boundary, the check of three Finders on the original image stops after about 120 milliseconds so that faster routes such as local brightness correction can run.
 
@@ -642,6 +649,7 @@ The main thresholds, with the range over which success counts and decoded text d
 | Uniform-region seed | 5×5 cells | 4–8 cells | |
 | Preparation allowance | 5 seconds | 1.5–20 seconds | Success counts do not change; only the time spent on failures does. |
 | Repair allowance | 5 seconds | 5–6 seconds | 4 seconds can lose one time-critical image. |
+| Work limit of one decoding (first repair) | 2,000 progress checks, or 500 × version if larger | Not measured | None of 2,166 synthetic symbols (versions 1–40, 3–60% unknown) that decode without the limit is lost. Among readings with more than half of the cells unknown, successful decodings needed at most 7,780 checks (version 40). |
 | Retry allowance | 20 seconds | 20–25 seconds | 15 seconds loses one image. |
 
 For limits and scheduling, see [QuickAutoRecovery.kt](../androidApp/src/main/java/io/github/earthdiver/qrrepair/core/QuickAutoRecovery.kt). For grid reuse during retries, see [AutomaticRepairDiagnosticSession.kt](../androidApp/src/main/java/io/github/earthdiver/qrrepair/AutomaticRepairDiagnosticSession.kt).

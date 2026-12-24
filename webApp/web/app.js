@@ -42,6 +42,7 @@ for(const [id,key] of [['automaticRepair','qrevy-automatic-repair'],['automaticD
 $('openCellEditor').onclick=()=>setTab('edit');
 function automaticFailureText(reason){const messages={
  TIME_LIMIT:['制限時間に達した処理があり、修復結果を確定できませんでした。','Some processing reached its time limit before a repair result could be confirmed.'],
+ WORK_LIMIT:['1回の復号の計算量の上限に達した処理があり、修復結果を確定できませんでした。','Some decoding reached its work limit before a repair result could be confirmed.'],
  NO_INITIAL_GRID:['QRコードの四隅・バージョンを推定できませんでした。詳細解析で指定できます。','The QR corners and version could not be estimated. You can specify them in detailed analysis.'],
  MULTIPLE_CANDIDATES:['複数の候補が見つかり、結果を1件に絞れませんでした。','Multiple candidates were found; a single result could not be established.'],
  SEARCH_LIMIT:['探索量またはメモリの上限に達し、検証を完了できませんでした。','A search or memory limit prevented verification from finishing.'],

@@ -145,6 +145,49 @@ class BlurCorrectionRecoveryTest {
         }
     }
 
+    /** Low contrast outside the Finders leaves more modules unknown in the wider bands. */
+    private fun lowContrast(percent: Int): LumaImage = photo(.6).let { sharp -> LumaImage(size, size, IntArray(size * size) { i ->
+        val x = (i % size - margin).floorDiv(pitch); val y = (i / size - margin).floorDiv(pitch)
+        val finder = x < 9 && y < 9 || x >= n - 9 && y < 9 || x < 9 && y >= n - 9
+        if (x in 0 until n && y in 0 until n && !finder) 125 + (sharp.pixels[i] - 125) * percent / 100 else sharp.pixels[i]
+    }) }
+
+    /** The first blur-corrected reading: unknown modules and the recorded stop of each band. */
+    private fun bands(report: String): List<Pair<Int, String>> {
+        val lines = report.substringAfter("BAND ").substringBefore("BLUR_READOUT: END").lines()
+        fun values(event: String, key: String) = lines.filter { "DECODE: $event" in it }.map { Regex("$key=(\\w+)").find(it)!!.groupValues[1] }
+        return values("START", "unknown").map { it.toInt() }.zip(values("END", "stop"))
+    }
+
+    @Test fun bandsAfterAReportableOneFinishDespiteTheWorkLimit() {
+        val trace = AutomaticScanTrace { 0L }
+        val result = QuickAutoRecovery().run(lowContrast(62), settings(),
+            AutomaticScanBudget(clockMillis = { 0L }, trace = trace, decodeCheckLimit = { 0L }))
+        val bands = bands(trace.report())
+        assertEquals(BlurAwareReadout.DEFAULT_BANDS.size, bands.size)
+        assertTrue("$bands", bands.any { it.first * 2 > n * n })
+        assertTrue("$bands", bands.all { it.second == "NONE" })
+        assertEquals(payload, result.selected?.text)
+    }
+
+    @Test fun aStopDuringTheLastBandPreventsASelectionFromEarlierBands() {
+        val image = lowContrast(62)
+        for (userStop in listOf(false, true)) {
+            val trace = AutomaticScanTrace { 0L }
+            // Both stops begin when the decoding of the last band starts.
+            fun lastBandStarted() = "DECODE: START" in trace.report().substringAfter("BAND ${BlurAwareReadout.DEFAULT_BANDS.last()} ", "")
+            val result = QuickAutoRecovery().run(image, settings(), AutomaticScanBudget(trace = trace,
+                clockMillis = { if (!userStop && lastBandStarted()) AutomaticScanBudget.REPAIR_MILLIS else 0L },
+                stopRequested = { userStop && lastBandStarted() }))
+            val bands = bands(trace.report())
+            assertEquals("$bands", listOf("NONE", "NONE", if (userStop) "STOP_REQUESTED" else "TOTAL_TIME_LIMIT"), bands.map { it.second })
+            assertNull(result.selected)
+            assertEquals(if (userStop) QuickAutoFailureReason.INTERRUPTED else QuickAutoFailureReason.TIME_LIMIT, result.failureReason)
+            // Candidates of the finished bands stay available.
+            assertTrue(result.recovery.entries.any { it.candidate.text == payload })
+        }
+    }
+
     @Test fun oneReportingBandSufficesUnlessBandsDisagree() {
         assertNull(QuickAutoRecovery.blurBandChoice(emptyList(), emptyList()))
         assertEquals(0, QuickAutoRecovery.blurBandChoice(listOf("A"), listOf(false)))
@@ -153,6 +196,8 @@ class BlurCorrectionRecoveryTest {
         assertEquals(0, QuickAutoRecovery.blurBandChoice(listOf("A", "A"), listOf(false, false)))
         // Different sole candidates in two bands are not a unique result.
         assertNull(QuickAutoRecovery.blurBandChoice(listOf("A", "B"), listOf(true, false)))
+        // Neither is a sole candidate while another band is unfinished.
+        assertNull(QuickAutoRecovery.blurBandChoice(listOf("A"), listOf(true), unfinishedBand = true))
     }
 
     @Test fun automaticBlurThresholdsAreTheMiddleUnknownBand() {

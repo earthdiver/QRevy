@@ -12,7 +12,7 @@ export function automaticResultPresentation({automatic,candidates,statusText,jap
    success?selected?.text:'',
    statusText,
    !success&&automatic.correctedRetryTimedOut
-    ?(ja?'補正または縮小した画像での再試行は、時間内に終わりませんでした。':'The retry on an adjusted or reduced image did not finish within the time allowance.'):null,
+    ?(ja?'補正または縮小した画像での再試行は、時間または計算量の上限により最後まで終わりませんでした。':'The retry on an adjusted or reduced image did not finish because it reached a time or work limit.'):null,
    !success&&candidates.length
     ?(ja?'候補の内容一覧から、見つかった候補を確認できます。':'Review retained candidates in Candidate contents.'):null,
    retry?retryMessage:null,

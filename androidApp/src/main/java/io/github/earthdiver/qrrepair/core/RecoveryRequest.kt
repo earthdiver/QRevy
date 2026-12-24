@@ -43,6 +43,8 @@ class RecoveryExecutionControls(
     val discoveryCounter: RecoveryDiscoveryCounter = RecoveryDiscoveryCounter(),
     /** Classifies an already requested stop; never decides whether to stop. */
     val stopIsTimeLimit: () -> Boolean = { false },
+    /** Like [stopIsTimeLimit], for a stop at the work limit of one decoding; takes precedence over it. */
+    val stopIsWorkLimit: () -> Boolean = { false },
     val onPriorityProgress: ((done: Int, total: Int) -> Unit)? = null,
     /** Validated retained candidates, published before further search; not a completed result. */
     val onPartialResult: ((RecoveryOutcome) -> Unit)? = null,

@@ -44,7 +44,8 @@ class QuickAutoFailureUiTest {
                             .map { dialog.getButton(it) }.filter { it.visibility == View.VISIBLE }.map { it.text.toString() }
                         assertFalse(buttonLabels.contains("診断をコピー"))
                         assertFalse(buttonLabels.contains("Copy diagnostics"))
-                        val offered = reason == QuickAutoFailureReason.TIME_LIMIT && stage < 2
+                        val offered = reason == QuickAutoFailureReason.TIME_LIMIT && stage < 2 ||
+                            reason == QuickAutoFailureReason.WORK_LIMIT && stage == 0
                         assertEquals(offered,
                             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).visibility == View.VISIBLE)
                         if (offered) assertEquals(when {

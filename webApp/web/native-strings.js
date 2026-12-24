@@ -1840,9 +1840,9 @@ export const nativeStrings = {
     "en": "Short search; 5% data/ECC allowance.",
     "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2338"
   },
-  "inline:補正または縮小した画像での再試行は、時間内に終わりませんでした。": {
-    "ja": "補正または縮小した画像での再試行は、時間内に終わりませんでした。",
-    "en": "The retry on an adjusted or reduced image did not finish within the time allowance.",
+  "inline:補正または縮小した画像での再試行は、時間または計算量の上限により最後まで終わりませんでした。": {
+    "ja": "補正または縮小した画像での再試行は、時間または計算量の上限により最後まで終わりませんでした。",
+    "en": "The retry on an adjusted or reduced image did not finish because it reached a time or work limit.",
     "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2356"
   },
   "inline:同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。": {
@@ -2920,40 +2920,45 @@ export const nativeStrings = {
     "en": "Some processing reached its time limit before a repair result could be confirmed.",
     "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:6"
   },
+  "inline:1回の復号の計算量の上限に達した処理があり、修復結果を確定できませんでした。": {
+    "ja": "1回の復号の計算量の上限に達した処理があり、修復結果を確定できませんでした。",
+    "en": "Some decoding reached its work limit before a repair result could be confirmed.",
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:8"
+  },
   "inline:QRコードの四隅・バージョンを推定できませんでした。詳細解析で指定できます。": {
     "ja": "QRコードの四隅・バージョンを推定できませんでした。詳細解析で指定できます。",
     "en": "The QR corners and version could not be estimated. You can specify them in detailed analysis.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:8"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:10"
   },
   "inline:複数の候補が見つかり、結果を1件に絞れませんでした。": {
     "ja": "複数の候補が見つかり、結果を1件に絞れませんでした。",
     "en": "Multiple candidates were found; a single result could not be established.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:10"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:12"
   },
   "inline:探索量またはメモリの上限に達し、検証を完了できませんでした。": {
     "ja": "探索量またはメモリの上限に達し、検証を完了できませんでした。",
     "en": "A search or memory limit prevented verification from finishing.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:12"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:14"
   },
   "inline:試した条件では、候補を選ぶために必要な確認を終えられませんでした。": {
     "ja": "試した条件では、候補を選ぶために必要な確認を終えられませんでした。",
     "en": "The checks needed to select a candidate could not be completed under the conditions tried.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:14"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:16"
   },
   "inline:今回試した条件では、検証を通る修復候補が見つかりませんでした。": {
     "ja": "今回試した条件では、検証を通る修復候補が見つかりませんでした。",
     "en": "No verified repair candidate was found under the conditions tried.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:16"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:18"
   },
   "inline:解析を中断しました。": {
     "ja": "解析を中断しました。",
     "en": "Analysis was stopped.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:18"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:20"
   },
   "inline:処理中にエラーが発生し、解析を完了できませんでした。": {
     "ja": "処理中にエラーが発生し、解析を完了できませんでした。",
     "en": "A processing error prevented analysis from finishing.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:19"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:21"
   },
   "inline:共通: ": {
     "ja": "共通: ",
@@ -3743,32 +3748,37 @@ export const nativeStrings = {
   "inline:\nまだ調べていない組合せがあります。": {
     "ja": "\nまだ調べていない組合せがあります。",
     "en": "\nSome combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:35"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:36"
   },
   "inline:利用者が探索を中断しました。": {
     "ja": "利用者が探索を中断しました。",
     "en": "Search was interrupted by the user.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:41"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:42"
   },
   "inline:探索の時間上限に達したため終了しました。": {
     "ja": "探索の時間上限に達したため終了しました。",
     "en": "Search stopped at its time limit.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:42"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:43"
+  },
+  "inline:1回の復号の計算量の上限に達したため終了しました。": {
+    "ja": "1回の復号の計算量の上限に達したため終了しました。",
+    "en": "Search stopped at the work limit of one decoding.",
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:44"
   },
   "inline:候補が見つかったため、以降の組合せの確認は所定の範囲までで終了しました。未検査の組合せがあります。": {
     "ja": "候補が見つかったため、以降の組合せの確認は所定の範囲までで終了しました。未検査の組合せがあります。",
     "en": "After finding a candidate, checking further combinations stopped at the prescribed search boundary. Some combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:43"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:45"
   },
   "inline:仕様で定めた探索上限に達したため終了しました。未検査の組合せがあります。": {
     "ja": "仕様で定めた探索上限に達したため終了しました。未検査の組合せがあります。",
     "en": "Search stopped at the limit defined by the search policy. Some combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:44"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:46"
   },
   "inline:計算用メモリの上限に達したため、途中で探索を終了しました。": {
     "ja": "計算用メモリの上限に達したため、途中で探索を終了しました。",
     "en": "Search stopped early at the working-memory limit.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:45"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:47"
   },
   "inline:試行終了（完了状況は結果を確認してください）": {
     "ja": "試行終了（完了状況は結果を確認してください）",
@@ -4020,30 +4030,35 @@ export const nativeStrings = {
     "en": "unfinished or not started because the repair search reached its time limit",
     "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:36"
   },
+  "inline:1回の復号の計算量の上限により未完了、または未開始です": {
+    "ja": "1回の復号の計算量の上限により未完了、または未開始です",
+    "en": "unfinished or not started because the decoding reached its work limit",
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:37"
+  },
   "inline:内部エラーにより未完了、または未開始です": {
     "ja": "内部エラーにより未完了、または未開始です",
     "en": "unfinished or not started because of an internal error",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:37"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:38"
   },
   "inline:未実行：元の観測値に対する通常RSで検証済み候補を得たためです。正解の証明ではありません": {
     "ja": "未実行：元の観測値に対する通常RSで検証済み候補を得たためです。正解の証明ではありません",
     "en": "not run: conventional RS on the original observations produced a validated candidate; this is not proof of correctness",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:38"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:39"
   },
   "inline:未実行：リスト復号がOFFのためです": {
     "ja": "未実行：リスト復号がOFFのためです",
     "en": "not run: list decoding is off",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:39"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:40"
   },
   "inline:未実行：データ・ECCの誤り上限が0bitのためです": {
     "ja": "未実行：データ・ECCの誤り上限が0bitのためです",
     "en": "not run: the data/ECC error limit is zero bits",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:40"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:41"
   },
   "inline:未実行：入力と指定条件が両立しないためです": {
     "ja": "未実行：入力と指定条件が両立しないためです",
     "en": "not run: the input conflicts with the selected conditions",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:41"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:42"
   },
   "inline:\n一部試行の復号計算を省略: ": {
     "ja": "\n一部試行の復号計算を省略: ",
@@ -4633,112 +4648,112 @@ export const nativeStrings = {
   "inline:計算用メモリの上限により、一部または全部の探索を実行できませんでした。": {
     "ja": "計算用メモリの上限により、一部または全部の探索を実行できませんでした。",
     "en": "The working-memory limit prevented some or all of the search from running.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:62"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:63"
   },
   "inline:リスト復号による追加探索は時間切れで終了しました。未探索の組合せが残っています。": {
     "ja": "リスト復号による追加探索は時間切れで終了しました。未探索の組合せが残っています。",
     "en": "List-decoding fallback ended at the time limit. Some combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:65"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:66"
   },
   "inline:内部エラーにより、一部の探索を実行できませんでした。": {
     "ja": "内部エラーにより、一部の探索を実行できませんでした。",
     "en": "An internal error prevented part of the search from running.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:70"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:71"
   },
   "inline:内部エラーにより、修復処理を実行できませんでした。": {
     "ja": "内部エラーにより、修復処理を実行できませんでした。",
     "en": "An internal error prevented repair from running.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:72"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:73"
   },
   "inline:探索の完了状況を確認するための情報が不足しています。": {
     "ja": "探索の完了状況を確認するための情報が不足しています。",
     "en": "There is insufficient execution information to determine whether the search completed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:76"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:77"
   },
   "inline:一部または全部の探索が未完了ですが、終了理由を確認できません。": {
     "ja": "一部または全部の探索が未完了ですが、終了理由を確認できません。",
     "en": "Some or all of the search is unfinished, but its stop reason is unavailable.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:79"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:80"
   },
   "inline:形式情報の固定セルの0/1と、指定したECC・マスクが両立しません。": {
     "ja": "形式情報の固定セルの0/1と、指定したECC・マスクが両立しません。",
     "en": "Fixed 0/1 values in the format information conflict with the specified ECC/mask.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:124"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:125"
   },
   "inline:設定で許可されているECC・マスクの組合せは、すべて入力の形式情報との不一致が指定上限を超えています。": {
     "ja": "設定で許可されているECC・マスクの組合せは、すべて入力の形式情報との不一致が指定上限を超えています。",
     "en": "Every permitted ECC/mask combination exceeds the mismatch limit for the entered format information.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:127"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:128"
   },
   "inline:位置合わせパターンなど、データ・ECC以外の固定セルが、型番・形式の条件に合うQR構造と矛盾しています。": {
     "ja": "位置合わせパターンなど、データ・ECC以外の固定セルが、型番・形式の条件に合うQR構造と矛盾しています。",
     "en": "Fixed cells outside data/ECC, such as alignment patterns, conflict with the QR structure required by the version and format conditions.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:130"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:131"
   },
   "inline:入力の0/1に対して、不一致上限（0bit）を満たすRS候補はありません。": {
     "ja": "入力の0/1に対して、不一致上限（0bit）を満たすRS候補はありません。",
     "en": "No RS candidate meets the zero-bit mismatch limit against the entered 0/1 values.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:133"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:134"
   },
   "inline:得られた候補はすべて、固定セルの0/1と一致しないため、採用できませんでした。": {
     "ja": "得られた候補はすべて、固定セルの0/1と一致しないため、採用できませんでした。",
     "en": "All candidates obtained conflicted with fixed 0/1 values and could not be accepted.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:140"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:141"
   },
   "inline:得られた候補には、不一致上限を超えるものや、固定セルの0/1と一致しないものがあり、すべての指定条件を満たす修復候補は見つかりませんでした。": {
     "ja": "得られた候補には、不一致上限を超えるものや、固定セルの0/1と一致しないものがあり、すべての指定条件を満たす修復候補は見つかりませんでした。",
     "en": "Candidates obtained exceeded the mismatch limit or conflicted with fixed 0/1 values; no recovery candidate met all specified conditions.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:146"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:147"
   },
   "inline:得られた候補はすべて、強制した種類・文字数または終端後の構造と一致しないため、採用できませんでした。": {
     "ja": "得られた候補はすべて、強制した種類・文字数または終端後の構造と一致しないため、採用できませんでした。",
     "en": "All candidates obtained conflicted with the forced mode/count or following structure and could not be accepted.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:149"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:150"
   },
   "inline:リスト復号で得られた候補は、元の既知ビットとの不一致が上限を超えたため、採用できませんでした。": {
     "ja": "リスト復号で得られた候補は、元の既知ビットとの不一致が上限を超えたため、採用できませんでした。",
     "en": "List-decoded candidates exceeded the mismatch cap against the original known bits.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:152"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:153"
   },
   "inline:探索したバイト区間が UTF-8 仮定に一致しませんでした。": {
     "ja": "探索したバイト区間が UTF-8 仮定に一致しませんでした。",
     "en": "The Byte segments examined were incompatible with the UTF-8 assumption.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:155"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:156"
   },
   "inline:RSの条件を満たす候補は得られましたが、QRのデータ構造を満たす修復候補は見つかりませんでした。": {
     "ja": "RSの条件を満たす候補は得られましたが、QRのデータ構造を満たす修復候補は見つかりませんでした。",
     "en": "RS-consistent candidates were obtained, but no recovery candidate satisfied the QR data structure.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:158"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:159"
   },
   "inline:指定条件・探索仕様の範囲で探索を完了しました。": {
     "ja": "指定条件・探索仕様の範囲で探索を完了しました。",
     "en": "Search completed within the specified conditions and search policy.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:167"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:168"
   },
   "inline:未探索の組合せが残っています。": {
     "ja": "未探索の組合せが残っています。",
     "en": "Some combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:168"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:169"
   },
   "inline:探索の完了状況を確認できません。": {
     "ja": "探索の完了状況を確認できません。",
     "en": "Search completion could not be determined.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:169"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:170"
   },
   "inline:調べた範囲では修復候補は見つかりませんでした。": {
     "ja": "調べた範囲では修復候補は見つかりませんでした。",
     "en": "No recovery candidate was found in the checked range.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:184"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:185"
   },
   "inline:指定の条件下で探索を行いました。": {
     "ja": "指定の条件下で探索を行いました。",
     "en": "Searched under the specified conditions.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:186"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:187"
   },
   "inline:データ・ECCの不一致上限が0bitのため、候補の計算には、通常RSではなく部分bit制約を使う設定です。": {
     "ja": "データ・ECCの不一致上限が0bitのため、候補の計算には、通常RSではなく部分bit制約を使う設定です。",
     "en": "The data/ECC mismatch limit is zero, so candidate calculation is configured to use partial-bit constraints instead of conventional RS.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:191"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:192"
   },
   "inline:\nRS処理でこのコード語を訂正対象としました。": {
     "ja": "\nRS処理でこのコード語を訂正対象としました。",
@@ -4975,95 +4990,100 @@ export const nativeStrings = {
     "en": "A trial reached its time limit. Remaining candidate checks under those conditions were not performed.",
     "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:76"
   },
+  "inline:1回の復号の計算量の上限に達しました。その条件で残っていた候補の確認は行っていません。": {
+    "ja": "1回の復号の計算量の上限に達しました。その条件で残っていた候補の確認は行っていません。",
+    "en": "A decoding reached its work limit. Remaining candidate checks under those conditions were not performed.",
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:79"
+  },
   "inline:リスト復号による追加探索が時間切れになりました。その追加探索で残っていた組合せは調べていません。": {
     "ja": "リスト復号による追加探索が時間切れになりました。その追加探索で残っていた組合せは調べていません。",
     "en": "List-decoding fallback reached its time limit. Remaining combinations in that fallback were not checked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:79"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:82"
   },
   "inline:既知bit誤り探索が時間切れになりました。既知セルの白黒を反転する残りの組合せは調べていません。": {
     "ja": "既知bit誤り探索が時間切れになりました。既知セルの白黒を反転する残りの組合せは調べていません。",
     "en": "Known-bit error search reached its time limit. Remaining combinations of flips to known cells were not checked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:82"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:85"
   },
   "inline:既知bit誤り探索は、試行数の上限までで終了しました。既知セルの白黒を反転する残りの組合せは調べていません。": {
     "ja": "既知bit誤り探索は、試行数の上限までで終了しました。既知セルの白黒を反転する残りの組合せは調べていません。",
     "en": "Known-bit error search ended at its trial-count limit. Remaining combinations of flips to known cells were not checked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:85"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:88"
   },
   "inline:計算用メモリの上限に達したため、候補の確認を途中で終了しました。": {
     "ja": "計算用メモリの上限に達したため、候補の確認を途中で終了しました。",
     "en": "Candidate checks ended early because the working-memory limit was reached.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:88"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:91"
   },
   "inline:内部エラーにより探索を完了できませんでした。候補の確認ができなかった処理があります。": {
     "ja": "内部エラーにより探索を完了できませんでした。候補の確認ができなかった処理があります。",
     "en": "An internal error prevented search completion. Some candidate checks could not be performed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:91"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:94"
   },
   "inline:不明ビットの組合せが、この計算で列挙する範囲を超えました。範囲外の組合せに候補があるかは判断していません。": {
     "ja": "不明ビットの組合せが、この計算で列挙する範囲を超えました。範囲外の組合せに候補があるかは判断していません。",
     "en": "Unknown-bit combinations exceeded this calculation's enumeration range. Candidate existence outside that range was not determined.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:103"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:107"
   },
   "inline:読み取れた白黒をすべて正しいとする計算では、誤り訂正の条件を満たせませんでした。白黒の誤りを許す場合の候補の有無は、この計算では判断できません。": {
     "ja": "読み取れた白黒をすべて正しいとする計算では、誤り訂正の条件を満たせませんでした。白黒の誤りを許す場合の候補の有無は、この計算では判断できません。",
     "en": "This calculation could not satisfy error-correction constraints while preserving every observed bit. It does not determine whether candidates exist when bit errors are allowed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:106"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:110"
   },
   "inline:データ先頭の種類・文字数を確定できず、この形式では単一セグメント仮定を適用した候補の確認ができませんでした。": {
     "ja": "データ先頭の種類・文字数を確定できず、この形式では単一セグメント仮定を適用した候補の確認ができませんでした。",
     "en": "The data header's mode/count could not be determined, so candidates under the single-segment assumption could not be checked for this format.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:109"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:113"
   },
   "inline:*で指定したセルの白黒の組合せのうち、候補の有無を判定できなかったものがあります。": {
     "ja": "*で指定したセルの白黒の組合せのうち、候補の有無を判定できなかったものがあります。",
     "en": "Candidate existence could not be determined for some black/white assignments to cells marked *.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:112"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:116"
   },
   "inline:候補の組合せの確認は探索上限で終了しました。上限の種類は記録されていません。": {
     "ja": "候補の組合せの確認は探索上限で終了しました。上限の種類は記録されていません。",
     "en": "Candidate combination checks ended at a search limit; the type of limit was not recorded.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:115"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:119"
   },
   "inline:この計算では、不明なコード語が誤り訂正で扱える数を超え、候補を求められませんでした。": {
     "ja": "この計算では、不明なコード語が誤り訂正で扱える数を超え、候補を求められませんでした。",
     "en": "This calculation could not obtain a candidate because unknown codewords exceeded its error-correction capacity.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:118"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:122"
   },
   "inline:この計算では、誤りと不明なコード語の合計が誤り訂正の容量を超えました。": {
     "ja": "この計算では、誤りと不明なコード語の合計が誤り訂正の容量を超えました。",
     "en": "Errors and unknown codewords exceeded the error-correction capacity of this calculation.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:121"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:125"
   },
   "inline:試した不明ビットの白黒の組合せでは、誤り訂正の条件を満たす候補が得られませんでした。": {
     "ja": "試した不明ビットの白黒の組合せでは、誤り訂正の条件を満たす候補が得られませんでした。",
     "en": "The tried black/white assignments to unknown bits produced no candidate satisfying the error-correction constraints.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:124"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:128"
   },
   "inline:この形式の誤り訂正では候補を求められませんでした。別の計算で候補が得られるかは、この記録からは判断できません。": {
     "ja": "この形式の誤り訂正では候補を求められませんでした。別の計算で候補が得られるかは、この記録からは判断できません。",
     "en": "Error correction for this format did not obtain a candidate. This record does not establish whether another calculation could do so.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:127"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:131"
   },
   "inline:この形式の組合せ探索は全範囲の確認に至りませんでした。到達した範囲の詳細は記録されていません。": {
     "ja": "この形式の組合せ探索は全範囲の確認に至りませんでした。到達した範囲の詳細は記録されていません。",
     "en": "Combination search for this format did not check its entire range. The extent reached was not recorded.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:130"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:134"
   },
   "inline:この形式の探索は途中で終了しました。候補の確認を終えていません。": {
     "ja": "この形式の探索は途中で終了しました。候補の確認を終えていません。",
     "en": "Search for this format ended early; candidate checks were not completed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:136"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:141"
   },
   "inline:この形式の探索を実行した記録がありません。候補の有無は判断できません。": {
     "ja": "この形式の探索を実行した記録がありません。候補の有無は判断できません。",
     "en": "No search execution was recorded for this format; candidate existence cannot be determined.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:139"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:144"
   },
   "inline:この形式の計算では候補の有無を判定できませんでした。詳しい理由は記録されていません。": {
     "ja": "この形式の計算では候補の有無を判定できませんでした。詳しい理由は記録されていません。",
     "en": "This format's calculation did not determine whether a candidate exists. A detailed reason was not recorded.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:142"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:147"
   },
   "inline:種類・文字数／バイト数を使い、単一セグメントを仮定した構造を確認・適用しました。": {
     "ja": "種類・文字数／バイト数を使い、単一セグメントを仮定した構造を確認・適用しました。",

@@ -5,6 +5,8 @@ import io.github.earthdiver.qrrepair.core.QuickAutoFailureReason
 internal fun QuickAutoFailureReason.message(): String = when (this) {
     QuickAutoFailureReason.TIME_LIMIT -> localizedText("制限時間に達した処理があり、修復結果を確定できませんでした。",
         "Some processing reached its time limit before a repair result could be confirmed.")
+    QuickAutoFailureReason.WORK_LIMIT -> localizedText("1回の復号の計算量の上限に達した処理があり、修復結果を確定できませんでした。",
+        "Some decoding reached its work limit before a repair result could be confirmed.")
     QuickAutoFailureReason.NO_INITIAL_GRID -> localizedText("QRコードの四隅・バージョンを推定できませんでした。詳細解析で指定できます。",
         "The QR corners and version could not be estimated. You can specify them in detailed analysis.")
     QuickAutoFailureReason.MULTIPLE_CANDIDATES -> localizedText("複数の候補が見つかり、結果を1件に絞れませんでした。",

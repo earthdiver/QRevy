@@ -10,6 +10,7 @@ internal class RecoveryPhaseRunner(
     private val finish: (List<RecoveryCandidate>) -> List<RecoveryCandidate>,
     private val executionPolicy: RecoveryExecutionPolicy = RecoveryExecutionPolicy.DETAILED,
     private val stopIsTimeLimit: () -> Boolean = { false },
+    private val stopIsWorkLimit: () -> Boolean = { false },
 ) {
     private companion object {
         const val EARLY_LIST_ALLOWANCE_MILLIS = 1_000L
@@ -63,11 +64,14 @@ internal class RecoveryPhaseRunner(
         } catch (error: RecoveryCancelledException) {
             cancellation.check()
             if (!stopRequested()) throw error
-            val timedOut = stopIsTimeLimit()
-            skipLists(if (timedOut) ListDecodingStatus.REPAIR_TIME_LIMIT else ListDecodingStatus.INTERRUPTED)
-            run.incompleteReasons += if (timedOut) SearchIncompleteReason.TIME_LIMIT else SearchIncompleteReason.USER_INTERRUPTED
-            run.combinationSearch = run.combinationSearch.afterPass(setOf(
-                if (timedOut) CombinationSearchStop.TIME_LIMIT else CombinationSearchStop.USER_INTERRUPTED))
+            skipLists(listDecodingStop())
+            val stop = when {
+                stopIsWorkLimit() -> CombinationSearchStop.WORK_LIMIT
+                stopIsTimeLimit() -> CombinationSearchStop.TIME_LIMIT
+                else -> CombinationSearchStop.USER_INTERRUPTED
+            }
+            run.incompleteReasons += CombinationSearchSummary(stops = setOf(stop)).incompleteReasons
+            run.combinationSearch = run.combinationSearch.afterPass(setOf(stop))
             run.candidates.results()
         } catch (_: Exception) {
             skipLists(ListDecodingStatus.INTERNAL_ERROR)
@@ -111,6 +115,13 @@ internal class RecoveryPhaseRunner(
         searchPhase()
     }
 
+    /** The list-decoding status for a stop that has already been requested. */
+    private fun listDecodingStop(): ListDecodingStatus = when {
+        stopIsWorkLimit() -> ListDecodingStatus.REPAIR_WORK_LIMIT
+        stopIsTimeLimit() -> ListDecodingStatus.REPAIR_TIME_LIMIT
+        else -> ListDecodingStatus.INTERRUPTED
+    }
+
     private fun skipLists(reason: ListDecodingStatus) {
         run.listDecodingStatuses.keys.forEach { stage ->
             if (run.listDecodingStatuses[stage] == ListDecodingStatus.NOT_REACHED)
@@ -140,7 +151,7 @@ internal class RecoveryPhaseRunner(
             run.listDecodingStatuses[stage] = ListDecodingStatus.TIME_LIMIT
             run.incompleteReasons += SearchIncompleteReason.LIST_DECODING_TIME_LIMIT
         } catch (error: RecoveryCancelledException) {
-            run.listDecodingStatuses[stage] = if (stopIsTimeLimit()) ListDecodingStatus.REPAIR_TIME_LIMIT else ListDecodingStatus.INTERRUPTED
+            run.listDecodingStatuses[stage] = listDecodingStop()
             throw error
         } catch (error: Exception) {
             run.listDecodingStatuses[stage] = ListDecodingStatus.INTERNAL_ERROR

@@ -9,13 +9,14 @@ enum class QuickAutoRetryMode {
 /** Completion and retry presentation shared by Android and the browser. */
 object QuickAutoCompletionPolicy {
     /**
-     * Offer the next retry when time stopped a pass that it repeats: either retry repeats the original
+     * Offer the next retry when a time or work limit stopped a pass that it repeats: either retry repeats the original
      * image and the reduced copy, and only the bounded retry repeats local contrast correction.
      */
     fun offeredRetry(next: QuickAutoRetryMode?, reason: QuickAutoFailureReason?,
         correctedRetryTimedOut: Boolean, reducedCopyUnfinished: Boolean = false): QuickAutoRetryMode? =
         next?.takeIf { reason == QuickAutoFailureReason.TIME_LIMIT || reducedCopyUnfinished ||
-            correctedRetryTimedOut && it == QuickAutoRetryMode.EXTENDED }
+            // Only the first run has a work limit, so the bounded retry already removes it.
+            (reason == QuickAutoFailureReason.WORK_LIMIT || correctedRetryTimedOut) && it == QuickAutoRetryMode.EXTENDED }
 
     /** Preserve a missing grid's preparation timeout across the separate repair allowance. */
     fun completePreparation(result: QuickAutoRecoveryResult, hasGrid: Boolean,

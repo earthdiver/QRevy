@@ -76,6 +76,9 @@ private fun SearchIncompleteReason.terminationReasonText(): String = when (this)
     SearchIncompleteReason.TIME_LIMIT -> localizedText(
         "試行の時間上限に達しました。その条件で残っていた候補の確認は行っていません。",
         "A trial reached its time limit. Remaining candidate checks under those conditions were not performed.")
+    SearchIncompleteReason.WORK_LIMIT -> localizedText(
+        "1回の復号の計算量の上限に達しました。その条件で残っていた候補の確認は行っていません。",
+        "A decoding reached its work limit. Remaining candidate checks under those conditions were not performed.")
     SearchIncompleteReason.LIST_DECODING_TIME_LIMIT -> localizedText(
         "リスト復号による追加探索が時間切れになりました。その追加探索で残っていた組合せは調べていません。",
         "List-decoding fallback reached its time limit. Remaining combinations in that fallback were not checked.")
@@ -94,7 +97,8 @@ private fun SearchIncompleteReason.terminationReasonText(): String = when (this)
 }
 
 private fun explainedInterruptions(reasons: Set<SearchIncompleteReason>): Set<String> = buildSet {
-    if (SearchIncompleteReason.USER_INTERRUPTED in reasons || SearchIncompleteReason.TIME_LIMIT in reasons)
+    if (reasons.any { it == SearchIncompleteReason.USER_INTERRUPTED || it == SearchIncompleteReason.TIME_LIMIT ||
+            it == SearchIncompleteReason.WORK_LIMIT })
         add("INTERRUPTED")
     addAll(reasons.map { it.name })
 }
@@ -133,6 +137,7 @@ private fun unresolvedReasonText(reason: String): String = when (reason) {
     "INTERNAL_ERROR" -> SearchIncompleteReason.INTERNAL_ERROR.terminationReasonText()
     "WORKING_MEMORY_LIMIT" -> SearchIncompleteReason.WORKING_MEMORY_LIMIT.terminationReasonText()
     "TIME_LIMIT" -> SearchIncompleteReason.TIME_LIMIT.terminationReasonText()
+    "WORK_LIMIT" -> SearchIncompleteReason.WORK_LIMIT.terminationReasonText()
     "USER_INTERRUPTED", "INTERRUPTED" -> localizedText(
         "この形式の探索は途中で終了しました。候補の確認を終えていません。",
         "Search for this format ended early; candidate checks were not completed.")

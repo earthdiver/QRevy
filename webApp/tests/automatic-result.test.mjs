@@ -16,9 +16,9 @@ test('successful content is retained verbatim and can be copied, including empty
  assert.equal(present({selectedIndex:0},[{text:null}]).copyEnabled,false);
 });
 
-test('a corrected-image timeout explains a bounded retry and retained candidates',()=>{
+test('an unfinished adjusted or reduced image explains a bounded retry and retained candidates',()=>{
  const result=present({selectedIndex:-1,nextRetry:'EXTENDED',correctedRetryTimedOut:true},[{text:'retained'}]);
- assert.match(result.message,/locally contrast-adjusted/);
+ assert.match(result.message,/adjusted or reduced image did not finish because it reached a time or work limit/);
  assert.match(result.message,/Review retained candidates/);
  assert.match(result.message,/up to 20 seconds/);
  assert.equal(result.retryLabel,'Retry with more time (20 seconds)');
@@ -41,10 +41,10 @@ test('the view does not infer retries from a failure reason or corrected timeout
  assert.doesNotMatch(result.message,/Retry the same input/);
 });
 
-test('Japanese presentation retains the timeout explanation and bounded retry label',()=>{
+test('Japanese presentation retains the limit explanation and bounded retry label',()=>{
  const result=present({selectedIndex:-1,nextRetry:'EXTENDED',correctedRetryTimedOut:true},[],true);
  assert.equal(result.title,'簡易自動修復の結果');
- assert.match(result.message,/局所コントラスト補正/);
+ assert.match(result.message,/補正または縮小した画像での再試行は、時間または計算量の上限により/);
  assert.match(result.message,/最大20秒/);
  assert.equal(result.retryLabel,'時間枠を広げて再試行（20秒）');
 });

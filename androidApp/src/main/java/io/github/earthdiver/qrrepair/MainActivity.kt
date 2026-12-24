@@ -2354,8 +2354,8 @@ class MainActivity : Activity() {
         val retryMode = session?.offeredRetry(reason, result.correctedRetryTimedOut, result.reducedCopyUnfinished)
         val termination = result.recovery.searchDiagnostic?.terminationText().orEmpty()
         val correctedRetry = if (result.correctedRetryTimedOut) ui(
-            "補正または縮小した画像での再試行は、時間内に終わりませんでした。",
-            "The retry on an adjusted or reduced image did not finish within the time allowance.") else ""
+            "補正または縮小した画像での再試行は、時間または計算量の上限により最後まで終わりませんでした。",
+            "The retry on an adjusted or reduced image did not finish because it reached a time or work limit.") else ""
         val message = listOf(reason.message(), correctedRetry, termination).filter(String::isNotBlank).joinToString("\n\n") + "\n\n" + when (retryMode) {
             QuickAutoRetryMode.EXTENDED -> ui(
                 "同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。",

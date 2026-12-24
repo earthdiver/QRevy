@@ -39,6 +39,7 @@ class SearchTerminationPresentationTest {
         val labels = mapOf(
             SearchIncompleteReason.USER_INTERRUPTED to if (ja) "利用者が探索を中断" else "interrupted by the user",
             SearchIncompleteReason.TIME_LIMIT to if (ja) "試行の時間上限" else "trial reached its time limit",
+            SearchIncompleteReason.WORK_LIMIT to if (ja) "1回の復号の計算量の上限" else "decoding reached its work limit",
             SearchIncompleteReason.LIST_DECODING_TIME_LIMIT to if (ja) "リスト復号による追加探索が時間切れ" else "List-decoding fallback reached its time limit",
             SearchIncompleteReason.KNOWN_BIT_SEARCH_TIME_LIMIT to if (ja) "既知bit誤り探索が時間切れ" else "Known-bit error search reached its time limit",
             SearchIncompleteReason.KNOWN_BIT_SEARCH_LIMIT to if (ja) "試行数の上限" else "trial-count limit",

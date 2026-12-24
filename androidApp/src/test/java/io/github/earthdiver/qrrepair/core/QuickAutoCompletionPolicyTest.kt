@@ -22,7 +22,8 @@ class QuickAutoCompletionPolicyTest {
                 QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.EXTENDED, reason, true))
             assertNull(QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.UNLIMITED, reason, true))
             assertNull(QuickAutoCompletionPolicy.offeredRetry(null, reason, true))
-            assertNull(QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.EXTENDED, reason, false))
+            assertEquals(QuickAutoRetryMode.EXTENDED.takeIf { reason == QuickAutoFailureReason.WORK_LIMIT },
+                QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.EXTENDED, reason, false))
         }
     }
 
