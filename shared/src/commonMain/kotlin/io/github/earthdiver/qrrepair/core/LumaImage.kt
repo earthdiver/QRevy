@@ -106,7 +106,7 @@ class LumaImage(
         return hist
     }
 
-    internal fun thresholdOf(histogram: IntArray): Int? = if (histogram.count { it > 0 } < 2) null else otsuThreshold(histogram)
+    fun thresholdOf(histogram: IntArray): Int? = if (histogram.count { it > 0 } < 2) null else otsuThreshold(histogram)
 
     /** Threshold of the inverted image (255 - luma) inside the same boundary, from this image's histogram. */
     internal fun invertedThresholdOf(histogram: IntArray): Int? = thresholdOf(IntArray(256) { histogram[255 - it] })

@@ -19,6 +19,7 @@ androidApp/src/main/java/io/github/earthdiver/qrrepair/core/ColorLab.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CompletedProductFrontier.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/ConventionalRsDiagnostic.kt
+androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CurvedCornerSearch.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CurvedFinderContours.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CurvedGridDetector.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/DetailedGeometrySequence.kt

@@ -5,18 +5,21 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Image-only evidence outside the patterns used by joint fitting. */
-internal fun imageUnknownCountForGeometryRanking(matrix: QrMatrix, version: Int): Int {
+/** Codeword, timing and format cells: image-only evidence outside the patterns used by joint fitting. */
+internal fun geometryRankingCells(version: Int): List<Coord> {
     val n = 17 + 4 * version
     val regions = QrCellRegions(version)
-    return (0 until n).sumOf { y -> (0 until n).count { x ->
-        val coord = Coord(x, y)
+    return (0 until n).flatMap { y -> (0 until n).map { x -> Coord(x, y) } }.filter { coord ->
         val region = regions.structureAt(coord)
-        (coord in regions.codewordCoordinates || region == RepairReasonKind.TIMING_PATTERN ||
-            region == RepairReasonKind.FORMAT_INFORMATION) &&
-            matrix[x, y].source == ModuleSource.IMAGE && matrix[x, y].value == ModuleValue.ERASED
-    } }
+        coord in regions.codewordCoordinates || region == RepairReasonKind.TIMING_PATTERN ||
+            region == RepairReasonKind.FORMAT_INFORMATION
+    }
 }
+
+internal fun imageUnknownCountForGeometryRanking(matrix: QrMatrix, version: Int): Int =
+    geometryRankingCells(version).count { (x, y) ->
+        matrix[x, y].source == ModuleSource.IMAGE && matrix[x, y].value == ModuleValue.ERASED
+    }
 
 internal fun geometryRankingUnknownCount(
     image: LumaImage,
@@ -25,6 +28,19 @@ internal fun geometryRankingUnknownCount(
     stopped: () -> Boolean,
 ): Int {
     val observations = observeModules(image, geometry, profile, stopped)
+    val matrix = MatrixSampler(image, profile).sampleObserved(geometry, profile, observations).first
+    return imageUnknownCountForGeometryRanking(matrix, geometry.version)
+}
+
+/**
+ * A faster estimate of [geometryRankingUnknownCount] for comparing many curved grids. Grids offered to the user
+ * or to decoding are still sampled and ranked exactly.
+ */
+internal fun approximateUnknownCount(
+    image: LumaImage, geometry: GridGeometry, profile: SamplingProfile, stopped: () -> Boolean,
+): Int {
+    if (profile.settings.blurCorrection || geometry.warp == null) return geometryRankingUnknownCount(image, geometry, profile, stopped)
+    val observations = GridThresholdEstimator.observeInterpolated(image, geometry, profile.inverted, stopped)
     val matrix = MatrixSampler(image, profile).sampleObserved(geometry, profile, observations).first
     return imageUnknownCountForGeometryRanking(matrix, geometry.version)
 }
@@ -100,4 +116,20 @@ internal fun jointlyRefinedGeometry(
     val before = geometryRankingUnknownCount(image, geometry, profile, stopped)
     val after = geometryRankingUnknownCount(image, refined, profile, stopped)
     return refined.takeIf { !stopped() && after <= before }
+}
+
+/**
+ * Curved [candidates] in order of [unknown] cells after the joint fit of the first one. Without candidates the fit
+ * starts from the flat [base] instead. Otherwise that fit competes too, and comes first when it leaves fewer unknown
+ * cells than all of them: a poor curved candidate must not hide it.
+ */
+internal fun jointlyRefinedCandidates(candidates: List<GridGeometry>, base: GridGeometry,
+    unknown: (GridGeometry) -> Int, refine: (GridGeometry) -> GridGeometry?): List<GridGeometry> {
+    if (candidates.isEmpty()) return listOfNotNull(refine(base))
+    val fitted = refine(candidates.first())
+    val curved = (listOf(fitted ?: candidates.first()) + candidates.drop(1)).distinct()
+    val flat = refine(base) ?: return curved
+    val count = unknown(flat)
+    // Only the first grid counts as fitted, so the other candidates keep their unfitted form.
+    return if (curved.all { count < unknown(it) }) (listOf(flat) + candidates).distinct() else curved
 }

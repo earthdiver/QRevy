@@ -108,7 +108,7 @@ internal object ImageRecovery {
         fun unknown(g:GridGeometry)=counts.getOrPut(g){geometryRankingUnknownCount(img,g,profile,stopped)}
         var candidates=detector.candidates(g).distinct().sortedBy { quickGeometryScore(img,it,profile) }
             .map { it to unknown(it) }.sortedBy { it.second }.map { it.first }
-        if(s.lmCorrectionEnabled){val first=candidates.firstOrNull()?:g;jointlyRefinedGeometry(img,first,profile,stopped)?.let { candidates=(listOf(it)+candidates.drop(1)).distinct() }}
+        if(s.lmCorrectionEnabled)candidates=jointlyRefinedCandidates(candidates,g,::unknown){jointlyRefinedGeometry(img,it,profile,stopped)}
         if(stopped())throw RecoveryCancelledException()
         return mapOf("memoryLimited" to detector.contourMemoryLimited,"candidates" to candidates.mapIndexed { index,it -> curveJson(img,it,profile,unknown(it))+( "refined" to (index==0&&s.lmCorrectionEnabled)) })
     }
@@ -126,7 +126,7 @@ internal object ImageRecovery {
         val counts=mutableMapOf<GridGeometry,Int>()
         fun unknown(g:GridGeometry)=counts.getOrPut(g){geometryRankingUnknownCount(img,g,p,stopped)}
         val choices=o.obj("candidates");val count=Interop.length(choices)
-        require(count in 0..13)
+        require(count in 0..CurvedGridDetector.MAX_CANDIDATES+2)
         val selected=o.int("selected")
         require(count==0 || selected in 0 until count)
         val order=(0 until count).map { index ->

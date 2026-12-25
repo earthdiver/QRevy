@@ -16,24 +16,27 @@ internal class CurvedGridDetector(
     private val cachePatternSamples: Boolean = true,
 ) {
     private data class Sample(val x: Double, val y: Double, val black: Boolean)
+    /** Best landmarks with a searched corner, which may define the grid only if [usable], and all that were [tried]. */
+    private class CornerTrial(val landmarks: List<WarpLandmark>, val usable: Boolean,
+        val tried: List<List<WarpLandmark>>)
     private data class Match(val point: PointD, val dx: Double, val dy: Double, val score: Double)
 
     private val contours = CurvedFinderContours(image, profile.inverted, maxContourWorkingBytes, stopped = ::stopped)
     val contourMemoryLimited: Boolean get() = contours.memoryLimited
 
-    fun candidates(base: GridGeometry, maxCandidates: Int = 12): List<GridGeometry> {
+    fun candidates(base: GridGeometry, maxCandidates: Int = MAX_CANDIDATES): List<GridGeometry> {
         return detailedCandidates(base, maxCandidates).toList()
     }
 
     /** Same order and cap as detailed candidate collection; consumption may be interleaved with decoding. */
-    fun detailedCandidates(base: GridGeometry, maxCandidates: Int = 12): Sequence<GridGeometry> {
+    fun detailedCandidates(base: GridGeometry, maxCandidates: Int = MAX_CANDIDATES): Sequence<GridGeometry> {
         require(maxCandidates >= 0)
         return candidateSequence(base, patchesFirst = false).take(maxCandidates)
     }
 
     /** Yield useful mappings before whole-image contours or later timing fits are evaluated. */
     fun progressiveCandidates(base: GridGeometry): Sequence<GridGeometry> =
-        candidateSequence(base, patchesFirst = true).take(12)
+        candidateSequence(base, patchesFirst = true).take(MAX_CANDIDATES)
 
     private fun candidateSequence(base: GridGeometry, patchesFirst: Boolean): Sequence<GridGeometry> = sequence {
         if (base.warp != null || stopped()) return@sequence
@@ -93,59 +96,195 @@ internal class CurvedGridDetector(
         val placed = references.map { (corner, point) ->
             landmark(if (corner == 1 || corner == 2) last else 0.0, if (corner >= 2) last else 0.0, point)
         }
-        val anchors = measured.filter { known -> placed.none { it.position == known.position } } + placed
-        val first = fit(base, anchors) ?: return@sequence
-        val seeds = mutableListOf(first)
-        if (!preferredFirst) yield(first)
-        val aligned = anchors.toMutableList()
+        val known = measured.filter { point -> placed.none { it.position == point.position } } + placed
+        val first = fit(base, known) ?: return@sequence
+        val aligned = known + alignmentLandmarks(base, known, centerAlignment)
+        val alignedGrid = if (aligned.size > known.size) fit(base, aligned) else null
+        if (!preferredFirst || alignedGrid == null) yield(first)
+        alignedGrid?.let { yield(it) }
+        if (stopped()) return@sequence
+        val seeds = listOfNotNull(first to known, alignedGrid?.let { it to aligned })
+        var measuredBest = aligned
+        // Refine the aligned mapping before revisiting the finder-only fallback in progressive use.
+        for ((seed, landmarks) in if (preferredFirst) seeds.asReversed() else seeds) {
+            if (preferredFirst && alignedGrid != null && seed === first) yield(first)
+            val timing = timingLandmarks(base, seed)
+            if (timing.size >= 2) fit(base, landmarks + timing)?.let {
+                if (seed === alignedGrid) measuredBest = landmarks + timing
+                yield(it)
+            }
+            if (stopped()) return@sequence
+        }
+        // Grids that need a searched corner follow every measured grid, so they neither delay nor replace one.
+        val counts = HashMap<List<WarpLandmark>, Int>()
+        val extended = cornerLandmarks(base, known, aligned, centerAlignment, counts)
+        val seed = extended?.let { fit(base, it) }
+        if (seed != null) yield(seed)
+        if (stopped() || 2 in references) return@sequence
+        val timing = if (seed != null) timingLandmarks(base, seed).takeIf { it.size >= 2 } else null
+        val landmarks = if (extended == null) measuredBest.takeIf { it.size > aligned.size } else timing?.let { extended + it }
+        if (stopped() || landmarks == null) return@sequence
+        val better = searchedCorner(base, landmarks, nearby = true, counts)?.takeIf { it.usable }?.landmarks
+        if (better != null || extended != null) fit(base, better ?: landmarks)?.let { yield(it) }
+    }
+
+    /**
+     * Landmarks that only the searched corner makes available, or null when they do not beat the measured ones: the
+     * corner with the alignment patterns found from it, or else only the patterns to which an unreliable corner leads.
+     */
+    private fun cornerLandmarks(base: GridGeometry, known: List<WarpLandmark>, aligned: List<WarpLandmark>,
+        centerAlignment: Boolean, counts: MutableMap<List<WarpLandmark>, Int>): List<WarpLandmark>? {
+        val trial = searchedCorner(base, known, nearby = false, counts) ?: return null
+        if (!trial.usable) {
+            if (aligned.size > known.size) return null
+            // An unreliable corner may still lead to an alignment pattern. The pattern is image evidence of its
+            // own, so it is kept without that corner. Cell centers alone tolerate the bending around the pattern.
+            val guided = trial.tried.map { known + alignmentLandmarks(base, it, centerAlignment = true) }.distinct()
+                .filter { it.size > known.size }
+            for (landmarks in guided + listOf(known)) unknownCount(base, landmarks, counts) ?: return null
+            return guided.minByOrNull { counts.getValue(it) }?.takeIf { counts.getValue(it) < counts.getValue(known) }
+        }
+        val alternative = trial.landmarks + alignmentLandmarks(base, trial.landmarks, centerAlignment)
+        return alternative.takeIf {
+            (unknownCount(base, it, counts) ?: return null) < (unknownCount(base, aligned, counts) ?: return null) }
+    }
+
+    /** Up to 32 positions along both timing patterns, followed from the grid [seed]. */
+    private fun timingLandmarks(base: GridGeometry, seed: GridGeometry): List<WarpLandmark> {
+        val last = (base.dimension - 1).toDouble()
+        val timing = ArrayList<WarpLandmark>()
+        for (axis in 0..1) {
+            var previous = PointD(0.0, 0.0)
+            val modules = (10 until base.dimension - 10 step 2).toList()
+            val selected = if (modules.size <= 16) modules else (0..15).map { modules[it * (modules.size - 1) / 15] }
+            for (k in selected) {
+                if (stopped()) return timing
+                val x = if (axis == 0) k.toDouble() else 6.0
+                val y = if (axis == 0) 6.0 else k.toDouble()
+                val samples = buildList {
+                    for (i in 0 until 40) for (cross in listOf(-.4, 0.0, .4)) {
+                        val along = k - 2.5 + (i + .5) / 8.0
+                        val black = ((k - 2 + i / 8) and 1) == 0
+                        add(if (axis == 0) Sample(along, y + cross, black) else Sample(x + cross, along, black))
+                    }
+                }
+                val match = match(seed, x, y, samples, if (axis == 0) .75 else .875,
+                    if (axis == 0) .875 else .75, .125, previous, rejectAmbiguousPolarity = true) ?: continue
+                previous = PointD(match.dx, match.dy)
+                val point = WarpLandmark(PointD(x / last, y / last), match.point - base.moduleToImage(x, y), 1e-3)
+                if (seed.warp!!.landmarks.none { it.position == point.position }) timing += point
+            }
+        }
+        return timing
+    }
+
+    /** Up to eight alignment patterns found from the grid that [anchors] define. */
+    private fun alignmentLandmarks(base: GridGeometry, anchors: List<WarpLandmark>, centerAlignment: Boolean): List<WarpLandmark> {
+        val seed = fit(base, anchors) ?: return emptyList()
+        val last = (base.dimension - 1).toDouble()
         val centers = Version.getVersionForNumber(base.version).alignmentPatternCenters
         val positions = centers.flatMap { x -> centers.map { y -> x to y } }.filter { (x, y) ->
             !((x <= 8 && y <= 8) || (x >= base.dimension - 9 && y <= 8) || (x <= 8 && y >= base.dimension - 9))
         }.sortedByDescending { (x, y) -> x + y }.take(8)
+        val found = ArrayList<WarpLandmark>()
         for ((mx, my) in positions) {
-            if (stopped()) return@sequence
+            if (stopped()) return found
             val x = mx.toDouble(); val y = my.toDouble()
             val centerSamples = (-2..2).flatMap { dy -> (-2..2).map { dx ->
                 val ring = max(abs(dx), abs(dy))
                 Sample(x + dx, y + dy, ring == 0 || ring == 2)
             } }
-            val centerMatch = if (centerAlignment) match(first, x, y, centerSamples, 3.0, 3.0, minimumScore = .85) else null
+            val centerMatch = if (centerAlignment) match(seed, x, y, centerSamples, 3.0, 3.0, minimumScore = .85) else null
             val match = centerMatch
-                ?: match(first, x, y, patch(x, y) { dx, dy ->
+                ?: match(seed, x, y, patch(x, y) { dx, dy ->
                     val ring = max(abs(dx), abs(dy)); ring == 0 || ring == 2
                 }, 3.0, 3.0) ?: continue
-            aligned += landmark(x, y, match.point)
+            found += WarpLandmark(PointD(x / last, y / last), match.point - base.moduleToImage(x, y))
         }
-        if (aligned.size > anchors.size) fit(base, aligned)?.let { seeds.add(it); yield(it) }
-        if (stopped()) return@sequence
-        for (seed in if (preferredFirst) seeds.asReversed() else seeds) {
-            // Refine the aligned mapping before revisiting the finder-only fallback.
-            if (preferredFirst && seed === first) yield(first)
-            val timing = ArrayList<WarpLandmark>()
-            for (axis in 0..1) {
-                var previous = PointD(0.0, 0.0)
-                val modules = (10 until base.dimension - 10 step 2).toList()
-                val selected = if (modules.size <= 16) modules else (0..15).map { modules[it * (modules.size - 1) / 15] }
-                for (k in selected) {
-                    if (stopped()) return@sequence
-                    val x = if (axis == 0) k.toDouble() else 6.0
-                    val y = if (axis == 0) 6.0 else k.toDouble()
-                    val samples = buildList {
-                        for (i in 0 until 40) for (cross in listOf(-.4, 0.0, .4)) {
-                            val along = k - 2.5 + (i + .5) / 8.0
-                            val black = ((k - 2 + i / 8) and 1) == 0
-                            add(if (axis == 0) Sample(along, y + cross, black) else Sample(x + cross, along, black))
-                        }
-                    }
-                    val match = match(seed, x, y, samples, if (axis == 0) .75 else .875,
-                        if (axis == 0) .875 else .75, .125, previous, rejectAmbiguousPolarity = true) ?: continue
-                    previous = PointD(match.dx, match.dy)
-                    val point = landmark(x, y, match.point, 1e-3)
-                    if (seed.warp!!.landmarks.none { it.position == point.position }) timing += point
-                }
+        return found
+    }
+
+    /** Null after a stop request; a map that cannot be used counts as entirely unknown. */
+    private fun unknownCount(base: GridGeometry, landmarks: List<WarpLandmark>, counts: MutableMap<List<WarpLandmark>, Int>): Int? =
+        counts[landmarks] ?: try {
+            (fit(base, landmarks)?.let { approximateUnknownCount(image, it, profile, ::stopped) } ?: Int.MAX_VALUE)
+                .also { counts[landmarks] = it }
+        } catch (_: RecoveryCancelledException) {
+            // A stop request keeps the candidates found so far; a cancellation must still end the search.
+            cancellation.check()
+            null
+        }
+
+    /**
+     * Adds the searched bottom-right corner as if the user had placed it; null when there is nothing to search. A
+     * wrong corner can also lower the number of unknown cells while cells settle on their neighbors' values, so a
+     * new corner must halve the number and leave few unknown cells. Versions with alignment patterns have more
+     * landmarks to fall back on and need an almost entirely clear grid.
+     *
+     * The search covers the full range around [base], or only positions [nearby] the corner that [landmarks] give.
+     * In the latter case it can also improve a corner found earlier.
+     */
+    private fun searchedCorner(base: GridGeometry, landmarks: List<WarpLandmark>, nearby: Boolean,
+        counts: MutableMap<List<WarpLandmark>, Int>): CornerTrial? {
+        val others = landmarks.filter { it.position != BOTTOM_RIGHT }
+        val improving = others.size < landmarks.size
+        if (improving && !nearby) return null
+        val before = unknownCount(base, landmarks, counts) ?: return null
+        if (before == 0) return null
+        val search = CurvedCornerSearch(image, ::stopped)
+        val positions = try {
+            if (!nearby) search.displacements(base, others) else fit(base, landmarks)?.let {
+                search.displacements(base, others, it.warp!!.offset(1.0, 1.0), NEARBY_RANGE) }
+        } catch (_: IllegalArgumentException) { null } ?: return null
+        val share = if (base.version == 1) MAX_UNKNOWN_SHARE_WITHOUT_ALIGNMENT else MAX_UNKNOWN_SHARE
+        val limit = minOf(if (improving) before else before / 2, (geometryRankingCells(base.version).size * share).toInt())
+        // The search uses its own threshold. Its best position can fail under the sampling settings where the next
+        // one succeeds, so the count under those settings decides.
+        val tried = ArrayList<List<WarpLandmark>>()
+        // A corner found earlier stays unless another position does better, and is then only polished.
+        var best = landmarks.takeIf { improving }; var fewest = if (improving) before else Int.MAX_VALUE
+        for (position in positions) {
+            val extended = others + WarpLandmark(BOTTOM_RIGHT, position)
+            val after = unknownCount(base, extended, counts) ?: return null
+            tried += extended
+            if (best == null || after < fewest) { best = extended; fewest = after }
+            if (after <= limit && (!improving || after < before)) break
+        }
+        val usable = fewest <= limit
+        // Without an alignment pattern to hold the grid, a lower number often comes with more wrong cells.
+        if (best != null && usable && base.version > 1) best = polishedCorner(base, best, counts) ?: return null
+        return best?.let { CornerTrial(it, usable, tried) }
+    }
+
+    /**
+     * Moves an accepted corner in halving steps, by at most one module in all, while the number of unknown cells
+     * falls. Large versions try fewer positions. Null after a stop request.
+     */
+    private fun polishedCorner(base: GridGeometry, accepted: List<WarpLandmark>,
+        counts: MutableMap<List<WarpLandmark>, Int>): List<WarpLandmark>? {
+        val last = base.dimension - 1.0
+        val origin = base.moduleToImage(last, last)
+        val axisX = origin - base.moduleToImage(last - 1, last); val axisY = origin - base.moduleToImage(last, last - 1)
+        val others = accepted.filter { it.position != BOTTOM_RIGHT }
+        val start = accepted.first { it.position == BOTTOM_RIGHT }.displacement
+        var best = accepted; var fewest = unknownCount(base, accepted, counts) ?: return null
+        var remaining = (POLISHING_CELLS / (base.dimension * base.dimension)).coerceAtMost(MAX_POLISHING_TRIALS)
+        // Positions are whole eighths of a module from the accepted corner.
+        var bestX = 0; var bestY = 0; var step = 4
+        while (step > 0 && fewest > 0 && remaining > 0) {
+            val centerX = bestX; val centerY = bestY
+            for (dy in listOf(-step, 0, step)) for (dx in listOf(-step, 0, step)) {
+                val x = centerX + dx; val y = centerY + dy
+                if (x * x + y * y > 64 || remaining <= 0) continue
+                val moved = others + WarpLandmark(BOTTOM_RIGHT, start + axisX * (x / 8.0) + axisY * (y / 8.0))
+                if (moved in counts) continue
+                remaining--
+                val unknown = unknownCount(base, moved, counts) ?: return null
+                if (unknown < fewest) { fewest = unknown; best = moved; bestX = x; bestY = y }
             }
-            if (timing.size >= 2) fit(base, seed.warp!!.landmarks + timing)?.let { yield(it) }
+            if (bestX == centerX && bestY == centerY) step /= 2
         }
+        return best
     }
 
     private fun patch(x: Double, y: Double, black: (Int, Int) -> Boolean): List<Sample> = buildList {
@@ -219,5 +358,18 @@ internal class CurvedGridDetector(
         if (rejectAmbiguousPolarity && oppositeCorrelation >= minimumScore &&
             (best?.score ?: Double.NEGATIVE_INFINITY) - oppositeCorrelation < .05) return null
         return best?.takeIf { it.score >= minimumScore && abs(it.dx) < rangeX && abs(it.dy) < rangeY }
+    }
+
+    companion object {
+        /** Four measured grids and at most two with a searched corner, from two contour seeds and the local patches. */
+        const val MAX_CANDIDATES = 18
+        private val BOTTOM_RIGHT = PointD(1.0, 1.0)
+        private const val MAX_UNKNOWN_SHARE = .02
+        private const val MAX_UNKNOWN_SHARE_WITHOUT_ALIGNMENT = .08
+        /** Modules searched around a corner that measured patterns already predict. */
+        private const val NEARBY_RANGE = 2.0
+        /** Cells counted at most while polishing one corner, which bounds the time for large versions. */
+        private const val POLISHING_CELLS = 120_000
+        private const val MAX_POLISHING_TRIALS = 48
     }
 }

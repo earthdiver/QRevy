@@ -144,17 +144,18 @@ internal class DistortionPreviewState(private val lmOnly: Boolean = false) {
             return Calculation(listOfNotNull(fit?.geometry))
         }
         val detector = CurvedGridDetector(image, profile, stopRequested = { !isCurrent(request) })
+        val counts = mutableMapOf<GridGeometry, Int>()
+        fun unknown(geometry: GridGeometry) = counts.getOrPut(geometry) {
+            val observations = observeModules(image, geometry, profile) { !isCurrent(request) }
+            val matrix = MatrixSampler(image, profile).sampleObserved(geometry, profile, observations).first
+            rankingUnknownCount(matrix, geometry.version)
+        }
         val candidates = detector.candidates(base).distinct().sortedBy { quickGeometryScore(image, it, profile) }
-            .map { geometry ->
-                val observations = observeModules(image, geometry, profile) { !isCurrent(request) }
-                val matrix = MatrixSampler(image, profile).sampleObserved(geometry, profile, observations).first
-                geometry to rankingUnknownCount(matrix, geometry.version)
-            }.sortedBy { it.second }.map { it.first }
+            .map { it to unknown(it) }.sortedBy { it.second }.map { it.first }
         if (!request.input.jointRefinement || !isCurrent(request)) return Calculation(candidates, detector.contourMemoryLimited)
-        val initial = candidates.firstOrNull() ?: base
-        val refined = jointlyRefinedGeometry(image, initial, profile) { !isCurrent(request) }
         // The best candidate remains first because replacement cannot increase its unknown count.
-        val selected = if (refined == null) candidates else listOf(refined) + candidates.drop(1)
-        return Calculation(selected.distinct(), detector.contourMemoryLimited)
+        val selected = jointlyRefinedCandidates(candidates, base, ::unknown) {
+            jointlyRefinedGeometry(image, it, profile) { !isCurrent(request) } }
+        return Calculation(selected, detector.contourMemoryLimited)
     }
 }

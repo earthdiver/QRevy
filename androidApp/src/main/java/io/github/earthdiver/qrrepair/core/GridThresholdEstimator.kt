@@ -26,11 +26,45 @@ internal object GridThresholdEstimator {
 
     fun observe(image: LumaImage, geometry: GridGeometry, inverted: Boolean,
         stopRequested: () -> Boolean = { false }): Array<ModuleObservation?> =
-        Array(geometry.dimension * geometry.dimension) { index ->
-            if (index % geometry.dimension == 0 && stopRequested()) throw RecoveryCancelledException()
-            val x = index % geometry.dimension
-            val y = index / geometry.dimension
-            val center = geometry.moduleToImage(x.toDouble(), y.toDouble())
+        observe(image, geometry.dimension, inverted, stopRequested) { _, x, y -> geometry.moduleToImage(x, y) }
+
+    /**
+     * Approximates [observe] for comparing curved grids with one another. A curved mapping costs far more than
+     * reading a pixel, so it is evaluated only at cell corners, which neighbors share, and cell centers. Other
+     * positions are interpolated within the cell, where the mapping is almost flat.
+     */
+    fun observeInterpolated(image: LumaImage, geometry: GridGeometry, inverted: Boolean,
+        stopRequested: () -> Boolean = { false }): Array<ModuleObservation?> {
+        val n = geometry.dimension; val stride = n + 1
+        val cornerX = DoubleArray(stride * stride); val cornerY = DoubleArray(stride * stride)
+        for (i in cornerX.indices) {
+            if (i % stride == 0 && stopRequested()) throw RecoveryCancelledException()
+            val p = geometry.moduleToImage(i % stride - .5, i / stride - .5)
+            cornerX[i] = p.x; cornerY[i] = p.y
+        }
+        fun within(corners: DoubleArray, i: Int, u: Double, v: Double) =
+            (corners[i] * (1 - u) + corners[i + 1] * u) * (1 - v) +
+                (corners[i + stride] * (1 - u) + corners[i + stride + 1] * u) * v
+        var current = -1; var offsetX = 0.0; var offsetY = 0.0
+        return observe(image, n, inverted, stopRequested) { index, x, y ->
+            val column = index % n; val row = index / n; val corner = row * stride + column
+            if (index != current) {
+                val center = geometry.moduleToImage(column.toDouble(), row.toDouble())
+                offsetX = center.x - within(cornerX, corner, .5, .5); offsetY = center.y - within(cornerY, corner, .5, .5)
+                current = index
+            }
+            val u = x - column + .5; val v = y - row + .5
+            PointD(offsetX + within(cornerX, corner, u, v), offsetY + within(cornerY, corner, u, v))
+        }
+    }
+
+    private inline fun observe(image: LumaImage, dimension: Int, inverted: Boolean, stopRequested: () -> Boolean,
+        position: (index: Int, x: Double, y: Double) -> PointD): Array<ModuleObservation?> =
+        Array(dimension * dimension) { index ->
+            if (index % dimension == 0 && stopRequested()) throw RecoveryCancelledException()
+            val x = index % dimension
+            val y = index / dimension
+            val center = position(index, x.toDouble(), y.toDouble())
             if (!image.inBounds(center.x, center.y)) return@Array null
             var central = 0.0
             var low = Double.POSITIVE_INFINITY
@@ -40,7 +74,7 @@ internal object GridThresholdEstimator {
                 var sum = 0.0
                 var count = 0
                 for (dy in offsets) for (dx in offsets) {
-                    val p = geometry.moduleToImage(x + sx + dx, y + sy + dy)
+                    val p = position(index, x + sx + dx, y + sy + dy)
                     val value = bilinear(image, p.x, p.y)
                     if (value != null) {
                         sum += if (inverted) 255.0 - value else value

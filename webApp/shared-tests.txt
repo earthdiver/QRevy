@@ -5,6 +5,7 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/RecoveryDataDisplayStateT
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/AutomaticExactRecoveryTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/AutomaticExactSpaceTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/BlurCorrectionRecoveryTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/core/CurvedCornerSearchTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/CurvedTimingPolarityTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/DetailedGeometrySequenceTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/ExactFormatExclusionTest.kt
@@ -83,3 +84,4 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/core/ZxingJavaGridDetecto
 androidApp/src/test/java/io/github/earthdiver/qrrepair/PreRecoveryPreviewSamplerTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/RecoveryWorkflowTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/GridThresholdEstimatorTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/core/JointlyRefinedCandidatesTest.kt

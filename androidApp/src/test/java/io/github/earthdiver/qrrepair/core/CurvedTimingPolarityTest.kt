@@ -219,10 +219,15 @@ class CurvedTimingPolarityTest {
             val input = io.github.earthdiver.qrrepair.DistortionPreviewState.Input(image, lm, profile)
             val original = state.calculate(state.request(input)!!).candidates
             val replacement = state.calculate(state.request(input.copy(jointRefinement = true))!!).candidates
-            assertEquals(original.size, replacement.size)
-            val selectedFit = jointlyRefinedGeometry(image, original.first(), profile) { false }
-            assertEquals(selectedFit ?: original.first(), replacement.first())
-            assertEquals(original.drop(1), replacement.drop(1))
+            fun unknown(geometry: GridGeometry) = geometryRankingUnknownCount(image, geometry, profile) { false }
+            fun error(geometry: GridGeometry) = (0..32).maxOf { y -> (0..32).maxOf { x ->
+                geometry.moduleToImage(x.toDouble(), y.toDouble()).distanceTo(truth(shapes[1], x.toDouble(), y.toDouble())) } } / pitch
+            // The fit that starts from the LM grid is accurate here, so the first candidate must be at least as clear.
+            val fromLm = requireNotNull(jointlyRefinedGeometry(image, lm, profile) { false })
+            assertTrue(error(fromLm) < .5)
+            assertEquals(jointlyRefinedCandidates(original, lm, ::unknown) { jointlyRefinedGeometry(image, it, profile) { false } }, replacement)
+            assertTrue(unknown(replacement.first()) <= unknown(fromLm))
+            assertTrue(error(replacement.first()) < .5)
             assertTrue(result.residualSumSquares < result.initialResidualSumSquares)
             assertTrue(result.geometry.hasUsableWarp())
             assertEquals(initial.version, result.geometry.version)
