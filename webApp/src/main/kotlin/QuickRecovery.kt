@@ -141,7 +141,9 @@ internal object QuickRecovery {
             decideShiftSensitiveCells=actual.decideShiftSensitiveCells,localContrastSampling=actual.localContrastSampling).copy(
             blackMax=attempt.samplingStats.thresholds?.blackMax?:actual.blackMax,
             whiteMin=attempt.samplingStats.thresholds?.whiteMin?:actual.whiteMin).let {
-                if(actual.blurCorrection)it.withBlurReading(it)else it }
+                if(actual.blurCorrection)it.withBlurReading(it)
+                // A reading at one threshold cannot be repeated with automatic ones.
+                else it.copy(automaticThresholds=it.automaticThresholds&&actual.automaticThresholds) }
         return mapOf("settings" to (settingsJson(selected)+mapOf("grid" to ImageRecovery.grid(g))),"input" to matrixJson(attempt.matrix),
             "automaticScanAssumption" to assumption.name,"automaticScanListExtension" to if(actual.listDecodingAdditionalErrors==2)2 else 1,
             "samplingInverted" to (profile?.inverted?:false))

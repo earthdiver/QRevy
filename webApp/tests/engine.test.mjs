@@ -534,6 +534,25 @@ test('automatic search allowance excludes presenting retained candidates',()=>{
 });
 
 
+test('a curved reading with every cell decided passes its threshold to the editor and the history',()=>{
+ const text='Pale cells on a gently bent symbol',rows=run({action:'demo',text,damage:false}).text.split('\n'),n=rows.length,pitch=8,width=(n+12)*pitch;
+ const lift=(x,y)=>{const u=Math.min(1,Math.max(0,(x+.5)/n)),v=Math.min(1,Math.max(0,(y+.5)/n));return .8*Math.sin(Math.PI*u)*Math.sin(Math.PI*v);};
+ // Data cells away from the function patterns; four of five are pale, between the automatic thresholds.
+ const pale=(x,y)=>x!==6&&y!==6&&(x>8&&x<n-9||y>8&&y<n-9)&&(x*7+y*11+x*y)%5<4;
+ const tone=(px,py)=>{const tx=(px+.5)/pitch-6.5,ty=(py+.5)/pitch-6.5;let x=tx,y=ty;for(let i=0;i<12;i++){const s=lift(x,y);x=tx-s;y=ty+s;}
+  x=Math.floor(x+.5);y=Math.floor(y+.5);if(x<0||y<0||x>=n||y>=n)return 220;const dark=rows[y][x]==='1';return pale(x,y)?(dark?92:168):(dark?40:220);};
+ const pixels=new Uint32Array(width*width).map((_,i)=>{const x=i%width,y=Math.floor(i/width);
+  return Math.round((tone(x-.25,y-.25)+tone(x+.25,y-.25)+tone(x-.25,y+.25)+tone(x+.25,y+.25))/4)*0x010101;});
+ const image={width,height:width,pixels},r=run({action:'quickRecoverImage',...image,firstRun:true,settings:{version:1,assigned:false},timeLimitMillis:60000});
+ const c=r.candidates[r.automatic.selectedIndex];assert.equal(c?.text,text);
+ for(const settings of [c.settings,r.editorSettings]){
+  assert.equal(settings.automatic,false);assert.equal(settings.white,settings.black+1);
+  assert.equal(settings.shiftSensitiveCells,true);assert.equal(settings.localContrast,true);assert.ok(settings.warp?.length);
+  assert.equal(run({action:'sample',...image,settings}).matrix.text,c.input.text);
+ }
+ assert.equal(r.editorInput.text,c.input.text);assert.equal(r.retrySettings.automatic,true);
+});
+
 test('a selected inverted image result starts the editor from its grid and keeps QRR preferences separate',()=>{
  const matrix=run({action:'demo',text:'SEPARATE CONDITIONS',damage:false}),rows=matrix.text.split('\n'),n=rows.length,pitch=8,width=(n+8)*pitch;
  const pixels=Array(width*width).fill(0);
