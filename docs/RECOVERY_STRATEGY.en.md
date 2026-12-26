@@ -164,15 +164,30 @@ A bottom-right corner placed by hand is one more landmark, used from step 2 onwa
 
 Retain candidates from each stage for comparison, and reject maps that fold over or have excessive displacement or local stretching. Local Finder-template matching also supplies candidates. The twelve points from the search for [Finder outlines](#initial-grid-estimation-and-sampling-refinements) give further candidates. Dirt or a fold can distort an outline, so its square is used only if it also shows the light and dark pattern of a Finder. If contour extraction reaches its memory limit, the app reports that part of correction search is unfinished and continues local pattern matching and ordinary repair.
 
+#### Tracked grid
+
+Between alignment patterns and toward the bottom-right corner, landmarks alone cannot measure fine bending. Up to two more grids, added after all other candidates, therefore follow the bending outward from the Finders and use the black and white cells of the whole image. For each reference grid:
+
+1. The twelve points of the three Finders give a gently bent grid. If the outlines do not provide them, the positions that the reference grid predicts are used.
+2. The current grid reads the cells, and an ideal symbol is drawn with those colors. Finders, separators, timing patterns, and alignment patterns use the colors that the standard defines.
+3. The grid moves slightly to where the drawing best overlaps the brightness of the image. Cells that cannot be read clearly, and cells with almost no contrast around them, have less influence.
+4. Steps 2 and 3 repeat while the area in use grows from the Finders in twelve stages. The bending may become more complex at the same time. The twelve points are always pulled back to their measured positions.
+
+Tracking then runs once more from the curved candidate with the fewest unknown cells. It does so even if the first grid has none, because a grid that settled on neighboring cells may show no unknown cells. A start that is too far off settles on neighboring cells, so the second grid can fit a strongly bent symbol better. If both grids agree within 0.1 module everywhere, only one is kept.
+
+A smooth polynomial of at most the fourth degree in each direction describes the shape. Only colors read from the image are used, never error-correction results, the payload, or manual edits. The shape is then converted to 7 × 7 landmarks, the same form as the other candidates.
+
+When at least half of the cells with defined colors show no contrast, or more than 15% of the others are misread, the grid is considered to have lost the symbol and is not offered. Nothing is tracked when a corner was placed manually, because that position takes precedence. The time is proportional to the number of cells, so tracking covers versions up to 14. It is also skipped when it would exceed the working-memory limit, and the app then reports that part of correction search is unfinished.
+
 #### Preview selection and detailed-analysis search
 
-The settings screen computes up to 24 correction candidates from the selected reference grid and prioritizes them by the number of image-derived unknown cells in data/error-correction codewords, timing patterns, and format information. Finder patterns, separators, alignment patterns, version information, and remainder bits are excluded. Manual edits do not affect this count. Timing-pattern agreement and other image checks break ties.
+The settings screen computes up to 26 correction candidates from the selected reference grid and prioritizes them by the number of image-derived unknown cells in data/error-correction codewords, timing patterns, and format information. Finder patterns, separators, alignment patterns, version information, and remainder bits are excluded. Manual edits do not affect this count. Timing-pattern agreement and other image checks break ties.
 
 The reference is the selected LM-corrected grid, or the specified four-corner grid when LM correction is off. Grid lines, cell values, cell selection, and repair share the selected candidate. The corner handles edit the underlying grid before distortion correction; landmarks are measured again when the adjustment finishes. The selected candidate is also saved in the session.
 
 With “Automatically fine-tune sampling position” enabled, repair attempts recovery in this order: the selected preview grid, the LM-fitted grid, and the specified grid with its neighborhood/alignment corrections. Grids that have not been selected or generated are skipped.
 
-With distortion correction enabled, it selects up to four ordinary grids based on agreement with the timing pattern and other image checks. It applies correction first to the LM-fitted grid, if available, and then to each selected ordinary grid. Each grid serves as the reference for generating up to 24 correction candidates, for a total of at most 120 additional candidates per polarity (96 when no LM-fitted grid is available).
+With distortion correction enabled, it selects up to four ordinary grids based on agreement with the timing pattern and other image checks. It applies correction first to the LM-fitted grid, if available, and then to each selected ordinary grid. Each grid serves as the reference for generating up to 26 correction candidates, for a total of at most 130 additional candidates per polarity (104 when no LM-fitted grid is available).
 
 #### Joint LM and curvature optimization
 
@@ -604,6 +619,9 @@ Each promising grid is tried in this order:
 5. Generate curved candidates progressively and decode them while keeping the two grids with the fewest unknown cells. Try Finder/alignment correction, timing-pattern refinement, then Finder-only correction; search contours at other resolutions only when needed.
 6. Decode the kept grids, the LM-corrected grid and the initial grid with UTF-8 and single-segment assumptions added.
 7. On the same grids, add image-derived temporary erasures and list decoding without tentative assignments.
+8. Generate [tracked grids](#tracked-grid). Those among the two grids with the fewest unknown cells are decoded without assumptions, then with the assumptions of step 6, then as in step 7.
+
+Tracking takes long and hardly helps a grid in a wrong orientation. A grid that gave no correction candidate in step 5 therefore waits with step 8 until all trials of the other grids have ended.
 
 Each trial may continue until the time allowance of its stage ends or the user cancels. In the first repair after importing an image (stages 3 to 5), however, the following decodings have a work limit, because they rarely succeed and take long. This leaves time for the other corrections.
 

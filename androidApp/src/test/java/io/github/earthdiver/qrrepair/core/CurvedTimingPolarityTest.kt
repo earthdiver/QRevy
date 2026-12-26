@@ -305,7 +305,7 @@ class CurvedTimingPolarityTest {
                 listOf(GeometryHypothesis(emptyList(), base, quickGeometryScore(image, base, placed)))) { false }?.geometry
             if (lm != null) assertTrue("$damage $corner lm=${distance(lm)}", distance(lm) < .15)
             // All three Finders are otherwise required, so the placement also makes curved candidates available.
-            assertTrue(CurvedGridDetector(image, plain).candidates(base).isEmpty())
+            assertTrue(CurvedGridDetector(image, plain, trackDeformation = false).candidates(base).isEmpty())
             val curves = CurvedGridDetector(image, placed).candidates(lm ?: base)
             assertTrue("$damage $corner has no curves", curves.isNotEmpty())
             assertTrue("$damage $corner curves=${curves.map(::distance)}", curves.all { distance(it) < .15 })

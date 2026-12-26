@@ -682,6 +682,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             if (firstReadingsOnly) return result()
             // Correct the image before trying additional payload assumptions. Stream useful
             // curved mappings and keep only two sampled candidates for later extended trials.
+            val lastTracking = mutableListOf<() -> QuickAutoRecoveryResult?>()
             for (input in sampled.sortedBy { it.hypothesis.quickScore }.take(2)) {
                 if (budget.stopped()) break
                 if (textMatrix) {
@@ -706,6 +707,37 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 else trace?.event("LM", "DEFER reason=CURVED_CORRECTION_FIRST")
                 val ranked = mutableListOf<AutomaticScanSample>()
                 val seenCurves = mutableSetOf<GridGeometry>()
+                fun retained(geometry: GridGeometry): AutomaticScanSample? {
+                    if (!seenCurves.add(geometry)) return null
+                    val candidate = sample(GeometryHypothesis(emptyList(), geometry,
+                        quickGeometryScore(image, geometry, input.profile)), input.profile)
+                    ranked += candidate
+                    ranked.sortWith(compareBy<AutomaticScanSample> { it.rankingUnknownCount }.thenBy { it.hypothesis.quickScore })
+                    if (ranked.size > 2) ranked.removeAt(ranked.lastIndex)
+                    trace?.event("CURVE_RANKING", "unknown=${candidate.rankingUnknownCount} retained=${candidate in ranked}")
+                    return candidate.takeIf { it in ranked }
+                }
+                // Tracking takes long and rarely helps a grid without usable landmarks, for example in a wrong
+                // orientation. Such grids wait until the end; the others wait for the trials that need no tracking.
+                val tracking = mutableListOf<Sequence<GridGeometry>>()
+                val withoutLandmarks = mutableListOf<Sequence<GridGeometry>>()
+                fun track(sources: List<Sequence<GridGeometry>>, last: Boolean): QuickAutoRecoveryResult? {
+                    for (source in sources) {
+                        if (budget.stopped()) return null
+                        trace?.event("CURVE_TRACKING", "START last=$last")
+                        for (geometry in source) {
+                            if (budget.stopped()) return null
+                            val candidate = retained(geometry) ?: continue
+                            earlyTrial(candidate)?.let { return it }
+                            trial(candidate, RecoveryExecutionPolicy.AUTOMATIC_BASIC,
+                                if (candidate.basicStarted) payloadAssumptions.drop(1)
+                                else payloadAssumptions)?.let { return it }
+                            trial(candidate, RecoveryExecutionPolicy.AUTOMATIC_EXTENDED)?.let { return it }
+                        }
+                        trace?.event("CURVE_TRACKING", "END stop=${budget.stopReason() ?: "NONE"}")
+                    }
+                    return null
+                }
                 // A projective LM fit must not displace the original curved-grid seed.
                 val curveSeeds = listOfNotNull(input.hypothesis.geometry, refinedInput?.hypothesis?.geometry).distinct().toMutableList()
                 var seedIndex = 0
@@ -714,7 +746,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     if (budget.stopped()) break
                     trace?.event("CURVE_GENERATION", "START progressive=true")
                     val detector = CurvedGridDetector(image, input.profile, stopRequested = budget::stopped)
-                    val iterator = detector.progressiveCandidates(seed).iterator()
+                    val stages = detector.progressiveCandidates(seed)
+                    val iterator = stages.landmarks.iterator()
                     var generated = 0
                     while (!budget.stopped()) {
                         val generationStarted = trace?.elapsedMillis ?: 0L
@@ -724,15 +757,9 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                         trace?.event("CURVE_GENERATION", "CANDIDATE index=$generated durationMs=${trace.elapsedMillis - generationStarted} " +
                             "memoryLimited=${detector.contourMemoryLimited} stop=${budget.stopReason() ?: "NONE"}")
                         if (budget.stopped()) break
-                        if (!seenCurves.add(geometry)) continue
-                        val candidate = sample(GeometryHypothesis(emptyList(), geometry,
-                            quickGeometryScore(image, geometry, input.profile)), input.profile)
-                        ranked += candidate
-                        ranked.sortWith(compareBy<AutomaticScanSample> { it.rankingUnknownCount }.thenBy { it.hypothesis.quickScore })
-                        if (ranked.size > 2) ranked.removeAt(ranked.lastIndex)
-                        trace?.event("CURVE_RANKING", "unknown=${candidate.rankingUnknownCount} retained=${candidate in ranked}")
-                        if (candidate in ranked) earlyTrial(candidate)?.let { return it }
+                        retained(geometry)?.let(::earlyTrial)?.let { return it }
                     }
+                    (if (generated > 0) tracking else withoutLandmarks).add(stages.tracked)
                     trace?.event("CURVE_GENERATION", "END candidates=$generated memoryLimited=${detector.contourMemoryLimited} " +
                         "stop=${budget.stopReason() ?: "NONE"}")
                     if (input.prefersImageCorrection && seedIndex == 1) {
@@ -750,6 +777,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                     if (budget.stopped()) break
                     trial(candidate, RecoveryExecutionPolicy.AUTOMATIC_EXTENDED)?.let { return it }
                 }
+                track(tracking, last = false)?.let { return it }
+                if (withoutLandmarks.isNotEmpty()) lastTracking += { track(withoutLandmarks, last = true) }
             }
             for ((_, hypothesis, profile) in seeds.drop(2)) {
                 if (budget.stopped()) break
@@ -758,6 +787,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 if (textMatrix) trial(input, RecoveryExecutionPolicy.AUTOMATIC_EXTENDED)?.let { return it }
                 else blurTrial(input)?.let { return it }
             }
+            for (track in lastTracking) track()?.let { return it }
         } catch (_: RecoveryCancelledException) {
             trace?.event("CANCELLED", "stop=${budget.stopReason() ?: "CANCELLATION"}")
             // Keep completed trials and the initial grid for the detailed workflow.

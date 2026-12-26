@@ -37,6 +37,7 @@ shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/BlockCandidateRe
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/BlockDerivationRetentionTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/BlurAwareReadoutTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ContourGridSearchTest.kt
+shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/DeformationTrackerTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/FinderAnchoredPeriodicityTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/FinderDetectorRegressionTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/GridGeometryCornerEditTest.kt
@@ -87,3 +88,4 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/PreRecoveryPreviewSampler
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/RecoveryWorkflowTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/GridThresholdEstimatorTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/JointlyRefinedCandidatesTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/core/TrackedGridTest.kt

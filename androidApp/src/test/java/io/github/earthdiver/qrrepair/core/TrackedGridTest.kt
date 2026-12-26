@@ -1,0 +1,159 @@
+package io.github.earthdiver.qrrepair.core
+
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.encoder.Encoder
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.floor
+import kotlin.math.sin
+
+/** Waves between the fixed patterns, which landmarks at those patterns cannot show. */
+class TrackedGridTest {
+    private val text = "TRACKED GRID"
+    private val pitch = 8.0
+    private class Scene(val image: LumaImage, val base: GridGeometry, val position: (Double, Double) -> PointD)
+
+    private fun scene(version: Int, inverted: Boolean, wave: Double = 1.1, readable: Boolean = true): Scene {
+        val code = Encoder.encode(text, ErrorCorrectionLevel.L, mapOf(EncodeHintType.QR_VERSION to version)).matrix
+        if (!readable) for (coord in QrCellRegions(version).codewordCoordinates) if ((coord.x * 5 + coord.y * 3) % 7 < 3) code[coord.x, coord.y] = 1 - code[coord.x, coord.y]
+        val n = code.width; val last = n - 1.0; val side = ((n + 12) * pitch).toInt()
+        // Zero at the top and left edges and strongest right of and below the middle.
+        fun lift(x: Double, y: Double): Double {
+            val u = ((x + .5) / n).coerceIn(0.0, 1.0); val v = ((y + .5) / n).coerceIn(0.0, 1.0)
+            return wave * sin(PI * u) * sin(PI * v) * (.4 + 1.2 * u * v)
+        }
+        fun position(x: Double, y: Double) = PointD((x + lift(x, y) + 6.5) * pitch - .5, (y - lift(x, y) + 6.5) * pitch - .5)
+        fun black(px: Double, py: Double): Boolean {
+            val tx = (px + .5) / pitch - 6.5; val ty = (py + .5) / pitch - 6.5; var x = tx; var y = ty
+            repeat(12) { val s = lift(x, y); x = tx - s; y = ty + s }
+            val mx = floor(x + .5).toInt(); val my = floor(y + .5).toInt()
+            return mx in 0 until n && my in 0 until n && code[mx, my].toInt() == 1
+        }
+        val image = LumaImage(side, side, IntArray(side * side) { i ->
+            val value = 220 - 180 * listOf(-.25, .25).sumOf { dy -> listOf(-.25, .25).count { dx -> black(i % side + dx, i / side + dy) } } / 4
+            if (inverted) 255 - value else value
+        })
+        val quad = ImageQuad(position(0.0, 0.0), position(last, 0.0), position(last, last), position(0.0, last))
+        return Scene(image, GridGeometry(version, FinderRole.TOP_LEFT, 0.0, 0.0, pitch, 0.0, quad, GeometryModel.MANUAL_PROJECTIVE).reanchored(), ::position)
+    }
+    private fun profile(scene: Scene, inverted: Boolean, corners: Map<Int, PointD> = emptyMap()) = SamplingProfile(PreprocessSettings(
+        version = scene.base.version, manualQuad = scene.base.imageQuad, distortionCorrection = true, blackMax = 100, whiteMin = 155,
+        manualCorners = corners), inverted)
+    private fun error(scene: Scene, grid: GridGeometry): Double {
+        val n = grid.dimension
+        return (0 until n * n).maxOf { val x = it % n + 0.0; val y = it / n + 0.0; grid.moduleToImage(x, y).distanceTo(scene.position(x, y)) } / pitch
+    }
+
+    @Test fun trackedGridsFollowWavesBetweenTheLandmarks() {
+        for (version in listOf(3, 5, 7)) for (inverted in listOf(false, true)) {
+            val label = "version=$version inverted=$inverted"
+            val scene = scene(version, inverted); val profile = profile(scene, inverted)
+            for (progressive in listOf(false, true)) {
+                fun grids(track: Boolean) = CurvedGridDetector(scene.image, profile, trackDeformation = track).let {
+                    if (progressive) it.progressiveCandidates(scene.base).toList() else it.candidates(scene.base) }
+                val grids = grids(true); val measured = grids(false)
+                assertEquals("Tracked grids come last", measured, grids.take(measured.size))
+                val tracked = grids.drop(measured.size)
+                assertTrue("$label tracked=${tracked.size}", tracked.size in 1..2)
+                assertTrue(label, tracked.minOf { error(scene, it) } < .15)
+                assertTrue(label, measured.all { error(scene, it) > .2 })
+                val best = tracked.minBy { geometryRankingUnknownCount(scene.image, it, profile) { false } }
+                assertEquals(label, 0, geometryRankingUnknownCount(scene.image, best, profile) { false })
+                assertTrue(label, RecoveryEngine().recover(MatrixSampler(scene.image, profile).sample(best).first,
+                    listDecodingBudget = ListDecodingBudget(0)).any { it.payloadParsed && it.text == text })
+            }
+        }
+    }
+
+    @Test fun aGridWithoutUnknownCellsDoesNotEndTracking() {
+        val scene = scene(3, false); val profile = profile(scene, false); var checks = 0
+        val stages = CurvedGridDetector(scene.image, profile, stopRequested = { checks++; false }).progressiveCandidates(scene.base)
+        assertTrue(stages.landmarks.count() > 0)
+        val before = checks; val tracked = stages.tracked.iterator(); val first = tracked.next(); val firstTrack = checks - before
+        assertEquals(0, geometryRankingUnknownCount(scene.image, first, profile) { false })
+        // The second track finds the same grid here, which is not offered again.
+        assertFalse(tracked.hasNext())
+        assertTrue("first=$firstTrack all=${checks - before}", checks - before > 1.5 * firstTrack)
+    }
+
+    private fun quickRepair(scene: Scene, clock: (AutomaticScanTrace) -> Long = { 0L }): QuickAutoRecoveryResult {
+        val settings = PreprocessSettings(version = scene.base.version, manualQuad = scene.base.imageQuad, photographicSource = true)
+        // The clock depends on the trials only, so that the order does not depend on the speed of the machine.
+        val trace = AutomaticScanTrace { 0L }
+        return QuickAutoRecovery().run(scene.image, settings, AutomaticScanBudget.forImport(false, trace = trace, clockMillis = { clock(trace) }))
+    }
+
+    @Test fun quickRepairTracksAfterTheOtherTrials() {
+        // Altered cells keep every trial from succeeding, so that all of them run.
+        val report = quickRepair(scene(2, false, readable = false)).also { assertNull(it.selected) }.diagnosticReport!!.lines()
+        fun positions(vararg parts: String) = report.indices.filter { i -> parts.all { it in report[i] } }
+        val own = positions("CURVE_TRACKING: START last=false"); val last = positions("CURVE_TRACKING: START last=true")
+        // The upright grid gives landmark grids, so tracking follows the trials of its own grids.
+        assertTrue(own.isNotEmpty())
+        assertTrue(positions("DECODE: START policy=AUTOMATIC_EXTENDED", "curved=false").any { it < own.first() })
+        val ownEnd = positions("CURVE_TRACKING: END").first { it > own.first() }
+        assertTrue(positions("DECODE: START", "curved=true").any { it in own.first()..ownEnd })
+        // The other polarity gives none, so tracking waits until every other trial has ended.
+        assertTrue(last.isNotEmpty())
+        assertTrue(positions("CURVE_GENERATION: END candidates=0").isNotEmpty())
+        assertTrue(last.first() > (own + positions("CURVE_GENERATION") + positions("DECODE: START", "curved=false")).max())
+    }
+
+    @Test fun timeThatEndsDuringTrackingLeavesTheEarlierTrialsUnchanged() {
+        fun decodings(result: QuickAutoRecoveryResult) = result.diagnosticReport!!.lines()
+            .takeWhile { "CURVE_TRACKING" !in it }.filter { "DECODE: START" in it }
+        val scene = scene(2, false, readable = false); val whole = quickRepair(scene)
+        val limited = quickRepair(scene) { if ("CURVE_TRACKING: START" in it.report()) 60_000L else 0L }
+        assertNull(limited.selected)
+        assertEquals(decodings(whole), decodings(limited))
+        assertTrue(decodings(limited).any { "policy=AUTOMATIC_EXTENDED" in it })
+        val report = limited.diagnosticReport!!
+        assertTrue(report.contains("TOTAL_TIME_LIMIT"))
+        assertEquals(1, report.lines().count { "CURVE_TRACKING: START" in it })
+        assertFalse(report.substringAfter("CURVE_TRACKING: START").contains("DECODE: START"))
+    }
+
+    @Test fun quickRepairReadsATrackedGrid() {
+        val result = quickRepair(scene(5, false, wave = 2.4))
+        assertEquals(text, result.selected?.text)
+        assertTrue(result.diagnosticReport!!.contains("CURVE_TRACKING: START last=false"))
+    }
+
+    @Test fun aPlacedCornerAndLargeVersionsAreNotTracked() {
+        val scene = scene(3, false); val last = scene.base.dimension - 1.0
+        val placed = profile(scene, false, mapOf(2 to scene.position(last, last)))
+        val grids = CurvedGridDetector(scene.image, placed).candidates(scene.base)
+        assertTrue(grids.isNotEmpty())
+        assertEquals(CurvedGridDetector(scene.image, placed, trackDeformation = false).candidates(scene.base), grids)
+        val large = scene(15, false, wave = .4)
+        assertEquals(CurvedGridDetector(large.image, profile(large, false), trackDeformation = false).candidates(large.base),
+            CurvedGridDetector(large.image, profile(large, false)).candidates(large.base))
+    }
+
+    @Test fun aStopKeepsEarlierGridsAndACancellationEndsTheSearch() {
+        val scene = scene(3, false); val profile = profile(scene, false)
+        val measured = CurvedGridDetector(scene.image, profile, trackDeformation = false).candidates(scene.base)
+        var stop = false; val found = ArrayList<GridGeometry>()
+        for (grid in CurvedGridDetector(scene.image, profile, stopRequested = { stop }).detailedCandidates(scene.base)) {
+            found += grid; if (found.size == measured.size) stop = true
+        }
+        assertEquals(measured, found)
+        var cancel = false
+        assertThrows(RecoveryCancelledException::class.java) {
+            var count = 0
+            for (grid in CurvedGridDetector(scene.image, profile, RecoveryCancellation { cancel }).detailedCandidates(scene.base))
+                if (++count == measured.size) cancel = true
+        }
+    }
+
+    @Test fun trackingRespectsTheMemoryLimit() {
+        val scene = scene(3, false); val profile = profile(scene, false); val needed = DeformationTracker.workingBytes(scene.image, scene.base)
+        fun detector(bytes: Long, track: Boolean) = CurvedGridDetector(scene.image, profile, maxContourWorkingBytes = bytes, trackDeformation = track)
+        val limited = detector(needed - 1, true)
+        assertEquals(detector(needed - 1, false).candidates(scene.base), limited.candidates(scene.base))
+        assertTrue(limited.contourMemoryLimited)
+        assertEquals(detector(needed, false).candidates(scene.base).size + 1, detector(needed, true).candidates(scene.base).size)
+    }
+}

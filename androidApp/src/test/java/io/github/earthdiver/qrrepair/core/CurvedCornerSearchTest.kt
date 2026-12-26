@@ -60,7 +60,7 @@ class CurvedCornerSearchTest {
             val image = render(version, shift, inverted); val base = base(version); val profile = profile(base, inverted)
             val truth = position(base.dimension, shift, base.dimension - 1.0, base.dimension - 1.0)
             assertTrue(label, corner(base).distanceTo(truth) / pitch > 2)
-            val best = CurvedGridDetector(image, profile).candidates(base)
+            val best = CurvedGridDetector(image, profile, trackDeformation = false).candidates(base)
                 .minBy { geometryRankingUnknownCount(image, it, profile) { false } }
             assertTrue("$label error=${corner(best).distanceTo(truth) / pitch}", corner(best).distanceTo(truth) / pitch < 1)
             assertEquals(label, 1, best.cornerLandmarks().size)
@@ -183,7 +183,7 @@ class CurvedCornerSearchTest {
     @Test fun keepsTheMeasuredGridWhenNoCellIsUnknown() {
         for (version in listOf(1, 3)) {
             val image = render(version, PointD(0.0, 0.0)); val base = base(version)
-            val candidates = CurvedGridDetector(image, profile(base)).candidates(base)
+            val candidates = CurvedGridDetector(image, profile(base), trackDeformation = false).candidates(base)
             assertTrue(candidates.isNotEmpty())
             assertTrue(candidates.all { it.cornerLandmarks().isEmpty() })
         }

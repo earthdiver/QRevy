@@ -5,7 +5,10 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Image landmarks and user-placed corners that no Finder measures; QR payload, repaired bits and cell edits are never fitting targets. */
+/**
+ * Grids from image landmarks, from user-placed corners that no Finder measures, and from the cells read from the image.
+ * QR payload, repaired bits and cell edits are never fitting targets.
+ */
 internal class CurvedGridDetector(
     private val image: LumaImage,
     private val profile: SamplingProfile,
@@ -14,6 +17,7 @@ internal class CurvedGridDetector(
     private val maxContourWorkingBytes: Long = minOf(CurvedFinderContours.DEFAULT_WORKING_BYTES,
         RecoveryMemoryPolicy.current().workingBytes),
     private val cachePatternSamples: Boolean = true,
+    private val trackDeformation: Boolean = true,
 ) {
     private data class Sample(val x: Double, val y: Double, val black: Boolean)
     /** Best landmarks with a searched corner, which may define the grid only if [usable], and all that were [tried]. */
@@ -22,8 +26,8 @@ internal class CurvedGridDetector(
     private data class Match(val point: PointD, val dx: Double, val dy: Double, val score: Double)
 
     private val contours = CurvedFinderContours(image, profile.inverted, maxContourWorkingBytes, stopped = ::stopped)
-    private var outlineMemoryLimited = false
-    val contourMemoryLimited: Boolean get() = contours.memoryLimited || outlineMemoryLimited
+    private var laterMemoryLimited = false
+    val contourMemoryLimited: Boolean get() = contours.memoryLimited || laterMemoryLimited
 
     fun candidates(base: GridGeometry, maxCandidates: Int = MAX_CANDIDATES): List<GridGeometry> {
         return detailedCandidates(base, maxCandidates).toList()
@@ -32,16 +36,51 @@ internal class CurvedGridDetector(
     /** Same order and cap as detailed candidate collection; consumption may be interleaved with decoding. */
     fun detailedCandidates(base: GridGeometry, maxCandidates: Int = MAX_CANDIDATES): Sequence<GridGeometry> {
         require(maxCandidates >= 0)
-        return candidateSequence(base, patchesFirst = false).take(maxCandidates)
+        return stages(base, patchesFirst = false).take(maxCandidates)
     }
 
     /** Yield useful mappings before whole-image contours or later timing fits are evaluated. */
-    fun progressiveCandidates(base: GridGeometry): Sequence<GridGeometry> =
-        candidateSequence(base, patchesFirst = true).take(MAX_CANDIDATES)
+    fun progressiveCandidates(base: GridGeometry): Stages = stages(base, patchesFirst = true)
 
-    private fun candidateSequence(base: GridGeometry, patchesFirst: Boolean): Sequence<GridGeometry> = sequence {
-        if (base.warp != null || stopped()) return@sequence
-        val references = cornerReferences(image, base, profile, ::stopped)
+    /** All grids in order. [tracked] starts from what [landmarks] measured, so it is drawn after them. */
+    class Stages(val landmarks: Sequence<GridGeometry>, val tracked: Sequence<GridGeometry>) : Sequence<GridGeometry> by landmarks + tracked
+
+    private fun stages(base: GridGeometry, patchesFirst: Boolean): Stages {
+        val references by lazy { cornerReferences(image, base, profile, ::stopped) }
+        var corners: List<CurvedFinderContours.Observation>? = null
+        val measured = LinkedHashSet<GridGeometry>()
+        return Stages(sequence {
+            if (base.warp != null || stopped()) return@sequence
+            for (grid in landmarkSequence(base, references, patchesFirst) { corners = it }.take(MAX_LANDMARK_CANDIDATES)) { measured += grid; yield(grid) }
+        }, sequence {
+            if (!trackDeformation || base.warp != null || base.version > MAX_TRACKED_VERSION || stopped()) return@sequence
+            // A corner that the user placed is kept, so nothing is tracked then.
+            if (references.isEmpty()) yieldAll(trackedSequence(base, corners, measured))
+        })
+    }
+
+    /**
+     * Landmarks bend the grid only where a pattern lies. These grids follow all cells outward from the Finders: first
+     * from the Finders alone, then from the best of the [measured] grids, which may be closer to a strongly bent symbol.
+     */
+    private fun trackedSequence(base: GridGeometry, corners: List<CurvedFinderContours.Observation>?, measured: Set<GridGeometry>): Sequence<GridGeometry> = sequence {
+        if (DeformationTracker.workingBytes(image, base) > maxContourWorkingBytes) { laterMemoryLimited = true; return@sequence }
+        val finders = corners?.map { it.module to it.image }
+            ?: DeformationTracker.finderModules(base.dimension).map { it to base.moduleToImage(it.x, it.y) }
+        val alignment = Version.getVersionForNumber(base.version).alignmentPatternCenters
+        val tracker = DeformationTracker(image, profile.inverted, ::stopped)
+        val first = tracker.track(base, finders, alignment)?.geometry
+        if (first != null) yield(first)
+        if (stopped()) return@sequence
+        // Unknown cells choose the start only. A grid on neighboring cells may have none, so they do not end the search.
+        val counts = measured.associateWith { unknownCount(it) ?: return@sequence }
+        val second = tracker.track(base, finders, alignment, counts.minByOrNull { it.value }?.key ?: return@sequence)?.geometry ?: return@sequence
+        if (first == null || !DeformationTracker.coincide(first, second)) yield(second)
+    }
+
+    /** Grids from landmarks at Finders, alignment patterns, timing patterns and corners. */
+    private fun landmarkSequence(base: GridGeometry, references: Map<Int, PointD>, patchesFirst: Boolean,
+        onCorners: (List<CurvedFinderContours.Observation>?) -> Unit): Sequence<GridGeometry> = sequence {
         val last = (base.dimension - 1).toDouble()
         if (patchesFirst) yieldAll(patchCandidates(base, references, preferredFirst = true))
         if (stopped()) return@sequence
@@ -56,9 +95,10 @@ internal class CurvedGridDetector(
         if (stopped()) return@sequence
         // Outlines measured again on the original pixels often give the best grid, and small crops may have no other.
         val outlines = ContourGridSearch(image, profile.inverted, maxContourWorkingBytes, ::stopped)
-        val anchors = outlines.finderCorners(base)?.map { p ->
+        val corners = outlines.finderCorners(base).also(onCorners)
+        val anchors = corners?.map { p ->
             WarpLandmark(PointD(p.module.x / last, p.module.y / last), p.image - base.moduleToImage(p.module.x, p.module.y)) }
-        outlineMemoryLimited = outlines.memoryLimited
+        laterMemoryLimited = laterMemoryLimited || outlines.memoryLimited
         if (anchors != null) yieldAll(refine(base, anchors, references, centerAlignment = true, preferredFirst = patchesFirst))
     }
 
@@ -214,10 +254,11 @@ internal class CurvedGridDetector(
 
     /** Null after a stop request; a map that cannot be used counts as entirely unknown. */
     private fun unknownCount(base: GridGeometry, landmarks: List<WarpLandmark>, counts: MutableMap<List<WarpLandmark>, Int>): Int? =
-        counts[landmarks] ?: try {
-            (fit(base, landmarks)?.let { approximateUnknownCount(image, it, profile, ::stopped) } ?: Int.MAX_VALUE)
-                .also { counts[landmarks] = it }
-        } catch (_: RecoveryCancelledException) {
+        counts[landmarks] ?: (fit(base, landmarks).let { if (it == null) Int.MAX_VALUE else unknownCount(it) })?.also { counts[landmarks] = it }
+
+    /** Null after a stop request. */
+    private fun unknownCount(grid: GridGeometry): Int? = try { approximateUnknownCount(image, grid, profile, ::stopped) }
+        catch (_: RecoveryCancelledException) {
             // A stop request keeps the candidates found so far; a cancellation must still end the search.
             cancellation.check()
             null
@@ -370,7 +411,11 @@ internal class CurvedGridDetector(
 
     companion object {
         /** Four measured grids and at most two with a searched corner, from two contour seeds, the local patches and the outlines. */
-        const val MAX_CANDIDATES = 24
+        private const val MAX_LANDMARK_CANDIDATES = 24
+        /** With two tracked grids. */
+        const val MAX_CANDIDATES = MAX_LANDMARK_CANDIDATES + 2
+        /** Tracking takes time in proportion to the number of cells. */
+        private const val MAX_TRACKED_VERSION = 14
         private val BOTTOM_RIGHT = PointD(1.0, 1.0)
         private const val MAX_UNKNOWN_SHARE = .02
         private const val MAX_UNKNOWN_SHARE_WITHOUT_ALIGNMENT = .08
