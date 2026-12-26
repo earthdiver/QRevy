@@ -8,12 +8,17 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Nested dark/light/dark components measured at bounded image scales, without payload evidence. */
-internal class CurvedFinderContours(
+class CurvedFinderContours(
     private val image: LumaImage,
     private val inverted: Boolean,
     private val maxWorkingBytes: Long = DEFAULT_WORKING_BYTES,
     private val scaleLimits: List<Int> = listOf(384, 640, 960),
     private val fastConvolution: Boolean = false,
+    /** Half width of a square averaging window as a divisor of the longer side; 0 selects the Gaussian window. */
+    private val boxDivisor: Int = 0,
+    private val minimumSquareness: Double = .90,
+    /** Work on the same image that another search, also of the other polarity, can use again. */
+    private val shared: Shared? = null,
     private val stopped: () -> Boolean,
 ) {
     data class Observation(val module: PointD, val image: PointD)
@@ -24,6 +29,14 @@ internal class CurvedFinderContours(
         private set
     init { require(maxWorkingBytes >= 0) }
     private data class Scale(val image: LumaImage, val sx: Double, val sy: Double)
+    /** Reduced copies of one image and their Gaussian binarizations for dark and for light symbols, by longer side. */
+    class Shared {
+        internal val copies = HashMap<Int, LumaImage>()
+        internal val gaussian = HashMap<Int, List<BooleanArray>>()
+        internal fun bytes(source: LumaImage) = copies.values.sumOf { if (it === source) 0L else 4L * it.pixels.size } +
+            gaussian.values.sumOf { 2L * it[0].size }
+        internal fun clear() { copies.clear(); gaussian.clear() }
+    }
     companion object {
         const val DEFAULT_WORKING_BYTES = 32L * 1024 * 1024
         private const val QUAD_WORKING_BYTES = 1024L
@@ -39,18 +52,27 @@ internal class CurvedFinderContours(
                 val h = max(1, (image.height * factor).roundToInt())
                 // Source pixels, blur, labels, queue, row extrema and temporary hull collections.
                 val convolutionBytes = if (fastConvolution) w.toLong() * (41 * 4 + 8) else 0
-                val workingBytes = retainedBytes + 8192L + w.toLong() * h * 21 + h * 1024L + convolutionBytes
+                var workingBytes = retainedBytes + 8192L + w.toLong() * h * 21 + h * 1024L + convolutionBytes
+                if (shared != null) {
+                    // A second copy of the pixels and the binarization of the other polarity.
+                    workingBytes += w.toLong() * h * 5
+                    if (workingBytes + shared.bytes(image) > maxWorkingBytes) shared.clear()
+                    workingBytes += shared.bytes(image)
+                }
                 if (workingBytes > maxWorkingBytes) {
                     memoryLimited = true
                     return@mapNotNull null
                 }
-                val scale = resize(limit)
-                val found = nestedQuads(scale.image, workingBytes)
+                val scale = resize(limit) ?: return@mapNotNull null
+                val found = nestedQuads(scale.image, limit, workingBytes)
                 retainedBytes += found.size * QUAD_WORKING_BYTES
                 found.map { q -> q.map { PointD((it.x + .5) * scale.sx - .5, (it.y + .5) * scale.sy - .5) } }
             }
         }
     }
+
+    /** Outer Finder squares of every scale, without assumptions about their roles. */
+    fun squares(): List<List<List<PointD>>> = contours
 
     /** Keep larger fallback images unallocated until a consumer requests another seed. */
     fun progressiveSeeds(base: GridGeometry): Sequence<Seed> = sequence {
@@ -110,13 +132,21 @@ internal class CurvedFinderContours(
         }
     }
 
-    private fun resize(limit: Int): Scale {
+    /** The image at the longer side [limit] with dark symbols, or null when stopped. */
+    private fun resize(limit: Int): Scale? {
+        val normal = shared?.copies?.get(limit) ?: reduced(limit)?.also { shared?.copies?.put(limit, it) } ?: return null
+        val sx = image.width.toDouble() / normal.width; val sy = image.height.toDouble() / normal.height
+        return Scale(if (inverted) LumaImage(normal.width, normal.height, IntArray(normal.pixels.size) { 255 - normal.pixels[it] }) else normal, sx, sy)
+    }
+
+    private fun reduced(limit: Int): LumaImage? {
         val factor = minOf(1.0, limit.toDouble() / max(image.width, image.height))
+        if (factor == 1.0) return image
         val w = max(1, (image.width * factor).roundToInt()); val h = max(1, (image.height * factor).roundToInt())
         val sx = image.width.toDouble() / w; val sy = image.height.toDouble() / h
         val pixels = IntArray(w * h)
         for (y in 0 until h) {
-            if (stopped()) return Scale(LumaImage(1, 1, intArrayOf(255)), 1.0, 1.0)
+            if (stopped()) return null
             for (x in 0 until w) {
                 val x0 = x * sx; val x1 = (x + 1) * sx; val y0 = y * sy; val y1 = (y + 1) * sy
                 var sum = 0.0
@@ -127,24 +157,80 @@ internal class CurvedFinderContours(
                         sum += image.luma(ix, iy) * weight
                     }
                 }
-                val value = (sum / (sx * sy)).roundToInt().coerceIn(0, 255)
-                pixels[y * w + x] = if (inverted) 255 - value else value
+                pixels[y * w + x] = (sum / (sx * sy)).roundToInt().coerceIn(0, 255)
             }
         }
-        return Scale(LumaImage(w, h, pixels), sx, sy)
+        return LumaImage(w, h, pixels)
     }
 
-    private fun nestedQuads(input: LumaImage, initialWorkingBytes: Long): List<List<PointD>> {
-        val w = input.width; val h = input.height
-        // Separable Gaussian, matching the experiment's 41-pixel adaptive window.
+    private fun boxDark(input: LumaImage): BooleanArray? {
+        val w = input.width; val h = input.height; val r = max(5, max(w, h) / boxDivisor)
+        val sums = IntArray((w + 1) * (h + 1))
+        for (y in 0 until h) {
+            if (stopped()) return null
+            var row = 0
+            for (x in 0 until w) { row += input.pixels[y * w + x]; sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + row }
+        }
+        return BooleanArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            val x0 = max(0, x - r); val x1 = minOf(w, x + r + 1); val y0 = max(0, y - r); val y1 = minOf(h, y + r + 1)
+            val sum = sums[y1 * (w + 1) + x1] - sums[y0 * (w + 1) + x1] - sums[y1 * (w + 1) + x0] + sums[y0 * (w + 1) + x0]
+            input.pixels[i] <= sum.toDouble() / ((x1 - x0) * (y1 - y0)) - 4
+        }
+    }
+
+    /** Both polarities follow from one blur of the image with dark symbols. */
+    private fun sharedGaussian(limit: Int, shared: Shared): BooleanArray? {
+        val both = shared.gaussian[limit] ?: run {
+            val normal = shared.copies.getValue(limit); val w = normal.width; val h = normal.height; val source = normal.pixels
+            val weights = gaussianWeights()
+            // Whole rows are added per weight, in the same order as pixel by pixel.
+            val across = DoubleArray(w * h)
+            for (y in 0 until h) {
+                if (stopped()) return null
+                val row = y * w
+                for (k in -20..20) {
+                    val weight = weights[k + 20]
+                    for (x in 0 until minOf(w, max(0, -k))) across[row + x] += source[row] * weight
+                    for (x in max(0, -k) until minOf(w, w - k)) across[row + x] += source[row + x + k] * weight
+                    for (x in max(0, minOf(w, w - k)) until w) across[row + x] += source[row + w - 1] * weight
+                }
+            }
+            val dark = BooleanArray(w * h); val light = BooleanArray(w * h); val means = DoubleArray(w)
+            for (y in 0 until h) {
+                if (stopped()) return null
+                means.fill(0.0)
+                for (k in -20..20) {
+                    val row = (y + k).coerceIn(0, h - 1) * w; val weight = weights[k + 20]
+                    for (x in 0 until w) means[x] += across[row + x] * weight
+                }
+                for (x in 0 until w) {
+                    val value = source[y * w + x]
+                    // Five levels apart after the mean was rounded.
+                    dark[y * w + x] = means[x] >= value + 4.5; light[y * w + x] = 255 - means[x] >= 255 - value + 4.5
+                }
+            }
+            listOf(dark, light).also { shared.gaussian[limit] = it }
+        }
+        return both[if (inverted) 1 else 0]
+    }
+
+    private fun gaussianWeights(): DoubleArray {
         val weights = DoubleArray(41) { exp(-((it - 20.0) * (it - 20.0)) / (2 * 6.5 * 6.5)) }
         val total = weights.sum(); weights.indices.forEach { weights[it] /= total }
+        return weights
+    }
+
+    private fun gaussianDark(input: LumaImage): BooleanArray? {
+        val w = input.width; val h = input.height
+        // Separable Gaussian, matching the experiment's 41-pixel adaptive window.
+        val weights = gaussianWeights()
         val horizontal = DoubleArray(w * h)
         // Preserve the exact summation order. Only address calculation and repeated array
         // writes are removed; the detailed path remains available as the reference.
         val columns = if (fastConvolution) IntArray(w * 41) { i -> (i / 41 + i % 41 - 20).coerceIn(0, w - 1) } else null
         for (y in 0 until h) {
-            if (stopped()) return emptyList()
+            if (stopped()) return null
             val row = y * w
             for (x in 0 until w) {
                 if (columns == null) {
@@ -160,7 +246,7 @@ internal class CurvedFinderContours(
         val dark = BooleanArray(w * h)
         val means = if (fastConvolution) DoubleArray(w) else null
         for (y in 0 until h) {
-            if (stopped()) return emptyList()
+            if (stopped()) return null
             if (means != null) {
                 means.fill(0.0)
                 // Traverse contiguous rows while preserving each pixel's accumulation order.
@@ -176,6 +262,14 @@ internal class CurvedFinderContours(
                 dark[y * w + x] = input.luma(x, y) <= mean.roundToInt() - 5
             }
         }
+        return dark
+    }
+
+    private fun nestedQuads(input: LumaImage, limit: Int, initialWorkingBytes: Long): List<List<PointD>> {
+        val w = input.width; val h = input.height
+        val dark = (if (boxDivisor > 0) boxDark(input) else if (shared != null) sharedGaussian(limit, shared) else gaussianDark(input))
+            ?: return emptyList()
+        if (dark.none { it }) return emptyList()
         val labels = IntArray(w * h) { UNVISITED }
         val queue = IntArray(w * h)
         val left = IntArray(h) { w }
@@ -236,7 +330,7 @@ internal class CurvedFinderContours(
                 val remove = q.indices.minBy { k -> abs(cross(q[(k + q.size - 1) % q.size], q[k], q[(k + 1) % q.size])) }
                 q.removeAt(remove)
             }
-            if (area(q) / component.area < .90) null else q
+            if (area(q) / component.area < minimumSquareness) null else q
         }
     }
 

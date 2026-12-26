@@ -13,9 +13,9 @@ internal object PreprocessGridDetection {
     )
 
     fun detect(image: LumaImage, bitmap: Bitmap, previous: PreprocessSettings,
-               cancellation: RecoveryCancellation,
+               cancellation: RecoveryCancellation, outlinesFirst: Boolean = false,
                estimate: (LumaImage, RecoveryCancellation) -> InitialGridEstimate? = { input, stop ->
-                   InitialGridDetection.estimate(bitmap, input, stop, unverifiedFallback = true)
+                   InitialGridDetection.estimate(bitmap, input, stop, unverifiedFallback = true, outlinesFirst = outlinesFirst)
                }): Result? {
         val grid = estimate(image, cancellation)
         cancellation.check()

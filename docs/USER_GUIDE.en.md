@@ -77,6 +77,7 @@ The three large squares near the corners of a QR code are **finder patterns**, s
 **Repair needs at least one assigned Finder role.** Imports may assign roles automatically; check the green Finder markers.
 
 - **Estimate grid automatically** estimates the grid and orientation again from the current image. Cell edits and their undo history carry over to the new grid. If no grid is found, the edits cannot be carried over, or the new grid conflicts with Fixed cells, the current grid and edits are kept. Check the result against the image.
+  - **Prefer Finder outlines** affects only this button. The grid from the outlines is tried first, and Finder roles are assigned with it. When the outlines give no grid, the usual methods are used. It is ON by default. Which grid fits better depends on the photo, so if the grid does not fit, turn it OFF and estimate again.
 - For a mirror image, turn on **Treat input image as mirrored** in the basic settings.
 - To assign a role, choose **Top left**, **Top right**, or **Bottom left**, then tap that Finder. The app finds its center and asks for confirmation if the tap is outside the pattern or the pattern is only partly detected. If no Finder can be detected, the role is assigned to the nearest Finder guide without moving the grid.
 - To remove a Finder, choose **Clear** and tap its green marker. To remove a role assigned without a detected center, use **Clear role without a center**. Removing all roles clears the orientation but keeps the corners and cell edits.

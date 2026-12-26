@@ -139,7 +139,9 @@ body>header .brand{font-size:18px;white-space:nowrap;min-width:0}body>header .br
 #mirrorHelp{margin:0;border:0;padding:0;position:relative}
 #mirrorHelp>summary{padding:12px 4px;font-size:12px}
 #mirrorHelp>p{position:absolute;right:0;top:100%;width:min(300px,75vw);z-index:5;margin:0;padding:12px;border:1px solid var(--line);background:white;box-shadow:0 4px 12px #0002}
-#basicGeometry>#detect{margin:8px 0 12px}
+#basicGeometry>#detect{margin:8px 0 0}
+/* Indented under the button, because it changes only what the button does. */
+#outlinesFirstControl{margin:0 0 12px 24px;min-height:44px;align-items:center;font-size:13px}
 #imageQuickActions{display:block}
 #finderRoles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 #finderRoles button{padding:10px 6px;overflow-wrap:anywhere}

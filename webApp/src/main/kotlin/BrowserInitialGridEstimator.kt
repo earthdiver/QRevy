@@ -5,8 +5,8 @@ import io.github.earthdiver.qrrepair.core.*
 internal object BrowserInitialGridEstimator {
     fun estimate(image: LumaImage, detected: GridBoundaries, cancellation: RecoveryCancellation,
         trace: GridEstimationTrace? = null, unverifiedFallback: Boolean = false, boundedImport: Boolean = false,
-        detectNormalized: ((LumaImage, RecoveryCancellation) -> GridBoundaries)? = null): InitialGridEstimate? =
-        estimate(image, detected.boundaries, cancellation, trace, unverifiedFallback, boundedImport, detectNormalized, detected.backend)
+        detectNormalized: ((LumaImage, RecoveryCancellation) -> GridBoundaries)? = null, outlinesFirst: Boolean = false): InitialGridEstimate? =
+        estimate(image, detected.boundaries, cancellation, trace, unverifiedFallback, boundedImport, detectNormalized, detected.backend, outlinesFirst)
 
     fun estimate(
         image: LumaImage,
@@ -16,8 +16,9 @@ internal object BrowserInitialGridEstimator {
         unverifiedFallback: Boolean = false, boundedImport: Boolean = false,
         detectNormalized: ((LumaImage, RecoveryCancellation) -> GridBoundaries)? = null,
         backend: GridDetectionBackend = GridDetectionBackend.UNKNOWN,
+        outlinesFirst: Boolean = false,
     ): InitialGridEstimate? = InitialGridEstimator.estimate(image, boundaries, cancellation, trace,
-        unverifiedFallback, if (boundedImport) InitialGridEstimator.importTripletDeadline() else null, detectNormalized)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = backend) else it }
+        unverifiedFallback, if (boundedImport) InitialGridEstimator.importTripletDeadline() else null, outlinesFirst, detectNormalized)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = backend) else it }
 
     fun normalizedBoundaries(local: LumaImage, stop: RecoveryCancellation): GridBoundaries {
         val pixels = LocalGridSearch.argbPixels(local, stop)

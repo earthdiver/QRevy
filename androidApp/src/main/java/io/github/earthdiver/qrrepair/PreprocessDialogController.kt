@@ -69,8 +69,8 @@ internal class PreprocessDialogController(
     private val restoredDraft: PreprocessEditorDraft? = null,
     private val savedCorrection: SavedCorrectionPreview? = null,
     private val detectGrid: (io.github.earthdiver.qrrepair.core.LumaImage, Bitmap, PreprocessSettings,
-        io.github.earthdiver.qrrepair.core.RecoveryCancellation) -> PreprocessGridDetection.Result? =
-        { image, bitmap, settings, stop -> PreprocessGridDetection.detect(image, bitmap, settings, stop) },
+        io.github.earthdiver.qrrepair.core.RecoveryCancellation, outlinesFirst: Boolean) -> PreprocessGridDetection.Result? =
+        { image, bitmap, settings, stop, outlinesFirst -> PreprocessGridDetection.detect(image, bitmap, settings, stop, outlinesFirst) },
 ) {
     fun show(initialPage: PreprocessPage = PreprocessPage.BASIC) = with(activity) {
         val preprocessSettings = restoredDraft?.settings ?: this@PreprocessDialogController.preprocessSettings
@@ -894,6 +894,10 @@ internal class PreprocessDialogController(
             clearVisible.visibility = if (overlay.visibleFinderRole != null) View.VISIBLE else View.GONE
         }
         refreshCornerControls()
+        val outlinesFirst = CheckBox(this).apply {
+            setText(R.string.finder_outlines_first)
+            isChecked = true
+        }
         fun estimateGrid() {
             val before = editor.captureSettings(controlSnapshot(), geometrySnapshot())
             val oldGeometry = editor.sample(controlSnapshot(), geometrySnapshot())?.geometry
@@ -901,6 +905,7 @@ internal class PreprocessDialogController(
                 Toast.makeText(this, ui("セルの読み取り完了後に再実行してください。", "Try again after cell sampling finishes."), Toast.LENGTH_LONG).show()
                 return
             }
+            val preferOutlines = outlinesFirst.isChecked
             val generation = finderSearchGeneration.incrementAndGet()
             val beforeEdits = cellEditState.copyForEditing()
             val edits = beforeEdits.copyForEditing()
@@ -922,7 +927,7 @@ internal class PreprocessDialogController(
                         finderSearchGeneration.get() != generation
                     }
                     stop.check()
-                    detectGrid(image, bitmap, before, stop)?.also { detected ->
+                    detectGrid(image, bitmap, before, stop, preferOutlines)?.also { detected ->
                         check(edits.remapToGrid(oldGeometry, detected.geometry,
                             if (detected.settings.logicalGridAssigned) QrCellRegions(detected.settings.version).codewordCoordinates
                             else emptySet(), stop)) { "Could not map the edit history to the estimated grid" }
@@ -1006,6 +1011,7 @@ internal class PreprocessDialogController(
             cornerControls = cornerControls,
             clearVisibleFinder = clearVisible,
             lmControls = lmControls,
+            outlinesFirst = outlinesFirst,
             automaticThresholds = thresholds.automaticThresholds,
             blackLabel = thresholds.blackLabel,
             blackSeekBar = thresholds.black,

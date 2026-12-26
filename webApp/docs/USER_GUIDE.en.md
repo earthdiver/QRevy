@@ -86,7 +86,7 @@ The repair settings are grouped under **Grid and orientation**, **Assign Finder 
 
 Use **＋** / **−** to zoom, **Pan/zoom** to move the image, and **Fit** to show the whole image. On a touch screen, you can also pinch and drag with two fingers.
 
-**Estimate grid automatically** estimates the grid again from the image. Check its result against the image.
+**Estimate grid automatically** estimates the grid again from the image. Check its result against the image. While **Prefer Finder outlines** below the button is on, which is the default, the grid from the outlines is tried first, and Finder roles are assigned with it. When the outlines give no grid, the usual methods are used. If the grid does not fit, turn it off and estimate again.
 
 **Changing the version clears cell edits**, so check it before editing cells. To choose a version manually, compare the overlaid Finder and timing-pattern guides with the image. Finder patterns are the three large squares near the corners; timing patterns are the rows of alternating black and white cells between them. When parts of the image are missing, the guides alone may not identify the version.
 

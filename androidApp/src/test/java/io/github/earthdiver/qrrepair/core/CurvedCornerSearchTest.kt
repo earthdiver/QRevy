@@ -72,6 +72,16 @@ class CurvedCornerSearchTest {
         }
     }
 
+    @Test fun theCandidateLimitLeavesOutNoMeasurement() {
+        for ((version, shift) in listOf(7 to PointD(-3.0, 1.0), 10 to PointD(-3.0, 1.0), 15 to PointD(-1.0, 3.5))) {
+            val label = "version=$version shift=$shift"
+            val image = render(version, shift); val base = base(version); val profile = profile(base)
+            val candidates = CurvedGridDetector(image, profile).candidates(base)
+            assertEquals(label, CurvedGridDetector(image, profile).candidates(base, Int.MAX_VALUE), candidates)
+            assertEquals(label, 0, candidates.minOf { geometryRankingUnknownCount(image, it, profile) { false } })
+        }
+    }
+
     /** Cells read as the opposite color; unknown cells are not counted. */
     private fun wrongCells(image: LumaImage, geometry: GridGeometry, profile: SamplingProfile): Int {
         val matrix = MatrixSampler(image, profile).sample(geometry).first; val code = encoded(geometry.version)

@@ -64,6 +64,7 @@ class PreprocessDialogControllerTest {
                            worker: Executor = Executor { it.run() },
                            savedCorrection: SavedCorrectionPreview? = null,
                            detector: ((LumaImage, Bitmap, PreprocessSettings, RecoveryCancellation) -> PreprocessGridDetection.Result?)? = null,
+                           outlinesFirst: (Boolean) -> Unit = {},
                            block: (AlertDialog, Host, BitmapUtils.Prepared, BitmapUtils.Prepared) -> Unit) = withTestAppLanguage(AppLanguage.JAPANESE) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup()
         activity.get().setTheme(style.theme)
@@ -76,7 +77,11 @@ class PreprocessDialogControllerTest {
             manualQuad = ImageQuad(PointD(20.0, 20.0), PointD(220.0, 20.0),
                 PointD(220.0, 220.0), PointD(20.0, 220.0))),
             source, working, savedCellEdits, worker, AtomicInteger(), RecoveryEngine(), host, savedCorrection = savedCorrection,
-            detectGrid = detector ?: { image, bitmap, previous, stop -> PreprocessGridDetection.detect(image, bitmap, previous, stop) }).show()
+            detectGrid = { image, bitmap, previous, stop, preferOutlines ->
+                outlinesFirst(preferOutlines)
+                if (detector != null) detector(image, bitmap, previous, stop)
+                else PreprocessGridDetection.detect(image, bitmap, previous, stop, preferOutlines)
+            }).show()
         shadowOf(Looper.getMainLooper()).idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         try { block(dialog, host, source, working) } finally {
@@ -114,6 +119,27 @@ class PreprocessDialogControllerTest {
             assertEquals(1, draft.settings.manualFinders.size)
             assertTrue(draft.cellEdits.undo().isNotEmpty())
             assertTrue(draft.cellEdits.edits.isEmpty())
+        }
+    }
+
+    @Test fun outlineOptionBelowTheEstimateButtonAppliesOnlyToThatButton() {
+        val requests = mutableListOf<Boolean>()
+        withDialog(detector = { _, _, _, _ -> null }, outlinesFirst = { requests += it }) { dialog, host, _, _ ->
+            val option = views(dialog.window!!.decorView).filterIsInstance<CheckBox>().single { it.text.toString() == "Finderの輪郭を優先" }
+            val button = views(dialog.window!!.decorView).filterIsInstance<Button>().single { it.text.toString() == "格子を自動推定" }
+            val column = button.parent as ViewGroup
+            assertEquals(column.indexOfChild(button) + 1, column.indexOfChild(option))
+            assertTrue((option.layoutParams as ViewGroup.MarginLayoutParams).marginStart > 0)
+            assertTrue(option.isChecked)
+            val before = requireNotNull(host.session).captureDraft().settings
+            click(dialog, "格子を自動推定")
+            option.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("The option alone must not estimate a grid", listOf(true), requests)
+            assertEquals(before, requireNotNull(host.session).captureDraft().settings)
+            click(dialog, "格子を自動推定")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(true, false), requests)
         }
     }
 

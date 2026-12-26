@@ -17,25 +17,44 @@ object InitialGridEstimator {
      * boundaries exist. [unverifiedFallback] permits editable, unassigned geometry as a fallback.
      * [tripletExpired] limits only a quick import's advance check of the original Finders.
      * The full search remains available when the fast routes fail.
+     * [outlinesFirst] prefers the unverified grid from Finder outlines to every other route that finds one.
      */
     fun estimate(image: LumaImage, detectedBoundaries: List<ImageQuad>,
         cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
         trace: GridEstimationTrace? = null, unverifiedFallback: Boolean = false,
-        tripletExpired: (() -> Boolean)? = null,
+        tripletExpired: (() -> Boolean)? = null, outlinesFirst: Boolean = false,
         detectNormalized: ((LumaImage, RecoveryCancellation) -> GridBoundaries)? = null): InitialGridEstimate? {
         cancellation.check()
         var partial: InitialGridEstimate? = null
         var localUnverified: InitialGridEstimate? = null
-        var multipleAdjustedBoundaries = false
+        val adjustedBoundaries = ArrayList<List<ImageQuad>>()
+        val contour by lazy {
+            if (!unverifiedFallback) null
+            else trace.measure("CONTOUR") { ContourGridSearch.find(image, detectedBoundaries, cancellation, trace) }
+        }
+        // Boundaries on the adjusted luminance can show another symbol that the original detection missed.
+        fun contourGrid(): InitialGridEstimate? = contour?.takeIf { grid ->
+            ContourGridSearch.encloses(grid.moduleCenterQuad, adjustedBoundaries.flatten()).also {
+                if (!it) trace?.record("CONTOUR_GRID", "rejected=ADJUSTED_BOUNDARY_ELSEWHERE") }
+        }
+        if (outlinesFirst && contour != null) {
+            if (detectNormalized != null && detectedBoundaries.isEmpty() && LocalGridSearch.supports(image))
+                for (binary in listOf(false, true)) {
+                    adjustedBoundaries += detectNormalized(LocalGridSearch.normalize(image, binary, cancellation), cancellation).boundaries
+                    cancellation.check()
+                }
+            contourGrid()?.let { return it }
+        }
         fun additionalGrid(): InitialGridEstimate? {
             if (detectedBoundaries.isNotEmpty() || !LocalGridSearch.supports(image)) return null
             cancellation.check()
             if (detectNormalized != null) {
                 LocalGridSearch.estimate(image, cancellation, trace,
                     unverified = if (unverifiedFallback) ({ localUnverified = it }) else null,
-                    onMultipleBoundaries = { multipleAdjustedBoundaries = true }, detect = detectNormalized)?.let { return it }
+                    onBoundaries = { adjustedBoundaries += it }, detect = detectNormalized)?.let { return it }
             }
-            if (unverifiedFallback && !multipleAdjustedBoundaries) {
+            contourGrid()?.let { return it }
+            if (unverifiedFallback && adjustedBoundaries.none { it.size > 1 }) {
                 cancellation.check()
                 partial = trace.measure("PARTIAL_FINDERS") { PartialFinderSearch(image, cancellation).estimate(trace) }
             }
@@ -66,6 +85,8 @@ object InitialGridEstimator {
         val native = nativeEstimate(image, detectedBoundaries, finders, cancellation, trace, unverified,
             blurred = if (unverifiedFallback && detectedBoundaries.size == 1) ({ blurred = it }) else null)
         native.estimate?.let { return it }
+        // Outlines take a fraction of the symbol-window search, which a bounded import may not finish.
+        if (tripletExpired != null) contourGrid()?.let { return it }
         // Raw detections count symbols only after image evidence establishes their identity.
         val boundaries = if (native.symbols.isNotEmpty() || native.duplicates) detectedBoundaries.take(1) else detectedBoundaries
         val accepts: (InitialGridEstimate) -> Boolean = { estimate ->
@@ -84,7 +105,7 @@ object InitialGridEstimator {
         if (unverified == null) return null
         // Blur can explain damaged timing, but must not suppress verified routes or settle a
         // conflict between their proposals. Use it only when no ordinary proposal is available.
-        return unverified.select(boundaries.size, accepts, localUnverified ?: partial ?: blurred, trace)
+        return unverified.select(boundaries.size, accepts, localUnverified ?: partial ?: contourGrid() ?: blurred, trace)
     }
 
     /**

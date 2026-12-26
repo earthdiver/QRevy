@@ -63,6 +63,39 @@ class QuickAutoRecoveryTest {
         untouched(missing)
     }
 
+    @Test fun aCorrectedReadingOfTheSameGridPrecedesTheCostlierCorrections() {
+        val payload = "CONTRAST FIRST"
+        val code = Encoder.encode(payload, ErrorCorrectionLevel.M, mapOf(EncodeHintType.QR_VERSION to 3)).matrix
+        val n = code.width; val pitch = 8; val size = (n + 8) * pitch
+        fun image(slope: Int) = LumaImage(size, size, IntArray(size * size) { i ->
+            val x = i % size / pitch - 4; val y = i / size / pitch - 4
+            val dark = x in 0 until n && y in 0 until n && code[x, y].toInt() == 1
+            (if (dark) 15 else 90) + slope * (i % size) / size
+        })
+        val first = 4 * pitch + (pitch - 1) / 2.0; val last = first + (n - 1) * pitch
+        val grid = InitialGridEstimate(3, ImageQuad(PointD(first, first), PointD(last, first), PointD(last, last), PointD(first, last)),
+            InitialGridSource.THREE_FINDER, validation = GridValidation.UNVERIFIED)
+        val settings = PreprocessSettings(photographicSource = true, automaticThresholds = true).withInitialGrid(grid)
+        fun run(image: LumaImage, settings: PreprocessSettings): Pair<QuickAutoRecoveryResult, String> {
+            val trace = AutomaticScanTrace()
+            return QuickAutoRecovery().run(image, settings, AutomaticScanBudget(clockMillis = { 0L }, trace = trace)) to trace.report()
+        }
+        val uneven = image(165); val pixels = uneven.pixels.copyOf()
+        val (result, report) = run(uneven, settings)
+        assertEquals(payload, result.selected?.text)
+        assertTrue(report, "CONTRAST_FIRST: END selected=true" in report)
+        assertFalse("No costlier correction may run before it", "CURVE_GENERATION" in report)
+        // Detailed repair must be able to reproduce the reading, on the same grid.
+        assertEquals(grid.moduleCenterQuad, result.contrastGrid?.moduleCenterQuad)
+        assertEquals(GridPreprocessing.LOCAL_CONTRAST, result.contrastGrid?.preprocessing)
+        val reading = result.recovery.entries.single { it.candidate.identity() == result.selected?.identity() }.profile!!.settings
+        assertTrue(reading.localContrastSampling && reading.decideShiftSensitiveCells)
+        assertArrayEquals(pixels, uneven.pixels)
+        // An even image is read directly, and an already corrected one is not corrected twice.
+        assertFalse("CONTRAST_FIRST" in run(image(0), settings).second)
+        assertFalse("CONTRAST_FIRST" in run(uneven, settings.copy(localContrastSampling = true)).second)
+    }
+
     @Test fun aHalfSizeCopyIsTriedOnlyWithoutASelectionAndReturnsOriginalCoordinates() {
         val payload = "HALF SIZE COPY"
         val code = Encoder.encode(payload, ErrorCorrectionLevel.M).matrix
@@ -230,19 +263,24 @@ class QuickAutoRecoveryTest {
             if (x !in 0 until n || y !in 0 until n) 245 else if ((code[x, y].toInt() == 1) != timing) 12 else 245
         })
         assertNull(InitialGridEstimator.estimate(image, emptyList()))
-        val estimate = requireNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true))
-        assertNotNull(estimate.unverifiedTimingMismatch)
-        val settings = PreprocessSettings(automaticThresholds = true, photographicSource = true)
+        fun settings(estimate: InitialGridEstimate) = PreprocessSettings(automaticThresholds = true, photographicSource = true)
             .withInitialGrid(estimate).withInitialErrorLimits()
-        assertTrue(settings.unverifiedInitialGrid)
-        val trace = AutomaticScanTrace()
-        val result = QuickAutoRecovery().run(image, settings, AutomaticScanBudget(clockMillis = { 0L }, trace = trace))
-        assertEquals(payload, result.selected?.text)
-        assertTrue(result.unverifiedInitialGrid)
-        assertTrue(result.diagnosticReport!!, result.diagnosticReport!!.contains("INITIAL_GRID: UNVERIFIED reason=TIMING_PATTERN"))
+        // Without a detected boundary, Finder outlines give the grid. With one, the timing search does.
+        val outlines = requireNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true))
+        assertNull(outlines.unverifiedTimingMismatch)
+        val estimate = requireNotNull(InitialGridEstimator.estimate(image, listOf(outlines.moduleCenterQuad), unverifiedFallback = true))
+        assertNotNull(estimate.unverifiedTimingMismatch)
+        for ((grid, reason) in listOf(outlines to "THREE_FINDER", estimate to "TIMING_PATTERN")) {
+            assertTrue(settings(grid).unverifiedInitialGrid)
+            val trace = AutomaticScanTrace()
+            val result = QuickAutoRecovery().run(image, settings(grid), AutomaticScanBudget(clockMillis = { 0L }, trace = trace))
+            assertEquals(payload, result.selected?.text)
+            assertTrue(result.unverifiedInitialGrid)
+            assertTrue(result.diagnosticReport!!, result.diagnosticReport!!.contains("INITIAL_GRID: UNVERIFIED reason=$reason"))
+        }
         // A verified grid is not labelled, and a missing grid has nothing to label.
-        assertFalse(settings.withInitialGrid(estimate.copy(unverifiedTimingMismatch = null, validation = GridValidation.VERIFIED)).unverifiedInitialGrid)
-        assertFalse(QuickAutoRecovery().run(image, settings.withInitialGrid(null), AutomaticScanBudget(clockMillis = { 0L }))
+        assertFalse(settings(estimate).withInitialGrid(estimate.copy(unverifiedTimingMismatch = null, validation = GridValidation.VERIFIED)).unverifiedInitialGrid)
+        assertFalse(QuickAutoRecovery().run(image, settings(estimate).withInitialGrid(null), AutomaticScanBudget(clockMillis = { 0L }))
             .unverifiedInitialGrid)
     }
 

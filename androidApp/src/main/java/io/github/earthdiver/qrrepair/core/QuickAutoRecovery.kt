@@ -250,6 +250,27 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         return keepOriginal()
     }
 
+    /** One plain reading of locally corrected pixels on the same grid, before costlier corrections of the original. */
+    private fun firstContrastReading(image: LumaImage, settings: PreprocessSettings, budget: AutomaticScanBudget): QuickAutoRecoveryResult? {
+        val grid = settings.initialGridEstimate ?: return null
+        if (settings.localContrastSampling || !LocalGridSearch.supports(image) || budget.stopped() ||
+            settings.preRecoveryEdits.isNotEmpty() || settings.preRecoveryPrioritySearch.isNotEmpty()) return null
+        val corrected = try { LocalGridSearch.normalize(image, false, RecoveryCancellation { budget.stopped() }) }
+            catch (_: RecoveryCancelledException) { return null }
+        val histogram = IntArray(256)
+        for (value in corrected.pixels) histogram[value]++
+        val tones = InitialThresholdEstimator.estimateLuminanceHistogram(histogram)
+        val trial = settings.withInitialGrid(grid.copy(preprocessing = GridPreprocessing.LOCAL_CONTRAST))
+            .copy(blackMax = tones?.blackMax ?: 96, whiteMin = tones?.whiteMin ?: 160,
+                provisionalBlackMax = tones?.blackMax ?: 96, provisionalWhiteMin = tones?.whiteMin ?: 160,
+                unknownColorClusters = emptyList(), lmCorrectionEnabled = settings.lmCorrectionEnabled,
+                decideShiftSensitiveCells = true, localContrastSampling = true).withInitialErrorLimits()
+        budget.trace?.event("CONTRAST_FIRST", "START")
+        val result = runInternal(corrected, trial, budget, textMatrix = false, blurImage = image, firstReadingsOnly = true)
+        budget.trace?.event("CONTRAST_FIRST", "END selected=${result.selected != null}")
+        return result.takeIf { it.selected != null }?.copy(contrastGrid = trial.initialGridEstimate)
+    }
+
     /**
      * After an unsuccessful pass, repeats grid estimation and repair on a half-size copy. Selection
      * rules are unchanged, and a selected result is returned in the original image's coordinates.
@@ -317,7 +338,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
 
     private fun runInternal(image: LumaImage, settings: PreprocessSettings,
         budget: AutomaticScanBudget, textMatrix: Boolean, textPriority: Set<Coord> = emptySet(),
-        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null, blurImage: LumaImage? = null): QuickAutoRecoveryResult {
+        onPartialResult: ((AutoRecoveryResult) -> Unit)? = null, blurImage: LumaImage? = null,
+        firstReadingsOnly: Boolean = false): QuickAutoRecoveryResult {
         require(blurImage == null || (blurImage.width == image.width && blurImage.height == image.height))
         // Quick automatic repair is an import operation, never a way around existing manual constraints.
         require(settings.preRecoveryEdits.isEmpty() && settings.preRecoveryPrioritySearch.isEmpty())
@@ -645,15 +667,19 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             trace?.event("ORIENTATIONS", "END ranked=${seeds.map { "${it.first}/${it.third.inverted}/${it.second.quickScore}" }}")
             // The image-ranked orientations get correction time before unrelated rotations
             // and payload assumptions can spend the shared allowance.
-            for ((_, hypothesis, profile) in seeds.take(2)) {
+            for ((order, seed) in seeds.take(2).withIndex()) {
+                val (_, hypothesis, profile) = seed
                 if (budget.stopped()) break
                 val input = sample(hypothesis, profile)
                 sampled += input
                 sampled.sortBy { it.hypothesis.quickScore }
                 if (sampled.size > 2) sampled.removeAt(sampled.lastIndex)
                 earlyTrial(input)?.let { return it }
+                if (firstReadingsOnly) continue
+                if (order == 0 && !textMatrix) firstContrastReading(image, settings, budget)?.let { return it }
                 blurTrial(input)?.let { return it }
             }
+            if (firstReadingsOnly) return result()
             // Correct the image before trying additional payload assumptions. Stream useful
             // curved mappings and keep only two sampled candidates for later extended trials.
             for (input in sampled.sortedBy { it.hypothesis.quickScore }.take(2)) {

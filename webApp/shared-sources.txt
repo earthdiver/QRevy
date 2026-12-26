@@ -20,7 +20,6 @@ androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CombinationSearchSum
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CompletedProductFrontier.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/ConventionalRsDiagnostic.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CurvedCornerSearch.kt
-androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CurvedFinderContours.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/CurvedGridDetector.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/DetailedGeometrySequence.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/core/DragMath.kt
@@ -95,6 +94,9 @@ androidApp/src/main/java/io/github/earthdiver/qrrepair/session/RecoverySessionCo
 androidApp/src/main/java/io/github/earthdiver/qrrepair/session/RecoverySessionPayloadCodec.kt
 androidApp/src/main/java/io/github/earthdiver/qrrepair/ui/CodewordOverlay.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/BlurAwareReadout.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/BlurredFinderFit.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/ContourGridSearch.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CurvedFinderContours.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CurvedGridInverse.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/FinderCornerFit.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/FinderDetector.kt

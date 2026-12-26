@@ -45,6 +45,23 @@ for(const language of ['ja','en'])test(`narrow editor remains usable in ${langua
  await page.setViewportSize({width:640,height:360});await page.locator('#prioritySettings').click();await expect(page.locator('#priorityLimit')).toBeVisible();await page.locator('#closePriority').click();
 });
 
+for(const language of ['ja','en'])test(`the Finder outline option below grid detection applies only to that button in ${language}`,async({page})=>{
+ await page.setViewportSize({width:320,height:700});
+ await page.addInitScript(language=>{
+  localStorage.setItem('qrevy-language',language);
+  const Original=Worker;window.Worker=class extends Original{postMessage(data,...rest){if(data?.request?.action==='detect')(window.detections??=[]).push(!!data.request.outlinesFirst);return super.postMessage(data,...rest);}};
+ },language);
+ await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();await expect(page.locator('#outlinesFirstControl')).toBeHidden();
+ await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
+ const option=page.locator('#outlinesFirst'),button=page.locator('#detect');
+ await expect(option).toBeChecked();await expect(page.locator('#outlinesFirstControl')).toHaveText(language==='ja'?'Finderの輪郭を優先':'Prefer Finder outlines');
+ const outer=await button.boundingBox(),inner=await page.locator('#outlinesFirstControl').boundingBox();expect(inner.y).toBeGreaterThanOrEqual(outer.y+outer.height);expect(inner.x).toBeGreaterThan(outer.x);
+ const before=await page.evaluate(()=>(window.detections||[]).length);
+ await button.click();await expect.poll(()=>page.evaluate(()=>window.detections.length)).toBe(before+1);await expect(page.locator('#recover')).toBeEnabled();
+ await option.uncheck();await button.click();await expect.poll(()=>page.evaluate(()=>window.detections.length)).toBe(before+2);await expect(page.locator('#recover')).toBeEnabled();
+ expect(await page.evaluate(()=>window.detections.slice(-2))).toEqual([true,false]);expect(await page.evaluate(()=>window.detections.slice(0,-2).some(Boolean))).toBe(false);
+});
+
 for(const language of ['ja','en'])test(`basic settings order and mobile controls in ${language}`,async({page},info)=>{
  await page.setViewportSize({width:320,height:700});
  await page.addInitScript(language=>localStorage.setItem('qrevy-language',language),language);
@@ -52,7 +69,7 @@ for(const language of ['ja','en'])test(`basic settings order and mobile controls
  await expect(page.locator('#demo,#orientation,#rotate,#clearFinders')).toHaveCount(0);
  await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
  const order=await page.locator('#basicGeometry').evaluate(el=>[...el.children].map(child=>child.id).filter(Boolean));
- expect(order).toEqual(['versionControl','mirrorControl','detect','fineCorners','perspectiveControls']);
+ expect(order).toEqual(['versionControl','mirrorControl','detect','outlinesFirstControl','fineCorners','perspectiveControls']);
  await expect(page.locator('#mirror')).toHaveAttribute('type','checkbox');await expect(page.locator('#mirror')).not.toBeChecked();
  await expect(page.locator('#finderRoles button')).toHaveCount(4);
  const black=await page.locator('#black').boundingBox(),white=await page.locator('#whiteRange').boundingBox();expect(white.y).toBeGreaterThan(black.y+black.height);

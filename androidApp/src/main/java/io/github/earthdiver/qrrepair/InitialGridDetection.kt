@@ -11,16 +11,17 @@ import io.github.earthdiver.qrrepair.core.*
 internal object InitialGridDetection {
     /** [bitmap] and [image] are the same adjusted pixels. */
     fun estimate(bitmap: Bitmap, image: LumaImage, cancellation: RecoveryCancellation,
-        trace: GridEstimationTrace? = null, unverifiedFallback: Boolean = false): InitialGridEstimate? {
+        trace: GridEstimationTrace? = null, unverifiedFallback: Boolean = false, outlinesFirst: Boolean = false): InitialGridEstimate? {
         val detected = ZxingCppGridDetector.detectWithBackend(bitmap, image, cancellation)
-        return estimate(image, detected.boundaries, cancellation, trace, unverifiedFallback, detected.backend)
+        return estimate(image, detected.boundaries, cancellation, trace, unverifiedFallback, detected.backend, outlinesFirst = outlinesFirst)
     }
 
     fun estimate(image: LumaImage, boundaries: List<ImageQuad>,
         cancellation: RecoveryCancellation, trace: GridEstimationTrace?, unverifiedFallback: Boolean = false,
-        backend: GridDetectionBackend = GridDetectionBackend.UNKNOWN, boundedImport: Boolean = false): InitialGridEstimate? =
+        backend: GridDetectionBackend = GridDetectionBackend.UNKNOWN, boundedImport: Boolean = false,
+        outlinesFirst: Boolean = false): InitialGridEstimate? =
         InitialGridEstimator.estimate(image, boundaries, cancellation, trace, unverifiedFallback,
-            if (boundedImport) InitialGridEstimator.importTripletDeadline() else null, ::normalizedBoundaries)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = backend) else it }
+            if (boundedImport) InitialGridEstimator.importTripletDeadline() else null, outlinesFirst, ::normalizedBoundaries)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = backend) else it }
 
     /** Fresh tones and grid for a reduced copy, as for a new import of it; null without a grid. */
     fun reducedCopySettings(copy: LumaImage, settings: PreprocessSettings, stop: RecoveryCancellation,

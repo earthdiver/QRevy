@@ -45,6 +45,7 @@ internal class PreRecoveryBasicSettingsPage(
     cornerControls: View? = null,
     clearVisibleFinder: View? = null,
     lmControls: View? = null,
+    outlinesFirst: CheckBox? = null,
     private val actions: BasicSettingsPageActions,
 ) {
     private val nudgeSteps = listOf(.05, .10, .25, .50, 1.0)
@@ -61,6 +62,11 @@ internal class PreRecoveryBasicSettingsPage(
             addView(buttonFactory(context.getString(R.string.details), actions.openDetails))
             addSettingsItem(versionButton, 6)
             addSettingsItem(buttonFactory(context.getString(R.string.estimate_grid), actions.estimateGrid), 4)
+            // Indented under the button, because it changes only what the button does.
+            outlinesFirst?.let {
+                addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    .apply { marginStart = dp(24) })
+            }
             addSettingsItem(compactRow(arrayOf(
                 buttonFactory(context.getString(R.string.apply_perspective), actions.applyPerspectiveCorrection),
                 buttonFactory(context.getString(R.string.clear_perspective), actions.clearPerspectiveCorrection),

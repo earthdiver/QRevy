@@ -11,7 +11,7 @@ internal class CurvedGridDetector(
     private val profile: SamplingProfile,
     private val cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
     private val stopRequested: () -> Boolean = { false },
-    maxContourWorkingBytes: Long = minOf(CurvedFinderContours.DEFAULT_WORKING_BYTES,
+    private val maxContourWorkingBytes: Long = minOf(CurvedFinderContours.DEFAULT_WORKING_BYTES,
         RecoveryMemoryPolicy.current().workingBytes),
     private val cachePatternSamples: Boolean = true,
 ) {
@@ -22,7 +22,8 @@ internal class CurvedGridDetector(
     private data class Match(val point: PointD, val dx: Double, val dy: Double, val score: Double)
 
     private val contours = CurvedFinderContours(image, profile.inverted, maxContourWorkingBytes, stopped = ::stopped)
-    val contourMemoryLimited: Boolean get() = contours.memoryLimited
+    private var outlineMemoryLimited = false
+    val contourMemoryLimited: Boolean get() = contours.memoryLimited || outlineMemoryLimited
 
     fun candidates(base: GridGeometry, maxCandidates: Int = MAX_CANDIDATES): List<GridGeometry> {
         return detailedCandidates(base, maxCandidates).toList()
@@ -41,17 +42,24 @@ internal class CurvedGridDetector(
     private fun candidateSequence(base: GridGeometry, patchesFirst: Boolean): Sequence<GridGeometry> = sequence {
         if (base.warp != null || stopped()) return@sequence
         val references = cornerReferences(image, base, profile, ::stopped)
+        val last = (base.dimension - 1).toDouble()
         if (patchesFirst) yieldAll(patchCandidates(base, references, preferredFirst = true))
         if (stopped()) return@sequence
         val contourSeeds = if (patchesFirst) contours.progressiveSeeds(base) else contours.seeds(base).asSequence()
         for (seed in contourSeeds.take(2)) {
-            val last = (base.dimension - 1).toDouble()
             val anchors = seed.points.map { p -> WarpLandmark(
                 PointD(p.module.x / last, p.module.y / last), p.image - seed.base.moduleToImage(p.module.x, p.module.y)) }
             yieldAll(refine(seed.base, anchors, references, centerAlignment = true, preferredFirst = patchesFirst))
             if (stopped()) return@sequence
         }
         if (!patchesFirst) yieldAll(patchCandidates(base, references))
+        if (stopped()) return@sequence
+        // Outlines measured again on the original pixels often give the best grid, and small crops may have no other.
+        val outlines = ContourGridSearch(image, profile.inverted, maxContourWorkingBytes, ::stopped)
+        val anchors = outlines.finderCorners(base)?.map { p ->
+            WarpLandmark(PointD(p.module.x / last, p.module.y / last), p.image - base.moduleToImage(p.module.x, p.module.y)) }
+        outlineMemoryLimited = outlines.memoryLimited
+        if (anchors != null) yieldAll(refine(base, anchors, references, centerAlignment = true, preferredFirst = patchesFirst))
     }
 
     private fun patchCandidates(base: GridGeometry, references: Map<Int, PointD>, preferredFirst: Boolean = false): Sequence<GridGeometry> = sequence {
@@ -361,8 +369,8 @@ internal class CurvedGridDetector(
     }
 
     companion object {
-        /** Four measured grids and at most two with a searched corner, from two contour seeds and the local patches. */
-        const val MAX_CANDIDATES = 18
+        /** Four measured grids and at most two with a searched corner, from two contour seeds, the local patches and the outlines. */
+        const val MAX_CANDIDATES = 24
         private val BOTTOM_RIGHT = PointD(1.0, 1.0)
         private const val MAX_UNKNOWN_SHARE = .02
         private const val MAX_UNKNOWN_SHARE_WITHOUT_ALIGNMENT = .08

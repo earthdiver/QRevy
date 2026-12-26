@@ -87,9 +87,18 @@ Quick automatic repair, detailed analysis and **Estimate grid automatically** lo
 
 Quick repair tries these routes before the more expensive search for a symbol window. Independent editor and crop estimates try the original spacing and Finder routes first.
 
+Without a verified grid, the app also builds one from the **Finder outlines**. This helps with photos of curved or strongly tilted codes, where no flat grid passes the timing-pattern check.
+
+1. Search for nested dark/light/dark squares under several binarizations, and measure their outer corners again on the original image.
+2. For each arrangement of three squares, build a curved grid through their twelve corners and read the timing patterns along it. Only arrangements in which black and white clearly alternate are used. From version 7, two agreeing version information blocks are also sufficient evidence.
+3. If no arrangement is reliable, assume that blur has shifted the outlines: fit the brightness of a blurred Finder to the image and solve for its position, shape and blur together. If this confirms only two Finders, search again for the third among rounder outlines.
+4. Use the alignment patterns, when found, to settle the four corners.
+
+This grid is unverified, but the arrangement of the three outlines shows its orientation, so it carries the Finder roles and the polarity. It is not used when a different grid scores similarly, or when the outlines of another symbol, including one with inverted colors, or a detected boundary lie elsewhere, and it never sets the automatic crop. Boundaries are also looked for on locally adjusted luminance. Quick repair tries it before the symbol-window search and before the partial Finder rings of step 4. In the settings, **Estimate grid automatically** uses it before every other method while **Prefer Finder outlines** is ON, which is the default.
+
 Initial sampling uses the original image. If a fresh quick import or the 20-second extended retry selects no candidate, it can spend the remaining repair time estimating a grid and sampling cells on a locally contrast-adjusted image. See [Image correction and trial order](#image-correction-and-trial-order) for the procedure and selection checks. It cannot change the editable image or consume a separate extension. A manual extension starts from the original image and its saved settings. The recorded origin distinguishes the grid method, reader and preprocessing. Editing corners or changing version invalidates the original verification.
 
-If verified routes fail, quick automatic repair and detailed analysis can both use an **unverified grid** as a starting point. A boundary or three Finders can supply a grid with up to 35% timing mismatch. If none is available, two Finders with supporting timing and alignment or separator evidence can also supply a proposal. Near ties between different grids and multiple ungrouped boundaries prevent selection. When the only ZXing-C++ boundary passes the Finder and separator checks but its timing pattern does not (up to 45% mismatch), and strong blur explains its Finder, separator and timing patterns (a Gaussian blur of at least σ 0.4 modules or a shake of at least 1.0 module, with a residual ratio below 0.75; see [Blur correction](#blur-correction)), it is retained as a last-resort unverified grid. The remaining verified routes still run; the blur proposal is used only when no ordinary proposal remains and does not resolve ambiguity between other grids. Blur turns alternating timing modules gray. Unverified proposals do not assign Finder roles or polarity, never set the automatic crop, and do not relax any repair checks. Detailed analysis retains the proposed version and adjustable corners, including after a quick repair or retry. Confirm the orientation before repairing.
+If verified routes fail, quick automatic repair and detailed analysis can both use an **unverified grid** as a starting point. A boundary or three Finders can supply a grid with up to 35% timing mismatch. If none is available, two Finders with supporting timing and alignment or separator evidence can also supply a proposal. Near ties between different grids and multiple ungrouped boundaries prevent selection. When the only ZXing-C++ boundary passes the Finder and separator checks but its timing pattern does not (up to 45% mismatch), and strong blur explains its Finder, separator and timing patterns (a Gaussian blur of at least σ 0.4 modules or a shake of at least 1.0 module, with a residual ratio below 0.75; see [Blur correction](#blur-correction)), it is retained as a last-resort unverified grid. The remaining verified routes still run; the blur proposal is used only when no ordinary proposal remains and does not resolve ambiguity between other grids. Blur turns alternating timing modules gray. Unverified proposals, except those from Finder outlines, do not assign Finder roles or polarity, never set the automatic crop, and do not relax any repair checks. Detailed analysis retains the proposed version and adjustable corners, including after a quick repair or retry. Confirm the orientation before repairing.
 
 Ordinary grid candidates use a projective transformation to map the four corners to cell positions in the image. This models a flat surface viewed at an angle. The optional distortion candidates described below add non-rigid displacement for curved surfaces.
 
@@ -153,17 +162,17 @@ A wrong corner can also lower the number of unknown cells. A new corner is there
 
 A bottom-right corner placed by hand is one more landmark, used from step 2 onward with the same strength as the Finder landmarks. The same applies to a corner placed by hand whose Finder cannot be measured. Local template matching normally needs all three Finders. With such a corner, if at least three local measurements of its Finder are usable, they are combined with the placed corner; otherwise they are discarded and the placed corner alone stands in for that Finder.
 
-Retain candidates from each stage for comparison, and reject maps that fold over or have excessive displacement or local stretching. Local Finder-template matching also supplies candidates. If contour extraction reaches its memory limit, the app reports that part of correction search is unfinished and continues local pattern matching and ordinary repair.
+Retain candidates from each stage for comparison, and reject maps that fold over or have excessive displacement or local stretching. Local Finder-template matching also supplies candidates. The twelve points from the search for [Finder outlines](#initial-grid-estimation-and-sampling-refinements) give further candidates. Dirt or a fold can distort an outline, so its square is used only if it also shows the light and dark pattern of a Finder. If contour extraction reaches its memory limit, the app reports that part of correction search is unfinished and continues local pattern matching and ordinary repair.
 
 #### Preview selection and detailed-analysis search
 
-The settings screen computes up to eighteen correction candidates from the selected reference grid and prioritizes them by the number of image-derived unknown cells in data/error-correction codewords, timing patterns, and format information. Finder patterns, separators, alignment patterns, version information, and remainder bits are excluded. Manual edits do not affect this count. Timing-pattern agreement and other image checks break ties.
+The settings screen computes up to 24 correction candidates from the selected reference grid and prioritizes them by the number of image-derived unknown cells in data/error-correction codewords, timing patterns, and format information. Finder patterns, separators, alignment patterns, version information, and remainder bits are excluded. Manual edits do not affect this count. Timing-pattern agreement and other image checks break ties.
 
 The reference is the selected LM-corrected grid, or the specified four-corner grid when LM correction is off. Grid lines, cell values, cell selection, and repair share the selected candidate. The corner handles edit the underlying grid before distortion correction; landmarks are measured again when the adjustment finishes. The selected candidate is also saved in the session.
 
 With “Automatically fine-tune sampling position” enabled, repair attempts recovery in this order: the selected preview grid, the LM-fitted grid, and the specified grid with its neighborhood/alignment corrections. Grids that have not been selected or generated are skipped.
 
-With distortion correction enabled, it selects up to four ordinary grids based on agreement with the timing pattern and other image checks. It applies correction first to the LM-fitted grid, if available, and then to each selected ordinary grid. Each grid serves as the reference for generating up to eighteen correction candidates, for a total of at most 90 additional candidates per polarity (72 when no LM-fitted grid is available).
+With distortion correction enabled, it selects up to four ordinary grids based on agreement with the timing pattern and other image checks. It applies correction first to the LM-fitted grid, if available, and then to each selected ordinary grid. Each grid serves as the reference for generating up to 24 correction candidates, for a total of at most 120 additional candidates per polarity (96 when no LM-fitted grid is available).
 
 #### Joint LM and curvature optimization
 
@@ -590,21 +599,22 @@ Each promising grid is tried in this order:
 
 1. If the format is unconfirmed, a zero-error trial checks the format.
 2. Decode with conventional RS and bit constraints, without assumptions. Grids with more than half their cells unknown defer this decoding.
-3. Apply LM correction and try the corrected grid without assumptions. If the initial grid has more than half its cells unknown, curved correction comes first.
-4. Generate curved candidates progressively and decode them while keeping the two grids with the fewest unknown cells. Try Finder/alignment correction, timing-pattern refinement, then Finder-only correction; search contours at other resolutions only when needed.
-5. Decode the kept grids, the LM-corrected grid and the initial grid with UTF-8 and single-segment assumptions added.
-6. On the same grids, add image-derived temporary erasures and list decoding without tentative assignments.
+3. For the first grid tried, repeat steps 1 and 2 once on the same grid with cells from a locally contrast-adjusted image. A candidate confirmed here opens detailed analysis with the same settings as in stage 4.
+4. Apply LM correction and try the corrected grid without assumptions. If the initial grid has more than half its cells unknown, curved correction comes first.
+5. Generate curved candidates progressively and decode them while keeping the two grids with the fewest unknown cells. Try Finder/alignment correction, timing-pattern refinement, then Finder-only correction; search contours at other resolutions only when needed.
+6. Decode the kept grids, the LM-corrected grid and the initial grid with UTF-8 and single-segment assumptions added.
+7. On the same grids, add image-derived temporary erasures and list decoding without tentative assignments.
 
 Each trial may continue until the time allowance of its stage ends or the user cancels. In the first repair after importing an image (stages 3 to 5), however, the following decodings have a work limit, because they rarely succeed and take long. This leaves time for the other corrections.
 
 - Decoding of readings with more than half of the cells unknown.
-- Trials in step 6 that add the UTF-8 or single-segment assumption.
+- Trials in step 7 that add the UTF-8 or single-segment assumption.
 
 The limit is a number of progress checks during decoding: 2,000, or 500 times the version if that is larger. It limits the amount of work, not the time, so the stopping point does not depend on the speed of the device. Retries and TXT matrices have no such limit.
 
 A decoding stopped by this limit is never reported as a success, but its candidates are kept. When blur correction reads the cells with several thresholds, the limit no longer applies once one of those readings has a candidate, so that a contradiction is not missed. If an earlier one was stopped, a candidate found after it is not reported as a success either. If a decoding was stopped and nothing is confirmed, the 20-second retry is offered.
 
-Blurred images also get a blur-corrected reading ([Blur correction](#blur-correction)). It is tried on each of the two highest-ranked orientations after step 2, on the LM-corrected grid in step 3, and on each remaining orientation after its decoding. First, the blur shape is estimated on fixed patterns. The reading follows only when all of the following hold:
+Blurred images also get a blur-corrected reading ([Blur correction](#blur-correction)). It is tried on each of the two highest-ranked orientations after step 2 (step 3 for the first grid), on the LM-corrected grid in step 4, and on each remaining orientation after its decoding. First, the blur shape is estimated on fixed patterns. The reading follows only when all of the following hold:
 
 - The blur is at least σ 0.25 modules for a Gaussian, or at least 0.7 modules for motion.
 - It explains the fixed patterns better than a sharp image: the residual ratio is below 0.95.

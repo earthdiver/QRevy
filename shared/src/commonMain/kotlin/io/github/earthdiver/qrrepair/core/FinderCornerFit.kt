@@ -25,7 +25,7 @@ internal object FinderCornerFit {
             val center = try { g.moduleToImage(o.x + 3, o.y + 3) } catch (_: Exception) { return null }
             val predicted = try { module.map { g.moduleToImage(it.x, it.y) } } catch (_: Exception) { return null }
             modulePoints += module
-            imagePoints += corners(image, center, predicted) ?: return null
+            imagePoints += corners(center, predicted) { x, y -> sample(image, x, y) } ?: return null
         }
         val h = leastSquares(modulePoints, imagePoints) ?: return null
         val last = d - .5
@@ -46,10 +46,10 @@ internal object FinderCornerFit {
      * Corners of one Finder's outer square. Rays from the dark core toward each predicted side cross
      * the light ring and the dark outer ring; the second dark-to-light transition is the outer edge.
      * Lines fitted to each side intersect at the corners. The predicted sides only aim the rays, so
-     * the measured square may differ from them under perspective.
+     * the measured square may differ from them under perspective. [sample] gives dark-on-light brightness, or null outside the image.
      */
-    private fun corners(image: LumaImage, center: PointD, predicted: List<PointD>): List<PointD>? {
-        val dark = sample(image, center.x, center.y) ?: return null
+    fun corners(center: PointD, predicted: List<PointD>, sample: (Double, Double) -> Double?): List<PointD>? {
+        val dark = sample(center.x, center.y) ?: return null
         val lines = ArrayList<DoubleArray>(4)
         for (side in 0 until 4) {
             val a = predicted[side]; val b = predicted[(side + 1) % 4]
@@ -62,7 +62,7 @@ internal object FinderCornerFit {
                 var light = dark
                 var t = .4 * len
                 while (t <= 1.6 * len) {
-                    sample(image, center.x + ux * t, center.y + uy * t)?.let { if (it > light) light = it }
+                    sample(center.x + ux * t, center.y + uy * t)?.let { if (it > light) light = it }
                     t += .5
                 }
                 if (light - dark < 30) continue
@@ -70,7 +70,7 @@ internal object FinderCornerFit {
                 var position = 0.0; var previous = dark; var crossings = 0; var found: Double? = null
                 while (position < 2.5 * len) {
                     val next = position + .25
-                    val value = sample(image, center.x + ux * next, center.y + uy * next) ?: break
+                    val value = sample(center.x + ux * next, center.y + uy * next) ?: break
                     if (previous < threshold && value >= threshold && ++crossings == 2) {
                         found = position + .25 * (threshold - previous) / (value - previous).coerceAtLeast(1e-9)
                         break
@@ -105,7 +105,7 @@ internal object FinderCornerFit {
     }
 
     /** Least-squares homography (h33 = 1) over normalized coordinates. */
-    private fun leastSquares(src: List<PointD>, dst: List<PointD>): Homography? {
+    fun leastSquares(src: List<PointD>, dst: List<PointD>): Homography? {
         fun normalization(p: List<PointD>): DoubleArray {
             val mx = p.sumOf { it.x } / p.size; val my = p.sumOf { it.y } / p.size
             val s = p.sumOf { hypot(it.x - mx, it.y - my) } / p.size

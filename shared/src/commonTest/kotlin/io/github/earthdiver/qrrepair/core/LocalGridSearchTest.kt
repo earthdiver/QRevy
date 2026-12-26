@@ -121,7 +121,7 @@ class LocalGridSearchTest {
         var calls = 0
         var multiple = false
         assertNull(LocalGridSearch.estimate(input, RecoveryCancellation.NONE, null,
-            onMultipleBoundaries = { multiple = true }) { _, _ ->
+            onBoundaries = { if (it.size > 1) multiple = true }) { _, _ ->
             calls++
             GridBoundaries(listOf(q, q), GridDetectionBackend.ZXING_JAVA)
         })

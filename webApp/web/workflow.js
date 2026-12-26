@@ -43,7 +43,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
  const finderTitle=make('h3');finderTitle.dataset.nativeKey='finder_manual';finderTitle.dataset.userContent='';finderTitle.textContent=t('finder_manual');
  const finder=make('section','finderSettings');geometry.append($('fineCorners'));finder.append(finderTitle,$('clearVisibleFinder'),$('imageQuickActions'),finderHint);geometry.after(finder);
  const correction=make('section','gridCorrection');correction.append(make('h3','','格子の補正','Grid correction'));
- const lm=$('refine').closest('.two-col');$('mirrorControl').after($('detect'));$('detect').classList.add('wide');correction.append(lm,$('lmStatus'),$('curved').closest('label'),$('curveStatus'),$('curveChoice'));finder.after(correction);
+ const lm=$('refine').closest('.two-col');$('mirrorControl').after($('detect'),$('outlinesFirstControl'));$('detect').classList.add('wide');correction.append(lm,$('lmStatus'),$('curved').closest('label'),$('curveStatus'),$('curveChoice'));finder.after(correction);
 
  const orientationNotice=make('p','orientationNotice','Finderの役割を指定してください。','Assign a Finder role.');orientationNotice.className='notice';orientationNotice.setAttribute('role','status');geometry.after(orientationNotice,$('matrixImageTools'));
  const reading=make('section','basicReading');reading.append(make('h3','','白黒の読み取り','Module sampling'));
@@ -140,7 +140,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
   if(previewAnchor.nextSibling!==$('previewDock'))previewAnchor.after($('previewDock'));
   geometry.hidden=!has;perspective.hidden=!state.image;finder.hidden=!state.image;correction.hidden=!state.image;output.hidden=!state.image;reading.hidden=!state.image;repair.hidden=!has;$('openCellEditor').hidden=!has;
   $('colorUnknown').closest('label').hidden=!(state.settings.colorClusters||[]).length;
-  $('detect').hidden=!state.image;$('fineCorners').hidden=!state.image;lm.hidden=!state.image;$('lmStatus').hidden=!state.image;orientationNotice.hidden=!has||state.settings.assigned;
+  $('detect').hidden=$('outlinesFirstControl').hidden=!state.image;$('fineCorners').hidden=!state.image;lm.hidden=!state.image;$('lmStatus').hidden=!state.image;orientationNotice.hidden=!has||state.settings.assigned;
   legend.hidden=tab!=='edit'||!$('codewordOverlay').checked;
   priority.hidden=!state.matrix;
   const ja=getLanguage()==='ja';

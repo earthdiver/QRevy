@@ -248,4 +248,5 @@
     <string name="threshold_enter_value">Enter value</string>
     <string name="threshold_enter_value_for">Enter value: %1$s</string>
     <string name="estimate_grid">Estimate grid automatically</string>
+    <string name="finder_outlines_first">Prefer Finder outlines</string>
 </resources>

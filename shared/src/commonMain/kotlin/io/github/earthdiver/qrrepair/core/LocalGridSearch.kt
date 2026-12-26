@@ -17,7 +17,7 @@ object LocalGridSearch {
 
     fun estimate(image: LumaImage, cancellation: RecoveryCancellation, trace: GridEstimationTrace?,
         unverified: ((InitialGridEstimate) -> Unit)? = null,
-        onMultipleBoundaries: (() -> Unit)? = null,
+        onBoundaries: ((List<ImageQuad>) -> Unit)? = null,
         detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): InitialGridEstimate? {
         cancellation.check()
         if (!supports(image)) return null
@@ -29,6 +29,7 @@ object LocalGridSearch {
             val detected = detect(adjusted, cancellation)
             val boundaries = detected.boundaries
             cancellation.check()
+            onBoundaries?.invoke(boundaries)
             fun origin(grid: InitialGridEstimate) = grid.copy(source = InitialGridSource.LOCAL_CONTRAST,
                 backend = detected.backend,
                 preprocessing = if (binary) GridPreprocessing.ADAPTIVE_BINARY else GridPreprocessing.LOCAL_CONTRAST,
@@ -38,10 +39,7 @@ object LocalGridSearch {
                     unverified = unverified?.let { { candidate, _ -> pending += origin(candidate) } })
             }
             trace?.record("LOCAL_CONTRAST", "binary=$binary backend=${detected.backend} boundaries=${boundaries.size} version=${grid?.version}")
-            if (boundaries.size > 1) {
-                onMultipleBoundaries?.invoke()
-                return null
-            }
+            if (boundaries.size > 1) return null
             // A polarity or role confirmed on a transformed image is not a manual constraint.
             if (grid != null) return origin(grid)
         }

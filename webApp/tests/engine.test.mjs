@@ -381,6 +381,15 @@ test('manual Finder alignment moves its grid center while preserving unassigned 
  const point=after.grid[3*n+3];assert.ok(Math.hypot(point[0]-finder.x,point[1]-finder.y)<1e-6);
  for(const index of [n-1,(n-1)*n,n*n-1])for(let axis=0;axis<2;axis++)assert.ok(Math.abs(after.grid[index][axis]-before.grid[index][axis])<1e-6);
 });
+test('grid detection prefers Finder outlines only when asked',()=>{
+ const {request}=auditImage('OUTLINES FIRST');
+ const ordinary=run({action:'detect',...request});assert.equal(ordinary.unverifiedInitialGrid,false);
+ const outlines=run({action:'detect',...request,outlinesFirst:true});
+ assert.equal(outlines.source,'THREE_FINDER');assert.equal(outlines.unverifiedInitialGrid,true);
+ // The outlines show the orientation, so the grid is ready for LM and curved correction.
+ assert.equal(outlines.assigned,true);assert.equal(outlines.autoAssignedFinders.length,9);assert.equal(outlines.confirmedPolarity,'NORMAL');
+ assert.equal(outlines.version,ordinary.version);
+});
 test('quick image color clusters use original RGB after tone adjustments',()=>{
  const {request}=auditImage('COLOR',{color:true});
  const pixels=Array.from(request.pixels,rgb=>{const r=Math.min(255,(rgb>>16)+77),g=Math.min(255,((rgb>>8)&255)+77),b=Math.min(255,(rgb&255)+77);return (r<<16)|(g<<8)|b;});

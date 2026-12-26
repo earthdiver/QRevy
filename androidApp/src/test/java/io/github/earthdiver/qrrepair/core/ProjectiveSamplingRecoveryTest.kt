@@ -57,8 +57,8 @@ class ProjectiveSamplingRecoveryTest {
                 val fromJoint = curved.filter { it.patternRefined }
                 assertTrue("Missing curved candidates from the LM grid", fromJoint.isNotEmpty())
                 assertTrue(fromJoint.any { it.geometry.imageQuad == joint.geometry.imageQuad })
-                assertTrue(fromJoint.size <= 12)
-                assertTrue(curved.size <= 60)
+                assertTrue(fromJoint.size <= CurvedGridDetector.MAX_CANDIDATES)
+                assertTrue(curved.size <= 5 * CurvedGridDetector.MAX_CANDIDATES)
             }
             joint.geometry.moduleCenterQuad().asList().zip(truth.asList()).forEach { (p, expected) ->
                 assertTrue("Recovered corner $p is too far from $expected", p.distanceTo(expected) < 2.0)
