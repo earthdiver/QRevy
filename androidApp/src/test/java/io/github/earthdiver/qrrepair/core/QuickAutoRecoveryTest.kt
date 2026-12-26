@@ -165,7 +165,7 @@ class QuickAutoRecoveryTest {
         }
     }
 
-    @Test fun detailedRepairStartsFromTheSelectedGridAndReadingWithoutItsSearchConditions() {
+    @Test fun detailedRepairStartsFromTheConditionsGridAndReadingOfTheSelectedTrial() {
         val code = Encoder.encode("ADOPTED GRID", ErrorCorrectionLevel.M).matrix
         val n = code.width; val pitch = 8; val size = (n + 8) * pitch
         val image = LumaImage(size, size, IntArray(size * size) { i ->
@@ -190,16 +190,37 @@ class QuickAutoRecoveryTest {
         val mirroredResult = QuickAutoRecovery().run(mirrored, initial, AutomaticScanBudget(clockMillis = { 0L }))
         assertNotNull(mirroredResult.selected)
         assertTrue(initial.withSelectedReading(mirroredResult).mirroredInput)
-        // The trial's payload assumptions and error limits stay with its result.
-        assertEquals(initial.assumeUtf8ByteSegments, adopted.assumeUtf8ByteSegments)
-        assertEquals(initial.trustKnownPayloadCount, adopted.trustKnownPayloadCount)
-        assertEquals(initial.dataEccMismatchLimitMode, adopted.dataEccMismatchLimitMode)
-        assertEquals(initial.listDecodingAdditionalErrors, adopted.listDecodingAdditionalErrors)
-        assertEquals(initial.copy(decideShiftSensitiveCells = true, localContrastSampling = true).withSelectedReading(result).localContrastSampling, true)
-        // Unresolved results and text matrices keep their own settings.
-        assertSame(initial, initial.withSelectedReading(result.copy(selected = null)))
+        assertTrue(adopted.useUniformRegionUnknowns)
+        assertTrue(adopted.automaticThresholds)
+        assertEquals(entry.attempt.samplingStats.thresholds, ThresholdPair(adopted.blackMax, adopted.whiteMin))
+        // The wider error limit of automatic repair may be what found the candidate.
+        assertTrue(adopted.effectiveDataEccMismatchLimit!! > initial.effectiveDataEccMismatchLimit!!)
+        fun with(assumption: AutomaticScanAssumption, listExtension: Int) = result.copy(recovery = result.recovery.copy(
+            entries = result.recovery.entries.map { if (it != entry) it else it.copy(profile = it.profile!!.copy(
+                settings = QuickAutoRecovery.executionSettings(it.profile.settings, assumption, listExtension))) }))
         val text = initial.copy(photographicSource = false)
-        assertSame(text, text.withSelectedReading(result))
+        for (start in listOf(initial, text)) {
+            for ((assumption, extension) in listOf(AutomaticScanAssumption.NONE to 1, AutomaticScanAssumption.UTF8 to 1,
+                AutomaticScanAssumption.UTF8_SINGLE_SEGMENT to 2, AutomaticScanAssumption.EXACT_KNOWN_BITS to 1)) {
+                val trial = QuickAutoRecovery.executionSettings(initial, assumption, extension)
+                val next = start.withSelectedReading(with(assumption, extension))
+                assertEquals("$assumption", trial.assumeUtf8ByteSegments, next.assumeUtf8ByteSegments)
+                assertEquals("$assumption", trial.trustKnownPayloadCount, next.trustKnownPayloadCount)
+                assertEquals("$assumption", trial.listDecodingAdditionalErrors, next.listDecodingAdditionalErrors)
+                assertEquals("$assumption", trial.effectiveDataEccMismatchLimit, next.effectiveDataEccMismatchLimit)
+                assertEquals("$assumption", ErrorLimitPolicy.format(trial.formatMismatchLimitMode, trial.formatMismatchLimit),
+                    ErrorLimitPolicy.format(next.formatMismatchLimitMode, next.formatMismatchLimit))
+                assertEquals("$assumption", assumption == AutomaticScanAssumption.EXACT_KNOWN_BITS,
+                    next.dataEccMismatchLimitMode == ErrorLimitMode.EXACT)
+            }
+        }
+        assertEquals(initial.copy(decideShiftSensitiveCells = true, localContrastSampling = true).withSelectedReading(result).localContrastSampling, true)
+        // Without a selection nothing is handed over; a text matrix has no grid or reading to adopt.
+        for (start in listOf(initial, text)) assertSame(start, start.withSelectedReading(result.copy(selected = null)))
+        val adoptedText = text.withSelectedReading(result)
+        assertEquals(text.manualQuad, adoptedText.manualQuad)
+        assertEquals(text.logicalGridAssigned, adoptedText.logicalGridAssigned)
+        assertFalse(adoptedText.useUniformRegionUnknowns)
     }
 
     @Test fun automaticImageRepairErasesUniformDamageAndRetainsTheChoiceInItsResult() {

@@ -89,7 +89,7 @@ internal object ImageRecovery {
      * Retries use the original automatic settings.
      */
     internal fun editorState(s: PreprocessSettings,input: QrMatrix,automatic: QuickAutoRecoveryResult?=null): Map<String,Any?> {
-        // A selected image result supplies the grid and cell reading; its search conditions stay with the result.
+        // A selected result supplies its search conditions and, for images, the grid and cell reading.
         val editor=s.forDetailedEditor().let { if(automatic==null)it else it.withSelectedReading(automatic) }
         val adopted=automatic?.selectedEntry?.attempt?.takeIf { s.photographicSource && editor.logicalGridAssigned }
         return mapOf("editorInput" to matrixJson(adopted?.matrix?:input),

@@ -68,7 +68,7 @@ class QuickAutoFailureUiTest {
         }
     }
 
-    @Test fun extensionSuccessUsesTheNormalResultAndPreservesDetailedSettings() {
+    @Test fun extensionSuccessUsesTheNormalResultAndHandsOverItsErrorLimits() {
         AppLanguageManager.save(RuntimeEnvironment.getApplication(), AppLanguage.ENGLISH)
         for (unlimited in listOf(false, true)) {
             val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -99,7 +99,9 @@ class QuickAutoFailureUiTest {
                     (field("executor").get(activity) as ExecutorService).submit {}.get(30, TimeUnit.SECONDS)
                     shadowOf(Looper.getMainLooper()).idle()
                 }
-                assertEquals(saved, field("preprocessSettings").get(activity))
+                assertEquals(saved.copy(formatMismatchLimitMode = ErrorLimitMode.MANUAL, formatMismatchLimit = 5,
+                    dataEccMismatchLimitMode = ErrorLimitMode.MANUAL,
+                    dataEccMismatchLimit = ErrorLimitPolicy.automaticScanData(saved.version)), field("preprocessSettings").get(activity))
                 assertEquals("extended retry", (field("recoveryState").get(activity) as RecoveryUiState).selectedRecovery?.text)
                 val dialog = ShadowDialog.getLatestDialog() as AlertDialog
                 assertTrue(shadowOf(dialog).message.toString().contains("extended retry"))

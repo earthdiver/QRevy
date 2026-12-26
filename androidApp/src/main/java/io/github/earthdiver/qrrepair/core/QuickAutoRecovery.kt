@@ -114,20 +114,28 @@ internal val QuickAutoRecoveryResult.selectedEntry: RecoveryResultEntry?
     get() = selected?.identity()?.let { identity -> recovery.entries.firstOrNull { it.candidate.identity() == identity } }
 
 /**
- * Settings for detailed repair after a selected image result: the grid, orientation and polarity that
- * were decoded, and the way its cells were read. Payload assumptions, error limits and other search
- * conditions of the automatic trial are never adopted. Without a selection the settings are unchanged.
+ * Settings for detailed repair after a selected result, so that it starts where the selected trial ended:
+ * the search conditions of that trial and, for images, the decoded grid, orientation and polarity and the
+ * way its cells were read. Without a selection the settings are unchanged.
  */
 internal fun PreprocessSettings.withSelectedReading(result: QuickAutoRecoveryResult): PreprocessSettings {
     val entry = result.selectedEntry ?: return this
     val profile = entry.profile ?: return this
-    if (!photographicSource) return this
-    val geometry = entry.attempt.hypothesis.geometry
     val reading = profile.settings
+    val conditions = copy(
+        formatMismatchLimitMode = reading.formatMismatchLimitMode, formatMismatchLimit = reading.formatMismatchLimit,
+        dataEccMismatchLimitMode = if (reading.effectiveDataEccMismatchLimit == 0) ErrorLimitMode.EXACT
+            else reading.dataEccMismatchLimitMode,
+        dataEccMismatchLimit = reading.dataEccMismatchLimit,
+        listDecodingAdditionalErrors = reading.listDecodingAdditionalErrors, knownBitErrorLimit = reading.knownBitErrorLimit,
+        assumeUtf8ByteSegments = reading.assumeUtf8ByteSegments, trustKnownPayloadCount = reading.trustKnownPayloadCount,
+    )
+    if (!photographicSource) return conditions
+    val geometry = entry.attempt.hypothesis.geometry
     val curved = geometry.warp != null
     val quad = geometry.moduleCenterQuad()
     val across = quad.topRight - quad.topLeft; val down = quad.bottomLeft - quad.topLeft
-    return copy(
+    return conditions.copy(
         version = geometry.version, manualQuad = quad, manualCorners = emptyMap(),
         mirroredInput = across.x * down.y - across.y * down.x < 0,
         logicalGridAssigned = true, visibleFinderRole = null, manualFinders = emptyMap(),
@@ -135,15 +143,18 @@ internal fun PreprocessSettings.withSelectedReading(result: QuickAutoRecoveryRes
         lmGeometry = null, previewGeometry = geometry.takeIf { curved },
         distortionCorrection = distortionCorrection || curved,
         unverifiedInitialGrid = false, initialGridEstimate = reading.initialGridEstimate ?: initialGridEstimate,
+        useUniformRegionUnknowns = useUniformRegionUnknowns || reading.useUniformRegionUnknowns,
         decideShiftSensitiveCells = decideShiftSensitiveCells || reading.decideShiftSensitiveCells,
         localContrastSampling = localContrastSampling || reading.localContrastSampling,
-    ).let { when {
-        reading.blurCorrection -> it.withBlurReading(reading)
-        // Automatic thresholds would leave the brightness between them unknown again.
-        reading.decideShiftSensitiveCells && !reading.automaticThresholds ->
-            it.copy(automaticThresholds = false, blackMax = reading.blackMax, whiteMin = reading.whiteMin)
-        else -> it
-    } }
+        blackMax = reading.blackMax, whiteMin = reading.whiteMin,
+        // The image-wide estimate belongs to the pixels that were read.
+        provisionalBlackMax = if (reading.localContrastSampling) reading.provisionalBlackMax else provisionalBlackMax,
+        provisionalWhiteMin = if (reading.localContrastSampling) reading.provisionalWhiteMin else provisionalWhiteMin,
+    ).let {
+        if (reading.blurCorrection) it.withBlurReading(reading)
+        // Automatic thresholds cannot repeat a reading at thresholds of its own.
+        else it.copy(automaticThresholds = it.automaticThresholds && reading.automaticThresholds)
+    }
 }
 
 /** Maps pixel centers of a reduced copy to the image it was averaged from. */

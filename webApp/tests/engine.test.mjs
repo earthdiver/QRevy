@@ -269,13 +269,28 @@ test('automatic image repair tries inverted polarity when no polarity was specif
  const first=4*pitch+(pitch-1)/2,last=first+(n-1)*pitch;
  const result=run({action:'quickRecoverImage',width,height:width,pixels,firstRun:true,settings:{version:(n-17)/4,quad:[first,first,last,first,last,last,first,last],assigned:false,automatic:false,black:64,white:192}});
  assert.ok(result.automatic.selectedIndex>=0);assert.equal(result.candidates[result.automatic.selectedIndex].text,'AUTO POLARITY');
- assert.equal(result.settings.uniformUnknown,true);assert.equal(result.candidates[result.automatic.selectedIndex].settings.uniformUnknown,true);
+ assert.equal(result.editorSettings.uniformUnknown,true);assert.equal(result.candidates[result.automatic.selectedIndex].settings.uniformUnknown,true);
 });
 
-test('failed automatic image repair keeps uniform-region detection enabled for detailed analysis',()=>{
+test('failed automatic image repair keeps the uniform-region choice of detailed analysis',()=>{
  const width=64,pixels=new Uint32Array(width*width).fill(0xffffff);
- const result=run({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1,uniformUnknown:false},firstRun:true});
- assert.equal(result.automatic.selectedIndex,-1);assert.equal(result.settings.uniformUnknown,true);
+ for(const uniformUnknown of [false,true]){
+  const result=run({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1,uniformUnknown},firstRun:true});
+  assert.equal(result.automatic.selectedIndex,-1);assert.equal(result.editorSettings.uniformUnknown,uniformUnknown);
+ }
+});
+test('detailed repair repeats a selected result that needs the wider error limit of automatic repair',()=>{
+ const text='LIMIT OF AUTOMATIC REPAIR',matrix=run({action:'demo',damage:false,text}),rows=matrix.text.split('\n').map(row=>[...row]),n=rows.length;
+ const total={25:44,29:70,33:100}[n]*8,wrong=Math.ceil(total*.06);
+ // Consecutive bits in the two rightmost columns keep the errors in few codewords.
+ for(let i=0;i<wrong;i++){const x=n-1-i%2,y=n-1-Math.floor(i/2);rows[y][x]=rows[y][x]==='1'?'0':'1';}
+ matrix.text=rows.map(row=>row.join('')).join('\n');
+ const quick=run({action:'quickRecover',matrix,settings:{version:(n-17)/4,automatic:false},firstRun:true});
+ assert.equal(quick.candidates[quick.automatic.selectedIndex]?.text,text);
+ assert.equal(recover(matrix).candidates.some(c=>c.text===text),false);
+ assert.equal(quick.editorSettings.dataLimitMode,'MANUAL');assert.equal(quick.editorSettings.dataLimit,Math.ceil(total*.07));
+ const again=run({action:'recover',matrix,settings:quick.editorSettings});
+ assert.deepEqual(again.candidates.map(c=>c.text),[text]);
 });
 test('quick image repair starts without earlier center-brightness or corrected readings',()=>{
  const width=64,pixels=new Uint32Array(width*width).fill(0xffffff);

@@ -34,54 +34,56 @@ class QuickAutoResultUiTest {
             assertFalse(text.contains("Trial that produced the selected candidate (displayed settings)"))
             assertTrue(report.sections.first().summary.contains("Search by assuming black/white values for ?: OFF"))
             assertTrue(report.sections.first().summary.contains("Exact RS residual dimension limit: 8 bits"))
-            assertEquals(saved, field("preprocessSettings").get(activity))
+            assertEquals(handedOver(saved), field("preprocessSettings").get(activity))
         }
 
-    @Test fun widerListExecutionIsSavedSeparatelyFromDetailedPreferences() =
+    @Test fun widerListExecutionIsSavedAndHandedOver() =
         withResult(listExtension = 2) { activity, _, saved ->
             val snapshot = activity.workspaceSessionForTest().history.current!!.snapshot
             assertEquals(2, snapshot.automaticScanListExtension)
-            assertEquals(saved, snapshot.preprocessSettings)
             assertEquals(1, saved.listDecodingAdditionalErrors)
-            val actual = QuickAutoRecovery.executionSettings(saved, snapshot.automaticScanAssumption!!,
+            assertEquals(handedOver(saved).copy(listDecodingAdditionalErrors = 2), snapshot.preprocessSettings)
+            val actual = QuickAutoRecovery.executionSettings(snapshot.preprocessSettings!!, snapshot.automaticScanAssumption!!,
                 snapshot.automaticScanListExtension)
             assertEquals(2, actual.listDecodingAdditionalErrors)
         }
 
-    @Test fun combinedAssumptionsAreDisplayedAndSavedTogetherWithoutChangingPreferences() =
+    @Test fun combinedAssumptionsAreDisplayedSavedAndHandedOverTogether() =
         withResult(AutomaticScanAssumption.UTF8_SINGLE_SEGMENT) { activity, dialog, saved ->
             assertTrue(shadowOf(dialog).message.toString().contains("UTF-8 and a single segment"))
             val snapshot = activity.workspaceSessionForTest().history.current!!.snapshot
             assertEquals(AutomaticScanAssumption.UTF8_SINGLE_SEGMENT, snapshot.automaticScanAssumption)
-            assertEquals(saved, snapshot.preprocessSettings)
-            val actual = QuickAutoRecovery.executionSettings(saved, snapshot.automaticScanAssumption!!)
+            assertEquals(handedOver(saved).copy(trustKnownPayloadCount = true), snapshot.preprocessSettings)
+            val actual = QuickAutoRecovery.executionSettings(snapshot.preprocessSettings!!, snapshot.automaticScanAssumption!!)
             assertTrue(actual.assumeUtf8ByteSegments)
             assertTrue(actual.trustKnownPayloadCount)
         }
 
-    @Test fun detailedAnalysisKeepsTheInitialGridSavedPreferencesAndCandidate() = withResult { activity, dialog, saved ->
+    @Test fun detailedAnalysisKeepsTheInitialGridTrialConditionsAndCandidate() = withResult { activity, dialog, saved ->
         val state = field("recoveryState").get(activity) as RecoveryUiState
         val sampled = state.sourceMatrix
         val snapshot = activity.workspaceSessionForTest().history.current!!.snapshot
         assertEquals(AutomaticScanAssumption.UTF8, snapshot.automaticScanAssumption)
-        assertEquals(saved, snapshot.preprocessSettings)
+        assertEquals(handedOver(saved), snapshot.preprocessSettings)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertNotNull(field("preprocessEditor").get(activity))
-        assertEquals(saved, field("preprocessSettings").get(activity))
+        assertEquals(handedOver(saved), field("preprocessSettings").get(activity))
         assertSame(sampled, state.sourceMatrix)
         assertEquals(TEXT, state.selectedRecovery?.text)
     }
 
-    @Test fun detailedImageAnalysisStartsFromTheDecodedGridAndKeepsSearchPreferences() =
+    @Test fun detailedImageAnalysisStartsFromTheDecodedGridAndTrialConditions() =
         withResult(photographic = true) { activity, dialog, saved ->
             val state = field("recoveryState").get(activity) as RecoveryUiState
             val adopted = field("preprocessSettings").get(activity) as PreprocessSettings
             assertEquals(state.geometry!!.moduleCenterQuad(), adopted.manualQuad)
             assertNotEquals(saved.manualQuad, adopted.manualQuad)
             assertTrue(adopted.logicalGridAssigned)
-            assertEquals(saved.assumeUtf8ByteSegments, adopted.assumeUtf8ByteSegments)
-            assertEquals(saved.dataEccMismatchLimitMode, adopted.dataEccMismatchLimitMode)
+            val conditions = handedOver(saved)
+            assertEquals(conditions.assumeUtf8ByteSegments, adopted.assumeUtf8ByteSegments)
+            assertEquals(conditions.dataEccMismatchLimitMode, adopted.dataEccMismatchLimitMode)
+            assertEquals(conditions.dataEccMismatchLimit, adopted.dataEccMismatchLimit)
             assertEquals(adopted, activity.workspaceSessionForTest().history.current!!.snapshot.preprocessSettings)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
@@ -101,16 +103,18 @@ class QuickAutoResultUiTest {
         assertEquals(TEXT, (field("recoveryState").get(activity) as RecoveryUiState).selectedRecovery?.text)
     }
 
-    @Test fun exactResultExplainsAndSavesItsConditionWithoutChangingDetailedLimits() =
+    @Test fun exactResultExplainsSavesAndHandsOverItsCondition() =
         withResult(AutomaticScanAssumption.EXACT_KNOWN_BITS) { activity, dialog, saved ->
             assertTrue(shadowOf(dialog).message.toString().contains("observed data/ECC bits are correct"))
             val snapshot = activity.workspaceSessionForTest().history.current!!.snapshot
             assertEquals(AutomaticScanAssumption.EXACT_KNOWN_BITS, snapshot.automaticScanAssumption)
-            assertEquals(saved, snapshot.preprocessSettings)
-            assertEquals(0, QuickAutoRecovery.executionSettings(saved, snapshot.automaticScanAssumption!!).effectiveDataEccMismatchLimit)
+            val exact = handedOver(saved).copy(dataEccMismatchLimitMode = ErrorLimitMode.EXACT, dataEccMismatchLimit = 0,
+                listDecodingAdditionalErrors = 0, assumeUtf8ByteSegments = false)
+            assertEquals(exact, snapshot.preprocessSettings)
+            assertEquals(0, QuickAutoRecovery.executionSettings(exact, snapshot.automaticScanAssumption!!).effectiveDataEccMismatchLimit)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(saved, field("preprocessSettings").get(activity))
+            assertEquals(exact, field("preprocessSettings").get(activity))
         }
 
     @Test fun successfulTrialDoesNotInheritEarlierTimeoutOrInconclusiveCalculations() {
@@ -141,6 +145,12 @@ class QuickAutoResultUiTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("Keep existing content", clipboard.primaryClip!!.getItemAt(0).text.toString())
     }
+
+    /** Detailed settings after the ordinary UTF-8 trial succeeded: its search conditions replace the initial ones. */
+    private fun handedOver(saved: PreprocessSettings) = saved.copy(
+        formatMismatchLimitMode = ErrorLimitMode.MANUAL, formatMismatchLimit = 5,
+        dataEccMismatchLimitMode = ErrorLimitMode.MANUAL,
+        dataEccMismatchLimit = ErrorLimitPolicy.automaticScanData(saved.version), assumeUtf8ByteSegments = true)
 
     private fun withResult(assumption: AutomaticScanAssumption = AutomaticScanAssumption.UTF8,
         listExtension: Int = 1,

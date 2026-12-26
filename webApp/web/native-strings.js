@@ -1203,12 +1203,12 @@ export const nativeStrings = {
   "inline:画像の幅または高さが上限を超えています": {
     "ja": "画像の幅または高さが上限を超えています",
     "en": "Image dimensions exceed the supported limit",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:293"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:292"
   },
   "inline:画像をデコードできませんでした": {
     "ja": "画像をデコードできませんでした",
     "en": "Could not decode the image",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:321"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:320"
   },
   "inline:画像の領域をデコードできませんでした": {
     "ja": "画像の領域をデコードできませんでした",
@@ -1840,9 +1840,9 @@ export const nativeStrings = {
     "en": "Short search; zero data/ECC bit errors.",
     "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2337"
   },
-  "inline:短時間の探索。データ・ECC上限5%。": {
-    "ja": "短時間の探索。データ・ECC上限5%。",
-    "en": "Short search; 5% data/ECC allowance.",
+  "inline:短時間の探索。データ・ECC上限7%。": {
+    "ja": "短時間の探索。データ・ECC上限7%。",
+    "en": "Short search; 7% data/ECC allowance.",
     "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2338"
   },
   "inline:補正または縮小した画像での再試行は、時間または計算量の上限により最後まで終わりませんでした。": {
@@ -2683,102 +2683,102 @@ export const nativeStrings = {
   "inline:セルの読み取り完了後に再実行してください。": {
     "ja": "セルの読み取り完了後に再実行してください。",
     "en": "Try again after cell sampling finishes.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:902"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:905"
   },
   "inline:格子を推定中…": {
     "ja": "格子を推定中…",
     "en": "Estimating grid…",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:913"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:916"
   },
   "inline:設定または編集が変更されたため、推定結果を適用しませんでした。": {
     "ja": "設定または編集が変更されたため、推定結果を適用しませんでした。",
     "en": "The estimated grid was not applied because settings or edits changed.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:939"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:942"
   },
   "inline:格子を自動推定できませんでした。元の設定を保持しました。": {
     "ja": "格子を自動推定できませんでした。元の設定を保持しました。",
     "en": "Could not estimate the grid. The original settings were kept.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:945"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:948"
   },
   "inline:格子の再推定を適用できませんでした。元の格子と手動編集を保持しました。": {
     "ja": "格子の再推定を適用できませんでした。元の格子と手動編集を保持しました。",
     "en": "Could not apply the estimated grid. The original grid and manual edits were kept.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:950"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:953"
   },
   "inline:画像変換に失敗しました。元の設定を保持しました。": {
     "ja": "画像変換に失敗しました。元の設定を保持しました。",
     "en": "Image transformation failed. The original settings were kept.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:959"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:962"
   },
   "inline:格子と向きを推定しました。確認してください。": {
     "ja": "格子と向きを推定しました。確認してください。",
     "en": "Estimated the grid and orientation. Please check them.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:998"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1001"
   },
   "inline:台形補正を適用できませんでした。四隅を確認してください。": {
     "ja": "台形補正を適用できませんでした。四隅を確認してください。",
     "en": "Could not rectify the image. Check the four corners.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1046"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1049"
   },
   "inline:台形補正を適用": {
     "ja": "台形補正を適用",
     "en": "Applied perspective correction",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1052"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1055"
   },
   "inline:射影補正を解除": {
     "ja": "射影補正を解除",
     "en": "Removed perspective correction",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1063"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1066"
   },
   "inline:保存": {
     "ja": "保存",
     "en": "Save",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1088"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1091"
   },
   "inline:設定を保存して修復": {
     "ja": "設定を保存して修復",
     "en": "Save & repair",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1093"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1096"
   },
   "inline:未保存の変更があります": {
     "ja": "未保存の変更があります",
     "en": "Unsaved changes",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1202"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1205"
   },
   "inline:変更を保存せずに修復前設定を閉じますか？": {
     "ja": "変更を保存せずに修復前設定を閉じますか？",
     "en": "Close the pre-repair settings without saving changes?",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1203"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1206"
   },
   "inline:保存せず閉じる": {
     "ja": "保存せず閉じる",
     "en": "Close without saving",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1204"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1207"
   },
   "inline:四隅を調整": {
     "ja": "四隅を調整",
     "en": "Adjusted corners",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1216"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1219"
   },
   "inline:ドラッグまたは矢印で調整": {
     "ja": "ドラッグまたは矢印で調整",
     "en": "Adjusted by drag or arrow keys",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1216"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1219"
   },
   "inline:格子の読み取りを再試行してください。": {
     "ja": "格子の読み取りを再試行してください。",
     "en": "Retry grid sampling.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1222"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1225"
   },
   "inline:セルの読み取り完了後にもう一度操作してください。": {
     "ja": "セルの読み取り完了後にもう一度操作してください。",
     "en": "Wait for cell sampling to finish, then try again.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1223"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1226"
   },
   "inline:曲面補正の計算完了後にもう一度操作してください。": {
     "ja": "曲面補正の計算完了後にもう一度操作してください。",
     "en": "Wait for distortion correction to finish, then try again.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1229"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1232"
   },
   "inline:修復設定を確定": {
     "ja": "修復設定を確定",

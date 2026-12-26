@@ -2316,7 +2316,7 @@ class MainActivity : Activity() {
             // A displayed candidate is not an automatic-success decision. Keep retained
             // candidates available for inspection even when the automatic trial is unresolved.
             val displayIndex = recovery.entries.indexOfFirst { it.candidate.identity() == selected }.coerceAtLeast(0)
-            // Detailed repair starts from the decoded grid and reading of a selected image result.
+            // Detailed repair starts from the conditions of a selected result, and from its grid and reading for images.
             preprocessSettings.withSelectedReading(result).let {
                 if (it != preprocessSettings) { preprocessSettings = it; savedCellEditState = null }
             }
@@ -2335,7 +2335,7 @@ class MainActivity : Activity() {
             recordHistory(HistoryEventKind.AUTO_RECOVERY, ui("簡易自動修復", "Quick automatic repair"),
                 if (zeroErrorTrial)
                     ui("短時間の探索。データ・ECC誤り0bit。", "Short search; zero data/ECC bit errors.")
-                else ui("短時間の探索。データ・ECC上限5%。", "Short search; 5% data/ECC allowance."))
+                else ui("短時間の探索。データ・ECC上限7%。", "Short search; 7% data/ECC allowance."))
         }
     }
 

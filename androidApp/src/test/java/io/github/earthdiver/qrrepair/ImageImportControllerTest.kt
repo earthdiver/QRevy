@@ -87,7 +87,6 @@ class ImageImportControllerTest {
             estimateGrid = { _, _, cancellation -> now += 3000; cancellation.check(); grid },
             automaticScan = { _, saved, budget ->
                 assertEquals(grid.moduleCenterQuad, saved.manualQuad)
-                assertTrue(saved.useUniformRegionUnknowns)
                 assertTrue(budget.firstRun)
                 // Preparation used 1 s of the 1.5 s startup bonus, leaving 0.5 s for repair.
                 assertEquals(5500L, budget.remainingMillis)
@@ -232,7 +231,6 @@ class ImageImportControllerTest {
             automaticScan = { _, saved, _ ->
                 calls++
                 assertEquals(grid.moduleCenterQuad, saved.manualQuad)
-                assertTrue(saved.useUniformRegionUnknowns)
                 assertEquals(18, saved.effectiveDataEccMismatchLimit)
                 QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()))
             })
@@ -246,7 +244,8 @@ class ImageImportControllerTest {
         assertTrue(result.initialization.unverifiedFallback)
         assertSame(result.settings, result.initialization.settings)
         assertSame(result.settings, result.automaticSettings)
-        assertTrue(result.settings.useUniformRegionUnknowns)
+        // Automatic repair turns this on for its own trials only.
+        assertFalse(result.settings.useUniformRegionUnknowns)
         assertFalse(result.settings.distortionCorrection)
         assertEquals(0, result.settings.knownBitErrorLimit)
         result.source.bitmap.recycle()
@@ -276,7 +275,8 @@ class ImageImportControllerTest {
         assertTrue(result.settings.unverifiedInitialGrid)
         assertFalse(result.settings.logicalGridAssigned)
         assertEquals(2, result.settings.version)
-        assertTrue(result.settings.useUniformRegionUnknowns)
+        // Automatic repair turns this on for its own trials only.
+        assertFalse(result.settings.useUniformRegionUnknowns)
         assertEquals(result.automaticSettings.lmCorrectionEnabled, result.settings.lmCorrectionEnabled)
         result.source.bitmap.recycle()
     }

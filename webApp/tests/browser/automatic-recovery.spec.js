@@ -224,18 +224,18 @@ test('image imports run automatic repair and retain the image and selected conte
   await expect(page.locator('#executedSettings')).toContainText(/uniform|連続領域/i);
 });
 
-test('automatic image repair keeps uniform regions enabled after failure and restores a saved OFF choice',async({page})=>{
+test('failed automatic image repair leaves uniform regions OFF and a saved ON choice is restored',async({page})=>{
   await ready(page);
   const data=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=120;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,120,120);return c.toDataURL().split(',')[1];});
   await page.locator('#imageFile').setInputFiles({name:'blank-synthetic.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
   await page.locator('#cropApply').click();await expect(page.locator('#automaticDialog')).toBeVisible({timeout:60000});
   await page.locator('#automaticDetailed').click();await expect(page.locator('#automaticDialog')).not.toBeVisible();
   await expect(page.locator('#recover')).toBeDisabled();
-  const failed=await savedWork(page);expect(failed.session.history[failed.session.cursor].settings.uniformUnknown).toBe(true);
-  await page.locator('.steps [data-tab="input"]').click();await page.locator('#uniformUnknown').uncheck();
-  const disabled=await savedWork(page);expect(disabled.session.history[disabled.session.cursor].settings.uniformUnknown).toBe(false);
+  const failed=await savedWork(page);expect(failed.session.history[failed.session.cursor].settings.uniformUnknown).toBe(false);
   await page.locator('.steps [data-tab="input"]').click();await page.locator('#uniformUnknown').check();
-  await page.locator('#sessionFile').setInputFiles({name:'uniform-choice.qrpwa',mimeType:'application/json',buffer:disabled.bytes});
-  await expect(page.locator('#uniformUnknown')).not.toBeChecked();
-  const restored=await savedWork(page);expect(restored.session.history[restored.session.cursor].settings.uniformUnknown).toBe(false);
+  const enabled=await savedWork(page);expect(enabled.session.history[enabled.session.cursor].settings.uniformUnknown).toBe(true);
+  await page.locator('.steps [data-tab="input"]').click();await page.locator('#uniformUnknown').uncheck();
+  await page.locator('#sessionFile').setInputFiles({name:'uniform-choice.qrpwa',mimeType:'application/json',buffer:enabled.bytes});
+  await expect(page.locator('#uniformUnknown')).toBeChecked();
+  const restored=await savedWork(page);expect(restored.session.history[restored.session.cursor].settings.uniformUnknown).toBe(true);
 });

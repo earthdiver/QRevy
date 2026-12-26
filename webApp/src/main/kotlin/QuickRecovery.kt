@@ -42,7 +42,7 @@ internal object QuickRecovery {
                 preRecoveryPrioritySearch=priority)
         }else{
             // Center-brightness and corrected readings are outcomes of this run, never inputs from earlier work.
-            s=s.copy(useUniformRegionUnknowns=true,decideShiftSensitiveCells=false,localContrastSampling=false)
+            s=s.copy(decideShiftSensitiveCells=false,localContrastSampling=false)
             img=image(o)
             if(s.manualQuad==null){
                 s=prepareImageSettings(s,RecoveryCancellation{budget.stopped()},retry=o.bool("retry"),
@@ -138,7 +138,9 @@ internal object QuickRecovery {
             else->AutomaticScanAssumption.NONE
         }
         val selected=observationSettings(saved,g,profile?.inverted?:false).copy(initialGridEstimate=actual.initialGridEstimate,
-            decideShiftSensitiveCells=actual.decideShiftSensitiveCells,localContrastSampling=actual.localContrastSampling).copy(
+            useUniformRegionUnknowns=actual.useUniformRegionUnknowns,decideShiftSensitiveCells=actual.decideShiftSensitiveCells,
+            localContrastSampling=actual.localContrastSampling,
+            provisionalBlackMax=actual.provisionalBlackMax,provisionalWhiteMin=actual.provisionalWhiteMin,
             blackMax=attempt.samplingStats.thresholds?.blackMax?:actual.blackMax,
             whiteMin=attempt.samplingStats.thresholds?.whiteMin?:actual.whiteMin).let {
                 if(actual.blurCorrection)it.withBlurReading(it)
