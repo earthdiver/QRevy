@@ -125,7 +125,7 @@ class PreprocessDialogControllerTest {
     @Test fun outlineOptionBelowTheEstimateButtonAppliesOnlyToThatButton() {
         val requests = mutableListOf<Boolean>()
         withDialog(detector = { _, _, _, _ -> null }, outlinesFirst = { requests += it }) { dialog, host, _, _ ->
-            val option = views(dialog.window!!.decorView).filterIsInstance<CheckBox>().single { it.text.toString() == "Finderの輪郭を優先" }
+            val option = views(dialog.window!!.decorView).filterIsInstance<CheckBox>().single { it.text.toString() == "Finderの輪郭を優先（OFFはQRの外周を優先）" }
             val button = views(dialog.window!!.decorView).filterIsInstance<Button>().single { it.text.toString() == "格子を自動推定" }
             val column = button.parent as ViewGroup
             assertEquals(column.indexOfChild(button) + 1, column.indexOfChild(option))

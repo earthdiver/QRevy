@@ -1181,8 +1181,8 @@ export const nativeStrings = {
     "source": "res/values/strings.xml#estimate_grid"
   },
   "finder_outlines_first": {
-    "ja": "Finderの輪郭を優先",
-    "en": "Prefer Finder outlines",
+    "ja": "Finderの輪郭を優先（OFFはQRの外周を優先）",
+    "en": "Prefer Finder outlines (OFF: outer boundary first)",
     "source": "res/values/strings.xml#finder_outlines_first"
   },
   "inline:文字列をタップして候補を選択します。バイトデータの表示は文字コードによって変わります。": {

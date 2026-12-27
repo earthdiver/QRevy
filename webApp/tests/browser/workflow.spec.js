@@ -54,7 +54,7 @@ for(const language of ['ja','en'])test(`the Finder outline option below grid det
  await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();await expect(page.locator('#outlinesFirstControl')).toBeHidden();
  await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await continueAfterOrdinaryReading(page);await expect(page.locator('#recover')).toBeEnabled();
  const option=page.locator('#outlinesFirst'),button=page.locator('#detect');
- await expect(option).toBeChecked();await expect(page.locator('#outlinesFirstControl')).toHaveText(language==='ja'?'Finderの輪郭を優先':'Prefer Finder outlines');
+ await expect(option).toBeChecked();await expect(page.locator('#outlinesFirstControl')).toHaveText(language==='ja'?'Finderの輪郭を優先（OFFはQRの外周を優先）':'Prefer Finder outlines (OFF: outer boundary first)');
  const outer=await button.boundingBox(),inner=await page.locator('#outlinesFirstControl').boundingBox();expect(inner.y).toBeGreaterThanOrEqual(outer.y+outer.height);expect(inner.x).toBeGreaterThan(outer.x);
  const before=await page.evaluate(()=>(window.detections||[]).length);
  await button.click();await expect.poll(()=>page.evaluate(()=>window.detections.length)).toBe(before+1);await expect(page.locator('#recover')).toBeEnabled();

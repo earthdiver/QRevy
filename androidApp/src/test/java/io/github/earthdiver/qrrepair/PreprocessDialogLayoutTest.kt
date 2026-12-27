@@ -1219,7 +1219,7 @@ class PreprocessDialogLayoutTest {
         val arrowRow = arrows.first().parent as ViewGroup
         assertEquals(arrows, (0 until arrowRow.childCount).map(arrowRow::getChildAt))
         val geometryControls = listOf(details, findText(decor, "QRバージョン:")!!,
-            findExactText(decor, "格子を自動推定")!!, findExactText(decor, "Finderの輪郭を優先")!!, perspectiveRow,
+            findExactText(decor, "格子を自動推定")!!, findExactText(decor, "Finderの輪郭を優先（OFFはQRの外周を優先）")!!, perspectiveRow,
             findText(decor, "微調整幅:")!!, arrowRow)
         assertEquals("Geometry controls must keep the nudge step directly above the arrows",
             geometryControls, (0 until geometryControls.size).map(settingsColumn::getChildAt))
