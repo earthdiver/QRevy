@@ -46,6 +46,9 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
+        // Recovery adapts its working memory to the free heap. All tests share one process, so the default 512 MB
+        // can run short late in a full run and change their results.
+        unitTests.all { it.maxHeapSize = "1g" }
     }
 
     buildTypes {

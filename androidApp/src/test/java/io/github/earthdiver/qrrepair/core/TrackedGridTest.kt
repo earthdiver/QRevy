@@ -11,6 +11,8 @@ import kotlin.math.sin
 
 /** Waves between the fixed patterns, which landmarks at those patterns cannot show. */
 class TrackedGridTest {
+    /** The default follows the free heap, which other tests in the same process change. */
+    private val contourBytes = CurvedFinderContours.DEFAULT_WORKING_BYTES
     private val text = "TRACKED GRID"
     private val pitch = 8.0
     private class Scene(val image: LumaImage, val base: GridGeometry, val position: (Double, Double) -> PointD)
@@ -51,7 +53,7 @@ class TrackedGridTest {
             val label = "version=$version inverted=$inverted"
             val scene = scene(version, inverted); val profile = profile(scene, inverted)
             for (progressive in listOf(false, true)) {
-                fun grids(track: Boolean) = CurvedGridDetector(scene.image, profile, trackDeformation = track).let {
+                fun grids(track: Boolean) = CurvedGridDetector(scene.image, profile, trackDeformation = track, maxContourWorkingBytes = contourBytes).let {
                     if (progressive) it.progressiveCandidates(scene.base).toList() else it.candidates(scene.base) }
                 val grids = grids(true); val measured = grids(false)
                 assertEquals("Tracked grids come last", measured, grids.take(measured.size))
@@ -69,7 +71,7 @@ class TrackedGridTest {
 
     @Test fun aGridWithoutUnknownCellsDoesNotEndTracking() {
         val scene = scene(3, false); val profile = profile(scene, false); var checks = 0
-        val stages = CurvedGridDetector(scene.image, profile, stopRequested = { checks++; false }).progressiveCandidates(scene.base)
+        val stages = CurvedGridDetector(scene.image, profile, stopRequested = { checks++; false }, maxContourWorkingBytes = contourBytes).progressiveCandidates(scene.base)
         assertTrue(stages.landmarks.count() > 0)
         val before = checks; val tracked = stages.tracked.iterator(); val first = tracked.next(); val firstTrack = checks - before
         assertEquals(0, geometryRankingUnknownCount(scene.image, first, profile) { false })
@@ -124,26 +126,26 @@ class TrackedGridTest {
     @Test fun aPlacedCornerAndLargeVersionsAreNotTracked() {
         val scene = scene(3, false); val last = scene.base.dimension - 1.0
         val placed = profile(scene, false, mapOf(2 to scene.position(last, last)))
-        val grids = CurvedGridDetector(scene.image, placed).candidates(scene.base)
+        val grids = CurvedGridDetector(scene.image, placed, maxContourWorkingBytes = contourBytes).candidates(scene.base)
         assertTrue(grids.isNotEmpty())
-        assertEquals(CurvedGridDetector(scene.image, placed, trackDeformation = false).candidates(scene.base), grids)
+        assertEquals(CurvedGridDetector(scene.image, placed, trackDeformation = false, maxContourWorkingBytes = contourBytes).candidates(scene.base), grids)
         val large = scene(15, false, wave = .4)
-        assertEquals(CurvedGridDetector(large.image, profile(large, false), trackDeformation = false).candidates(large.base),
-            CurvedGridDetector(large.image, profile(large, false)).candidates(large.base))
+        assertEquals(CurvedGridDetector(large.image, profile(large, false), trackDeformation = false, maxContourWorkingBytes = contourBytes).candidates(large.base),
+            CurvedGridDetector(large.image, profile(large, false), maxContourWorkingBytes = contourBytes).candidates(large.base))
     }
 
     @Test fun aStopKeepsEarlierGridsAndACancellationEndsTheSearch() {
         val scene = scene(3, false); val profile = profile(scene, false)
-        val measured = CurvedGridDetector(scene.image, profile, trackDeformation = false).candidates(scene.base)
+        val measured = CurvedGridDetector(scene.image, profile, trackDeformation = false, maxContourWorkingBytes = contourBytes).candidates(scene.base)
         var stop = false; val found = ArrayList<GridGeometry>()
-        for (grid in CurvedGridDetector(scene.image, profile, stopRequested = { stop }).detailedCandidates(scene.base)) {
+        for (grid in CurvedGridDetector(scene.image, profile, stopRequested = { stop }, maxContourWorkingBytes = contourBytes).detailedCandidates(scene.base)) {
             found += grid; if (found.size == measured.size) stop = true
         }
         assertEquals(measured, found)
         var cancel = false
         assertThrows(RecoveryCancelledException::class.java) {
             var count = 0
-            for (grid in CurvedGridDetector(scene.image, profile, RecoveryCancellation { cancel }).detailedCandidates(scene.base))
+            for (grid in CurvedGridDetector(scene.image, profile, RecoveryCancellation { cancel }, maxContourWorkingBytes = contourBytes).detailedCandidates(scene.base))
                 if (++count == measured.size) cancel = true
         }
     }

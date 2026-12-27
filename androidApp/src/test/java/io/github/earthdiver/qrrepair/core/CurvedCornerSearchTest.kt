@@ -9,6 +9,8 @@ import kotlin.math.floor
 
 /** Surfaces that lift only the corner without a Finder, so Finder measurements cannot predict it. */
 class CurvedCornerSearchTest {
+    /** The default follows the free heap, which other tests in the same process change. */
+    private val contourBytes = CurvedFinderContours.DEFAULT_WORKING_BYTES
     private val text = "QRevy corner"
     private val pitch = 9.0
     private val margin = 6
@@ -76,8 +78,8 @@ class CurvedCornerSearchTest {
         for ((version, shift) in listOf(7 to PointD(-3.0, 1.0), 10 to PointD(-3.0, 1.0), 15 to PointD(-1.0, 3.5))) {
             val label = "version=$version shift=$shift"
             val image = render(version, shift); val base = base(version); val profile = profile(base)
-            val candidates = CurvedGridDetector(image, profile).candidates(base)
-            assertEquals(label, CurvedGridDetector(image, profile).candidates(base, Int.MAX_VALUE), candidates)
+            val candidates = CurvedGridDetector(image, profile, maxContourWorkingBytes = contourBytes).candidates(base)
+            assertEquals(label, CurvedGridDetector(image, profile, maxContourWorkingBytes = contourBytes).candidates(base, Int.MAX_VALUE), candidates)
             assertEquals(label, 0, candidates.minOf { geometryRankingUnknownCount(image, it, profile) { false } })
         }
     }

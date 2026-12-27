@@ -9,6 +9,8 @@ import org.junit.Test
 
 /** Synthetic image regressions for timing phase ambiguity and global image polarity. */
 class CurvedTimingPolarityTest {
+    /** The default follows the free heap, which other tests in the same process change. */
+    private val contourBytes = CurvedFinderContours.DEFAULT_WORKING_BYTES
     private val text="Joint surface study 0123456789"
     private val encoded=Encoder.encode(text,ErrorCorrectionLevel.M,mapOf(EncodeHintType.QR_VERSION to 4,
         EncodeHintType.QR_MASK_PATTERN to 2)).matrix
@@ -130,17 +132,17 @@ class CurvedTimingPolarityTest {
             val image = if (inverted) LumaImage(size, size, IntArray(size * size) { 255 - normal.pixels[it] }) else normal
             val profile = SamplingProfile(PreprocessSettings(version = 4, automaticThresholds = true), inverted)
             val base = seed(0.0)
-            val detailed = CurvedGridDetector(image, profile).candidates(base)
-            val uncached = CurvedGridDetector(image, profile, cachePatternSamples = false).candidates(base)
+            val detailed = CurvedGridDetector(image, profile, maxContourWorkingBytes = contourBytes).candidates(base)
+            val uncached = CurvedGridDetector(image, profile, cachePatternSamples = false, maxContourWorkingBytes = contourBytes).candidates(base)
             assertEquals("Cached image matching must preserve every landmark exactly", uncached, detailed)
-            val progressive = CurvedGridDetector(image, profile).progressiveCandidates(base).toList()
+            val progressive = CurvedGridDetector(image, profile, maxContourWorkingBytes = contourBytes).progressiveCandidates(base).toList()
             assertEquals(detailed.toSet(), progressive.toSet())
             val aligned = progressive.first().warp!!.landmarks
             val timed = progressive[1].warp!!.landmarks
             assertTrue("The first fit uses finder/alignment observations", aligned.none { it.smoothing == 1e-3 })
             assertTrue("Refine the aligned fit before trying the finder-only fallback", timed.containsAll(aligned))
             assertTrue("The next candidate must add timing observations", timed.any { it.smoothing == 1e-3 })
-            assertEquals(detailed.take(1), CurvedGridDetector(image, profile).candidates(base, maxCandidates = 1))
+            assertEquals(detailed.take(1), CurvedGridDetector(image, profile, maxContourWorkingBytes = contourBytes).candidates(base, maxCandidates = 1))
             var stop = false
             val detector = CurvedGridDetector(image, profile, stopRequested = { stop }, maxContourWorkingBytes = 0)
             val iterator = detector.progressiveCandidates(base).iterator()
