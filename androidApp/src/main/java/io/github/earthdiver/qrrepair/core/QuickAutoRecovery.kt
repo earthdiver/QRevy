@@ -335,12 +335,14 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
 
     /**
      * The retry without time limits: the half-size copy first, because it finishes sooner on the images
-     * that reach this retry, then the original image. Local contrast is corrected only on the copy;
-     * repeating it on the original found nothing more in evaluation.
+     * that reach this retry, then the original image and last its local contrast correction. A slow
+     * device can spend the bounded retry before that correction, and some images are read only by it.
      */
     internal fun runCopyFirst(copy: (QuickAutoRecoveryResult) -> QuickAutoRecoveryResult,
-        original: () -> QuickAutoRecoveryResult): QuickAutoRecoveryResult =
-        copy(QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()))).takeIf { it.selected != null } ?: original()
+        original: () -> QuickAutoRecoveryResult,
+        contrast: (QuickAutoRecoveryResult) -> QuickAutoRecoveryResult): QuickAutoRecoveryResult =
+        copy(QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()))).takeIf { it.selected != null }
+            ?: contrast(original())
 
     /** The rendered TXT grid has exact cell positions; only explicit stars authorize assignments. */
     fun runTextMatrix(image: LumaImage, settings: PreprocessSettings,

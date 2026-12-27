@@ -106,12 +106,12 @@ internal object QuickRecovery {
         val reduced={before:QuickAutoRecoveryResult->engine.retryReducedCopy(before,image,settings,
             if(separateRepairBudget)repairBudget.reducedCopyAfterImport()else repairBudget,
             {copy,stop->reducedSettings(copy,settings,stop,repairBudget.trace)},BrowserInitialGridEstimator::normalizedBoundaries)}
-        if(!separateRepairBudget&&!extendedRetry)return engine.runCopyFirst(reduced){
-            QuickAutoCompletionPolicy.completePreparation(engine.run(image,settings,repairBudget,onPartialResult),settings.manualQuad!=null,preparationBudget)
-        }
-        val original=engine.run(image,settings,repairBudget,onPartialResult)
-        val result=engine.retryLocalContrast(original,image,settings,repairBudget,BrowserInitialGridEstimator::normalizedBoundaries)
-        return reduced(QuickAutoCompletionPolicy.completePreparation(result, settings.manualQuad != null, preparationBudget))
+        val original={engine.run(image,settings,repairBudget,onPartialResult)}
+        val contrast={before:QuickAutoRecoveryResult->QuickAutoCompletionPolicy.completePreparation(
+            engine.retryLocalContrast(before,image,settings,repairBudget,BrowserInitialGridEstimator::normalizedBoundaries),
+            settings.manualQuad!=null,preparationBudget)}
+        return if(!separateRepairBudget&&!extendedRetry)engine.runCopyFirst(reduced,original,contrast)
+            else reduced(contrast(original()))
     }
 
     /** Fresh tones and grid for the reduced copy, as for a new import of it; null without a grid. */

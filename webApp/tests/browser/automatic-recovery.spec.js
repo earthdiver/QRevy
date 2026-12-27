@@ -104,7 +104,7 @@ async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',ex
         const n=r.matrix.text.split('\\n').length,last=35.5+(n-1)*8,quad=[35.5,35.5,last,35.5,last,last,35.5,last],settings={...r.settings,quad,assigned:true};
         result.candidates=result.candidates.map(c=>({...c,input:r.matrix,settings,quad,automaticScanAssumption:${JSON.stringify(assumption)},automaticScanListExtension:${extension},samplingInverted:false}));
         result.input=r.matrix;result.settings=settings;
-        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,unverifiedInitialGrid:${unverifiedInitialGrid},correctedRetryTimedOut:${correctedRetryTimedOut},nextRetry:r.unlimited?null:(${JSON.stringify(failureReason)}==='TIME_LIMIT'||${correctedRetryTimedOut}&&!r.retry)?(r.retry?'UNLIMITED':'EXTENDED'):null};
+        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,unverifiedInitialGrid:${unverifiedInitialGrid},correctedRetryTimedOut:${correctedRetryTimedOut},nextRetry:r.unlimited?null:(${JSON.stringify(failureReason)}==='TIME_LIMIT'||${correctedRetryTimedOut})?(r.retry?'UNLIMITED':'EXTENDED'):null};
       }
       self.postMessage({id:data.id,result});
     };self.postMessage({ready:true});`}));
@@ -140,15 +140,16 @@ test('automatic timeout retries use the same input at twenty seconds then unlimi
 test.describe(() => {
  // Request-routing fixtures must bypass the offline cache.
  test.use({serviceWorkers:'block'});
-test('a timed-out corrected retry is followed only by the twenty-second retry',async({page})=>{
+test('a timed-out corrected retry is followed by both retries',async({page})=>{
   await observeRequests(page);await controlledAutomatic(page,{failureReason:'UNRESOLVED',correctedRetryTimedOut:true});await ready(page);await automaticSample(page);
   await expect(page.locator('#automaticMessage')).toContainText(/補正または縮小した画像|adjusted or reduced image/);
   await expect(page.locator('#automaticRetry')).toContainText('20');
   await page.locator('#automaticRetry').click();await expect(page.locator('#automaticDialog')).toBeVisible();
-  // The retry without time limits needs a timeout of the original repair.
-  await expect(page.locator('#automaticRetry')).toBeHidden();
+  // The retry without time limits repeats the correction, so its timeout alone merits that retry.
+  await expect(page.locator('#automaticRetry')).toContainText(/時間制限なし|without time limits/);
+  await page.locator('#automaticRetry').click();await expect(page.locator('#automaticRetry')).toBeHidden();
   const requests=await page.evaluate(()=>window.recoveryRequests.filter(r=>r.action==='quickRecover'));
-  expect(requests).toHaveLength(2);expect(requests[1].timeLimitMillis).toBe(20000);
+  expect(requests).toHaveLength(3);expect(requests[1].timeLimitMillis).toBe(20000);expect(requests[2].unlimited).toBe(true);
 });
 });
 

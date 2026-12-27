@@ -16,11 +16,13 @@ class QuickAutoCompletionPolicyTest {
         }
     }
 
-    @Test fun aCorrectedImageTimeoutOffersOnlyTheBoundedRetry() {
+    @Test fun aCorrectedImageTimeoutOffersEitherRetry() {
         for (reason in listOf(null) + QuickAutoFailureReason.entries.filter { it != QuickAutoFailureReason.TIME_LIMIT }) {
             assertEquals(QuickAutoRetryMode.EXTENDED,
                 QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.EXTENDED, reason, true))
-            assertNull(QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.UNLIMITED, reason, true))
+            assertEquals(QuickAutoRetryMode.UNLIMITED,
+                QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.UNLIMITED, reason, true))
+            assertNull(QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.UNLIMITED, reason, false))
             assertNull(QuickAutoCompletionPolicy.offeredRetry(null, reason, true))
             assertEquals(QuickAutoRetryMode.EXTENDED.takeIf { reason == QuickAutoFailureReason.WORK_LIMIT },
                 QuickAutoCompletionPolicy.offeredRetry(QuickAutoRetryMode.EXTENDED, reason, false))

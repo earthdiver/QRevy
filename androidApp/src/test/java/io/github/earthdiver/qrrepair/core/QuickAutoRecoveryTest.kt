@@ -134,8 +134,10 @@ class QuickAutoRecoveryTest {
             assertFalse(failed.reducedCopyUnfinished)
         }
         // Without time limits, a copy that settles the result ends the retry before the original image is repeated.
-        assertSame(recovered, engine.runCopyFirst({ recovered }) { error("Unexpected original pass") })
-        assertSame(missing, engine.runCopyFirst({ it.also { before -> assertNull(before.selected) } }) { missing })
+        assertSame(recovered, engine.runCopyFirst({ recovered }, { error("Unexpected original pass") }) { error("Unexpected correction") })
+        // Otherwise the original image and then its corrected pixels are tried.
+        assertSame(recovered, engine.runCopyFirst({ it.also { before -> assertNull(before.selected) } }, { missing }) {
+            assertSame(missing, it); recovered })
         // Running out of time marks only that a longer retry may help.
         var now = 0L
         val late = engine.retryReducedCopy(missing, image, settings, AutomaticScanBudget(clockMillis = { now }), { _, stop ->

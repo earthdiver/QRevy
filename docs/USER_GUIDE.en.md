@@ -35,7 +35,7 @@ For images, quick automatic repair turns on **Treat large uniform 0/1 regions as
 | One candidate remains | Check the content and the conditions used. **Analyze in detail** continues with the settings that succeeded: the error limits and other search conditions and, for images, the grid, cell reading, and thresholds. With a blurred image, detailed analysis may not find the same candidate. Choose **Done** to keep the result. |
 | Repair failed | Read the reason, then choose **Detailed analysis** to continue. The settings tried by automatic repair are not carried over; the initially estimated grid and similar results are reused. |
 | A time or work limit was reached, or kept the retry on an adjusted or reduced image from finishing | Choose **Retry with more time (20 seconds)**. In the second case, the original failure reason is shown as well. |
-| The 20-second retry also timed out, or did not finish the copy reduced to 50% | Choose **Retry without time limits**. This is the last retry offered; it tries a copy reduced to 50%, then the original size. |
+| The 20-second retry also timed out, or did not finish an adjusted or reduced image | Choose **Retry without time limits**. This is the last retry offered; it tries a copy reduced to 50%, then the original size, then an image adjusted for uneven brightness. |
 
 A retry starts again from the same input and reuses the grid if one was found. Even without time limits, a retry can stop, for example when memory runs out. Choose **Detailed analysis** to stop a retry.
 

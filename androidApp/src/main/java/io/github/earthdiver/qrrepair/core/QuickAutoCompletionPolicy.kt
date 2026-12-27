@@ -10,13 +10,13 @@ enum class QuickAutoRetryMode {
 object QuickAutoCompletionPolicy {
     /**
      * Offer the next retry when a time or work limit stopped a pass that it repeats: either retry repeats the original
-     * image and the reduced copy, and only the bounded retry repeats local contrast correction.
+     * image, its local contrast correction and the reduced copy.
      */
     fun offeredRetry(next: QuickAutoRetryMode?, reason: QuickAutoFailureReason?,
         correctedRetryTimedOut: Boolean, reducedCopyUnfinished: Boolean = false): QuickAutoRetryMode? =
-        next?.takeIf { reason == QuickAutoFailureReason.TIME_LIMIT || reducedCopyUnfinished ||
+        next?.takeIf { reason == QuickAutoFailureReason.TIME_LIMIT || correctedRetryTimedOut || reducedCopyUnfinished ||
             // Only the first run has a work limit, so the bounded retry already removes it.
-            (reason == QuickAutoFailureReason.WORK_LIMIT || correctedRetryTimedOut) && it == QuickAutoRetryMode.EXTENDED }
+            reason == QuickAutoFailureReason.WORK_LIMIT && it == QuickAutoRetryMode.EXTENDED }
 
     /** Preserve a missing grid's preparation timeout across the separate repair allowance. */
     fun completePreparation(result: QuickAutoRecoveryResult, hasGrid: Boolean,

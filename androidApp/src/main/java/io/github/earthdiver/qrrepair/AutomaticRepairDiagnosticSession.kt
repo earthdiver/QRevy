@@ -78,9 +78,8 @@ internal class AutomaticRepairDiagnosticSession(
                 // A bounded retry may spend its remaining time on corrected pixels and a reduced copy, as the import does.
                 bounded -> retryReduced(retryContrast(recover(image, extendedSettings, budget), image, extendedSettings, budget),
                     image, extendedSettings, budget)
-                else -> QuickAutoRecovery().runCopyFirst({ retryReduced(it, image, extendedSettings, budget) }) {
-                    recover(image, extendedSettings, budget)
-                }
+                else -> QuickAutoRecovery().runCopyFirst({ retryReduced(it, image, extendedSettings, budget) },
+                    { recover(image, extendedSettings, budget) }) { retryContrast(it, image, extendedSettings, budget) }
             }
         } catch (_: RecoveryCancelledException) {
             QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), diagnosticReport = trace.report(),
