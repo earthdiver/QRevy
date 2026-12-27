@@ -360,6 +360,37 @@ class QuickAutoRecoveryTest {
         }
     }
 
+    @Test fun correctionsStartWithAnAssignedOrientationEvenWhenAnotherFitsBetter() {
+        // Only the fixed patterns are intact, so no orientation can be decoded and the corrections run.
+        val observed = matrix()
+        val data = QrCellRegions((observed.dimension - 17) / 4).codewordCoordinates.toSet()
+        val size = (observed.dimension + 8) * 4
+        val image = LumaImage(size, size, IntArray(size * size) { i ->
+            val x = i % size / 4 - 4; val y = i / size / 4 - 4
+            when {
+                x !in 0 until observed.dimension || y !in 0 until observed.dimension -> 255
+                Coord(x, y) in data -> if ((x * 7 + y * 13 + x * y) % 5 < 2) 0 else 255
+                observed[x, y].value == ModuleValue.ONE -> 0
+                else -> 255
+            }
+        })
+        val upright = ImageQuad(PointD(17.5, 17.5), PointD(97.5, 17.5), PointD(97.5, 97.5), PointD(17.5, 97.5))
+        val turned = QuickAutoRecovery.orientations(upright)[4]
+        for (assigned in listOf(true, false)) {
+            val trace = AutomaticScanTrace { 0L }
+            val budget = AutomaticScanBudget(clockMillis = { 0L }, trace = trace,
+                stopRequested = { trace.report().contains("ORIENTATION_CORRECTION: START") })
+            QuickAutoRecovery().run(image, PreprocessSettings(manualQuad = turned, logicalGridAssigned = assigned,
+                confirmedFinderPolarity = FinderPolarity.NORMAL, automaticThresholds = true, photographicSource = true)
+                .withInitialErrorLimits(), budget)
+            val report = trace.report()
+            val scores = Regex("ranked=\\[(.*?)]").find(report)!!.groupValues[1].split(", ").associate {
+                val (index, _, score) = it.split("/"); index.toInt() to score.toDouble() }
+            assertTrue(scores.getValue(4) < scores.getValue(0))
+            assertEquals(if (assigned) "0" else "4", Regex("ORIENTATION_CORRECTION: START orientation=(\\d)").find(report)?.groupValues?.get(1))
+        }
+    }
+
     @Test fun uniqueMeansOneValidatedQrInACompletedTrialNotOneRetainedItem() {
         val outcome = RecoveryEngine().recoverWithDiagnostics(matrix(), executionPolicy = RecoveryExecutionPolicy.AUTOMATIC_BASIC)
         assertTrue(QuickAutoRecovery.canReport(outcome))

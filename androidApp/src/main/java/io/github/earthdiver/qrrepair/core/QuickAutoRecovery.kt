@@ -731,8 +731,6 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 if (budget.stopped()) break
                 val input = sample(hypothesis, profile)
                 sampled += input
-                sampled.sortBy { it.hypothesis.quickScore }
-                if (sampled.size > 2) sampled.removeAt(sampled.lastIndex)
                 earlyTrial(input)?.let { return it }
                 if (firstReadingsOnly) continue
                 if (order == 0 && !textMatrix) firstContrastReading(image, settings, budget)?.let { return it }
@@ -740,10 +738,12 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             }
             if (firstReadingsOnly) return result()
             // Correct the image before trying additional payload assumptions. Stream useful
-            // curved mappings and keep only two sampled candidates for later extended trials.
+            // curved mappings and keep only two sampled candidates for later extended trials. The order above
+            // is kept: bending or blur can make the fixed patterns fit another orientation better than a known one.
             val lastTracking = mutableListOf<() -> QuickAutoRecoveryResult?>()
-            for (input in sampled.sortedBy { it.hypothesis.quickScore }.take(2)) {
+            for ((order, input) in sampled.withIndex()) {
                 if (budget.stopped()) break
+                trace?.event("ORIENTATION_CORRECTION", "START orientation=${seeds[order].first} inverted=${input.profile.inverted}")
                 if (textMatrix) {
                     trial(input, RecoveryExecutionPolicy.AUTOMATIC_BASIC,
                         if (input.basicStarted) payloadAssumptions.drop(1) else payloadAssumptions)?.let { return it }

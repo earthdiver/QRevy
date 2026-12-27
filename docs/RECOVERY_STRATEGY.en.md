@@ -611,7 +611,7 @@ With a zero error limit, one provably inconsistent RS block excludes that input,
 
 ### Image correction and trial order
 
-For images, determine orientation and try rotations and mirrors as needed. Enable LM and curved-grid correction without changing saved LM choices or grids. TXT matrices already specify cell positions and values, so skip automatic thresholds, LM correction, and curved-grid correction.
+For images, try the four rotations and their mirrors in the order in which the fixed patterns fit. When the estimated grid has assigned Finder roles, its orientation is tried first and is also the first to receive LM and curved-grid correction; the other orientations are not skipped. The first two orientations are corrected. Enable LM and curved-grid correction without changing saved LM choices or grids. TXT matrices already specify cell positions and values, so skip automatic thresholds, LM correction, and curved-grid correction.
 
 A cell is read only when all slightly shifted readings agree; otherwise it is `?`. Quick automatic image repair turns **Treat large uniform 0/1 regions as unknown (?)** ON. Covered Finder, timing, and other function patterns are included. Cells set to **Fixed (no correction)** remain protected. The option is also ON in detailed analysis when exactly one candidate is confirmed. It does not apply to TXT matrices. See [Detecting large uniform regions](#detecting-large-uniform-regions) for its detection rules.
 
