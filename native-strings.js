@@ -1180,6 +1180,11 @@ export const nativeStrings = {
     "en": "Estimate grid automatically",
     "source": "res/values/strings.xml#estimate_grid"
   },
+  "finder_outlines_first": {
+    "ja": "Finderの輪郭を優先（OFFはQRの外周を優先）",
+    "en": "Prefer Finder outlines (OFF: outer boundary first)",
+    "source": "res/values/strings.xml#finder_outlines_first"
+  },
   "inline:文字列をタップして候補を選択します。バイトデータの表示は文字コードによって変わります。": {
     "ja": "文字列をタップして候補を選択します。バイトデータの表示は文字コードによって変わります。",
     "en": "Tap the text to select a candidate. Text converted from bytes depends on the character encoding.",
@@ -1198,12 +1203,12 @@ export const nativeStrings = {
   "inline:画像の幅または高さが上限を超えています": {
     "ja": "画像の幅または高さが上限を超えています",
     "en": "Image dimensions exceed the supported limit",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:293"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:292"
   },
   "inline:画像をデコードできませんでした": {
     "ja": "画像をデコードできませんでした",
     "en": "Could not decode the image",
-    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:321"
+    "source": "java/io/github/earthdiver/qrrepair/ImageImportController.kt:320"
   },
   "inline:画像の領域をデコードできませんでした": {
     "ja": "画像の領域をデコードできませんでした",
@@ -1248,862 +1253,862 @@ export const nativeStrings = {
   "inline:●  端末内で処理": {
     "ja": "●  端末内で処理",
     "en": "●  Processed on your device",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:607"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:602"
   },
   "inline:QRコードの救世主": {
     "ja": "QRコードの救世主",
     "en": "A lifesaver for QR codes",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:610"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:605"
   },
   "inline:その他の読み込み・保存した作業": {
     "ja": "その他の読み込み・保存した作業",
     "en": "More import options and saved work",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:621"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:616"
   },
   "inline:範囲・濃淡を確認してセル編集へ": {
     "ja": "範囲・濃淡を確認してセル編集へ",
     "en": "Check the image, then edit cells",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:631"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:626"
   },
   "inline:画像を調整": {
     "ja": "画像を調整",
     "en": "Adjust image",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:633"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:628"
   },
   "inline:QRプレビュー。修復根拠は「結果表示」から確認できます。": {
     "ja": "QRプレビュー。修復根拠は「結果表示」から確認できます。",
     "en": "QR preview. Use Show result to inspect repair evidence.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:636"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:631"
   },
   "inline:修復結果": {
     "ja": "修復結果",
     "en": "Repair result",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:738"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:733"
   },
   "inline:読み取り結果": {
     "ja": "読み取り結果",
     "en": "Scan result",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:739"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:734"
   },
   "inline:03 結果  /  内容と根拠を確認": {
     "ja": "03 結果  /  内容と根拠を確認",
     "en": "03 Result  /  Review content and evidence",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:742"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:737"
   },
   "inline:02 調整  /  範囲・濃淡・セル": {
     "ja": "02 調整  /  範囲・濃淡・セル",
     "en": "02 Adjust  /  Region, contrast, cells",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:743"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:738"
   },
   "inline:現在の作業に戻る": {
     "ja": "現在の作業に戻る",
     "en": "Return to current work",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:757"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:752"
   },
   "inline:保存した作業を読み込めませんでした。作業一覧から確認してください。": {
     "ja": "保存した作業を読み込めませんでした。作業一覧から確認してください。",
     "en": "Could not load saved work. Check the saved work list.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:775"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:770"
   },
   "inline:保存した作業はありません。カメラまたは画像の選択から始めてください。": {
     "ja": "保存した作業はありません。カメラまたは画像の選択から始めてください。",
     "en": "No saved work. Start with the camera or choose an image.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:776"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:771"
   },
   "inline:簡易自動修復": {
     "ja": "簡易自動修復",
     "en": "Quick automatic repair",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:831"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:826"
   },
   "inline:：": {
     "ja": "：",
     "en": ": ",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:832"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:827"
   },
   "inline:開発者向けメニュー": {
     "ja": "開発者向けメニュー",
     "en": "Developer menu",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:834"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:829"
   },
   "inline:簡易自動修復の診断情報": {
     "ja": "簡易自動修復の診断情報",
     "en": "Quick automatic repair diagnostics",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:850"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:845"
   },
   "inline:ON（通常読み取りに失敗したら自動修復）": {
     "ja": "ON（通常読み取りに失敗したら自動修復）",
     "en": "ON (try recovery when ordinary reading fails)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:859"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:854"
   },
   "inline:OFF（詳細解析へ進む）": {
     "ja": "OFF（詳細解析へ進む）",
     "en": "OFF (continue to detailed analysis)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:860"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:855"
   },
   "inline:終端後データを解析できませんでした。": {
     "ja": "終端後データを解析できませんでした。",
     "en": "Could not analyze post-terminator data.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1004"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:999"
   },
   "inline:表示できる結果がありません。": {
     "ja": "表示できる結果がありません。",
     "en": "No result is available.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1023"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1018"
   },
   "inline:比較相手を選択": {
     "ja": "比較相手を選択",
     "en": "Choose a candidate to compare",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1116"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1111"
   },
   "inline:白（0）": {
     "ja": "白（0）",
     "en": "White (0)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1157"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1152"
   },
   "inline:黒（1）": {
     "ja": "黒（1）",
     "en": "Black (1)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1158"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1153"
   },
   "inline:不明（?）": {
     "ja": "不明（?）",
     "en": "Unknown (?)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1159"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1154"
   },
   "inline:固定指定した値です。修正可の設定により復元時の訂正を許可しています。": {
     "ja": "固定指定した値です。修正可の設定により復元時の訂正を許可しています。",
     "en": "This fixed user value allows correction under the current option.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1168"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1163"
   },
   "inline:仮指定した値です。復元時に訂正されることがあります。": {
     "ja": "仮指定した値です。復元時に訂正されることがあります。",
     "en": "This tentative user value may be corrected during recovery.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1169"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1164"
   },
   "inline:手動で指定した値です。": {
     "ja": "手動で指定した値です。",
     "en": "This is a manually entered value.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1170"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1165"
   },
   "inline:この候補では値を変更していません。": {
     "ja": "この候補では値を変更していません。",
     "en": "The value is unchanged in this candidate.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1171"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1166"
   },
   "inline:部分bit制約で補いました。": {
     "ja": "部分bit制約で補いました。",
     "en": "Partial-bit constraints filled this value.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1175"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1170"
   },
   "inline:この候補の値を表示しています。": {
     "ja": "この候補の値を表示しています。",
     "en": "Showing the value in this candidate.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1176"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1171"
   },
   "inline:RS誤り訂正で不明な値を補いました。": {
     "ja": "RS誤り訂正で不明な値を補いました。",
     "en": "RS error correction filled the unknown value.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1178"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1173"
   },
   "inline:RS誤り訂正で白黒を変更しました。": {
     "ja": "RS誤り訂正で白黒を変更しました。",
     "en": "RS error correction changed the value.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1180"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1175"
   },
   "inline:\nマスク解除後の表示値です。": {
     "ja": "\nマスク解除後の表示値です。",
     "en": "\nValues shown after removing the QR mask.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1188"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1183"
   },
   "inline:\n入力：画像から判別した結果": {
     "ja": "\n入力：画像から判別した結果",
     "en": "\nInput: image classification result",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1192"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1187"
   },
   "inline:\n入力：手動で指定した値（固定あり、訂正可）": {
     "ja": "\n入力：手動で指定した値（固定あり、訂正可）",
     "en": "\nInput: manually entered value (fixed, correction allowed)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1193"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1188"
   },
   "inline:\n入力：手動で仮指定した値（固定なし、訂正可）": {
     "ja": "\n入力：手動で仮指定した値（固定なし、訂正可）",
     "en": "\nInput: manually entered tentative value (not fixed, correction allowed)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1194"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1189"
   },
   "inline:\n入力：手動で指定した値（固定あり、訂正不可）": {
     "ja": "\n入力：手動で指定した値（固定あり、訂正不可）",
     "en": "\nInput: manually entered value (fixed, correction not allowed)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1195"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1190"
   },
   "inline:\nこのセルの白黒はまだ決まっていません。": {
     "ja": "\nこのセルの白黒はまだ決まっていません。",
     "en": "\nThis cell remains unresolved.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1201"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1196"
   },
   "inline:計算の補足": {
     "ja": "計算の補足",
     "en": "Calculation details",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1217"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1212"
   },
   "inline:このセルの追加の計算記録はありません。": {
     "ja": "このセルの追加の計算記録はありません。",
     "en": "No additional calculation record is available for this cell.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1221"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1216"
   },
   "inline:\nこのコード語はbit探索の対象です。": {
     "ja": "\nこのコード語はbit探索の対象です。",
     "en": "\nThis codeword was included in bit search.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1231"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1226"
   },
   "inline:表示できるデータがありません。": {
     "ja": "表示できるデータがありません。",
     "en": "No data is available.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1273"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1268"
   },
   "inline:制約・RS修復後": {
     "ja": "制約・RS修復後",
     "en": "After constraints/RS",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1285"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1280"
   },
   "inline:データ検証済みの修復後候補はありません。修復前を選択してください。": {
     "ja": "データ検証済みの修復後候補はありません。修復前を選択してください。",
     "en": "No payload-validated repaired candidate is available. Select Before.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1286"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1281"
   },
   "inline:制約・RS修復前": {
     "ja": "制約・RS修復前",
     "en": "Before constraints/RS",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1288"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1283"
   },
   "inline:復号失敗・最良試行（RS整合・データ未成立）\n": {
     "ja": "復号失敗・最良試行（RS整合・データ未成立）\n",
     "en": "Decode failed; best attempt (RS-consistent; payload invalid)\n",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1303"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1298"
   },
   "inline:復号失敗・最良試行\n": {
     "ja": "復号失敗・最良試行\n",
     "en": "Decode failed; best attempt\n",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1305"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1300"
   },
   "inline:マスク解除後": {
     "ja": "マスク解除後",
     "en": "After unmasking",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1308"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1303"
   },
   "inline:マスク解除前": {
     "ja": "マスク解除前",
     "en": "Before unmasking",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1308"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1303"
   },
   "inline: / V": {
     "ja": " / V",
     "en": " / Version ",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1309"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1304"
   },
   "inline:\n? = 不明bit": {
     "ja": "\n? = 不明bit",
     "en": "\n? = unknown bit",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1311"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1306"
   },
   "inline:\n\nHEX\n": {
     "ja": "\n\nHEX\n",
     "en": "\n\nHex\n",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1313"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1308"
   },
   "inline:データ検証済みの修復後候補はありません。元データは「修復前」で確認できます。": {
     "ja": "データ検証済みの修復後候補はありません。元データは「修復前」で確認できます。",
     "en": "No payload-validated repaired candidate is available. Select Before to inspect the original data.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1315"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1310"
   },
   "inline:\n\n内容\n": {
     "ja": "\n\n内容\n",
     "en": "\n\nContent\n",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1329"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1324"
   },
   "inline:マスク解除後に解釈できます。": {
     "ja": "マスク解除後に解釈できます。",
     "en": "Content can be interpreted after unmasking.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1332"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1327"
   },
   "inline:検証済みデータはありません。": {
     "ja": "検証済みデータはありません。",
     "en": "No payload-validated content is available.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1336"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1331"
   },
   "inline:検証済みデータはありません。部分情報表示へ切り替えてください。": {
     "ja": "検証済みデータはありません。部分情報表示へ切り替えてください。",
     "en": "No payload-validated content is available. Switch to Partial information.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1338"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1333"
   },
   "inline:\n\n部分情報\n": {
     "ja": "\n\n部分情報\n",
     "en": "\n\nPartial information\n",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1342"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1337"
   },
   "inline:この候補はデータ検証済みです。内容はHEX / Binary表示で確認できます。": {
     "ja": "この候補はデータ検証済みです。内容はHEX / Binary表示で確認できます。",
     "en": "This candidate is payload-validated. Its content is available in the Hex / Binary view.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1345"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1340"
   },
   "inline:誤り訂正レベルが未確定のため、データコード語を安全に並べ替えられません。": {
     "ja": "誤り訂正レベルが未確定のため、データコード語を安全に並べ替えられません。",
     "en": "The ECC level is unknown, so data codewords cannot be safely reordered.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1350"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1345"
   },
   "inline:部分情報を抽出できませんでした。": {
     "ja": "部分情報を抽出できませんでした。",
     "en": "Could not extract partial information.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1355"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1350"
   },
   "inline:履歴はまだありません。": {
     "ja": "履歴はまだありません。",
     "en": "No history is available yet.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1489"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1484"
   },
   "inline:再開する履歴をタップしてください。閉じるだけでは作業を再開しません。": {
     "ja": "再開する履歴をタップしてください。閉じるだけでは作業を再開しません。",
     "en": "Tap a history entry to resume it. Closing this window does not resume work.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1497"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1492"
   },
   "inline:取込": {
     "ja": "取込",
     "en": "Import",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1530"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1525"
   },
   "inline:自動": {
     "ja": "自動",
     "en": "Auto",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1531"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1526"
   },
   "inline:編集": {
     "ja": "編集",
     "en": "Edit",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1532"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1527"
   },
   "inline:適用": {
     "ja": "適用",
     "en": "Apply",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1533"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1528"
   },
   "inline:幾何": {
     "ja": "幾何",
     "en": "Geometry",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1534"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1529"
   },
   "inline:結果": {
     "ja": "結果",
     "en": "Result",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1535"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1530"
   },
   "inline:状態": {
     "ja": "状態",
     "en": "State",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1536"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1531"
   },
   "inline:設定": {
     "ja": "設定",
     "en": "Settings",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1537"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1532"
   },
   "inline:この履歴点には表示できる元画像・QR行列がありません。": {
     "ja": "この履歴点には表示できる元画像・QR行列がありません。",
     "en": "This history entry has no viewable source image or QR matrix.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1563"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1558"
   },
   "inline:作業は読み込みました。形式情報の指定を修正してから修復してください。": {
     "ja": "作業は読み込みました。形式情報の指定を修正してから修復してください。",
     "en": "Work loaded. Correct the format selections before repairing.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1593"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1588"
   },
   "inline:案内: 元画像の状態です。「修復する」から設定を確認して修復してください。": {
     "ja": "案内: 元画像の状態です。「修復する」から設定を確認して修復してください。",
     "en": "Guide: This is the source image. Review settings under “Repair” to continue.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1607"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1602"
   },
   "inline:案内: 元画像を検証できないため、この履歴点の画像設定は利用できません。保存済み行列のある履歴点を選択してください。": {
     "ja": "案内: 元画像を検証できないため、この履歴点の画像設定は利用できません。保存済み行列のある履歴点を選択してください。",
     "en": "Guide: The source image could not be verified. Select a history entry that contains a saved matrix.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1610"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1605"
   },
   "inline:簡易自動修復の実行条件が保存されていないため、候補を再計算していません。": {
     "ja": "簡易自動修復の実行条件が保存されていないため、候補を再計算していません。",
     "en": "Candidates were not recalculated because this quick automatic repair's execution conditions were not saved.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1650"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1645"
   },
   "inline:保存済みの入力は保持しています。設定を確認して修復してください。": {
     "ja": "保存済みの入力は保持しています。設定を確認して修復してください。",
     "en": "The saved input is retained. Review the settings before repairing.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1652"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1647"
   },
   "inline:保存済みの作業はありません。": {
     "ja": "保存済みの作業はありません。",
     "en": "No saved work is available.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1743"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1738"
   },
   "inline:QR修復": {
     "ja": "QR修復",
     "en": "QR repair",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1747"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1742"
   },
   "inline:履歴": {
     "ja": "履歴",
     "en": " entries",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1747"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1742"
   },
   "inline:保存済みセッションを読み込み中…": {
     "ja": "保存済みセッションを読み込み中…",
     "en": "Loading saved session…",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1818"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1813"
   },
   "inline:セッションを読み込めませんでした。": {
     "ja": "セッションを読み込めませんでした。",
     "en": "Could not load the session.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1821"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1816"
   },
   "inline:保存済み作業を復元": {
     "ja": "保存済み作業を復元",
     "en": "Restored saved work",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1837"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1832"
   },
   "inline:元画像を検証できませんでした。履歴と保存済み行列のみ読み込みます。": {
     "ja": "元画像を検証できませんでした。履歴と保存済み行列のみ読み込みます。",
     "en": "The source image could not be verified. Only history and saved matrices were loaded.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1848"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1843"
   },
   "inline:選択中の候補のQR": {
     "ja": "選択中の候補のQR",
     "en": "QR for the selected candidate",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1883"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1878"
   },
   "inline:入力のQR（修復前）": {
     "ja": "入力のQR（修復前）",
     "en": "Input QR (before repair)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1884"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1879"
   },
   "inline:誤り訂正の条件は満たしましたが、内容は読み取れませんでした。": {
     "ja": "誤り訂正の条件は満たしましたが、内容は読み取れませんでした。",
     "en": "The error-correction conditions were met, but the content could not be read.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1899"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1894"
   },
   "inline:表示できる修復候補はありません。": {
     "ja": "表示できる修復候補はありません。",
     "en": "No recovery candidate is available to display.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1906"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1901"
   },
   "inline:\n\nRS訂正後の本文（未検証の候補）\n": {
     "ja": "\n\nRS訂正後の本文（未検証の候補）\n",
     "en": "\n\nBody after RS correction (unverified candidate)\n",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1917"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1912"
   },
   "inline:次に試すこと\n形式情報と、ECC・マスクの指定を確認してください。": {
     "ja": "次に試すこと\n形式情報と、ECC・マスクの指定を確認してください。",
     "en": "Next step\nReview the format information and ECC/mask settings.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1953"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1948"
   },
   "inline:次に試すこと\n手動で固定したセルの白黒を確認してください。": {
     "ja": "次に試すこと\n手動で固定したセルの白黒を確認してください。",
     "en": "Next step\nReview the manually locked cell values.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1954"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1949"
   },
   "inline:次に試すこと\n入力したセルの白黒を元画像と見比べてください。": {
     "ja": "次に試すこと\n入力したセルの白黒を元画像と見比べてください。",
     "en": "Next step\nCompare the entered cell values with the source image.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1957"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1952"
   },
   "inline:形式設定を確認": {
     "ja": "形式設定を確認",
     "en": "Review format settings",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1959"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1954"
   },
   "inline:入力画面で確認": {
     "ja": "入力画面で確認",
     "en": "Review in the input editor",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1959"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:1954"
   },
   "inline:詳細解析へ": {
     "ja": "詳細解析へ",
     "en": "Detailed analysis",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2058"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2053"
   },
   "inline:画像を読み込み中…": {
     "ja": "画像を読み込み中…",
     "en": "Loading image…",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2085"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2080"
   },
   "inline:処理中": {
     "ja": "処理中",
     "en": "Processing",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2103"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2098"
   },
   "inline:テキスト行列を読み込み中…": {
     "ja": "テキスト行列を読み込み中…",
     "en": "Loading text matrix…",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2104"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2099"
   },
   "inline:疑似画像の保存に失敗": {
     "ja": "疑似画像の保存に失敗",
     "en": "Synthetic image save failed",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2123"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2118"
   },
   "inline:テキスト行列を読み込み": {
     "ja": "テキスト行列を読み込み",
     "en": "Imported text matrix",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2128"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2123"
   },
   "inline:; Finder位置・役割を自動設定": {
     "ja": "; Finder位置・役割を自動設定",
     "en": "; Finder positions and roles assigned automatically",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2130"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2125"
   },
   "inline:元画像の保存に失敗": {
     "ja": "元画像の保存に失敗",
     "en": "Source image save failed",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2226"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2221"
   },
   "inline:画像を読み込み": {
     "ja": "画像を読み込み",
     "en": "Imported image",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2231"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2226"
   },
   "inline:外周から推定": {
     "ja": "外周から推定",
     "en": "boundary estimate",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2238"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2233"
   },
   "inline:局所二値化": {
     "ja": "局所二値化",
     "en": "adaptive binarization",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2242"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2237"
   },
   "inline:局所コントラスト補正": {
     "ja": "局所コントラスト補正",
     "en": "local contrast",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2242"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2237"
   },
   "inline:部分Finderから推定": {
     "ja": "部分Finderから推定",
     "en": "partial-Finder estimate",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2248"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2243"
   },
   "inline:周期推定": {
     "ja": "周期推定",
     "en": "periodicity",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2249"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2244"
   },
   "inline:2つのFinderから推定": {
     "ja": "2つのFinderから推定",
     "en": "two-Finder estimate",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2250"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2245"
   },
   "inline:3つのFinderから推定": {
     "ja": "3つのFinderから推定",
     "en": "three-Finder estimate",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2251"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2246"
   },
   "inline:; 50%の縮小コピーで修復": {
     "ja": "; 50%の縮小コピーで修復",
     "en": "; Repaired from a 50% copy",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2253"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2248"
   },
   "inline:; 局所コントラスト補正後に再修復": {
     "ja": "; 局所コントラスト補正後に再修復",
     "en": "; Retried with local contrast",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2254"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2249"
   },
   "inline:案内: 修復前設定で閾値・反転・グリッドを確認してください。": {
     "ja": "案内: 修復前設定で閾値・反転・グリッドを確認してください。",
     "en": "Guide: Review the threshold, polarity, and grid in the pre-repair settings.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2263"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2258"
   },
   "inline:簡易自動修復をONにして画像を読み込んでください。診断記録はこの画面を開いている間だけ保持します。": {
     "ja": "簡易自動修復をONにして画像を読み込んでください。診断記録はこの画面を開いている間だけ保持します。",
     "en": "Import an image with automatic repair enabled. Diagnostic records are kept for this activity only.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2292"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2287"
   },
   "inline:診断をコピー": {
     "ja": "診断をコピー",
     "en": "Copy diagnostics",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2302"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2297"
   },
   "inline:診断をコピーしました": {
     "ja": "診断をコピーしました",
     "en": "Diagnostics copied",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2307"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2302"
   },
   "inline:短時間の探索。データ・ECC誤り0bit。": {
     "ja": "短時間の探索。データ・ECC誤り0bit。",
     "en": "Short search; zero data/ECC bit errors.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2337"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2332"
   },
-  "inline:短時間の探索。データ・ECC上限5%。": {
-    "ja": "短時間の探索。データ・ECC上限5%。",
-    "en": "Short search; 5% data/ECC allowance.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2338"
+  "inline:短時間の探索。データ・ECC上限7%。": {
+    "ja": "短時間の探索。データ・ECC上限7%。",
+    "en": "Short search; 7% data/ECC allowance.",
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2333"
   },
-  "inline:補正または縮小した画像での再試行は、時間内に終わりませんでした。": {
-    "ja": "補正または縮小した画像での再試行は、時間内に終わりませんでした。",
-    "en": "The retry on an adjusted or reduced image did not finish within the time allowance.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2356"
+  "inline:補正または縮小した画像での再試行は、時間または計算量の上限により最後まで終わりませんでした。": {
+    "ja": "補正または縮小した画像での再試行は、時間または計算量の上限により最後まで終わりませんでした。",
+    "en": "The retry on an adjusted or reduced image did not finish because it reached a time or work limit.",
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2351"
   },
   "inline:同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。": {
     "ja": "同じ入力・格子を使い、最大20秒の時間枠で最初から再試行できます。途中で詳細解析へ切り替えられます。",
     "en": "Retry the same input and grid from the beginning with a time allowance of up to 20 seconds. You can switch to detailed analysis at any time.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2360"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2355"
   },
   "inline:同じ入力・格子を使い、時間制限なしで最初から再試行できます。時間がかかる場合がありますが、途中で詳細解析へ切り替えられます。探索量・メモリの上限、復号条件、成功判定は維持します。": {
     "ja": "同じ入力・格子を使い、時間制限なしで最初から再試行できます。時間がかかる場合がありますが、途中で詳細解析へ切り替えられます。探索量・メモリの上限、復号条件、成功判定は維持します。",
     "en": "Retry the same input and grid from the beginning without time limits. This may take longer; you can switch to detailed analysis at any time. Search and memory limits, decoding conditions, and success criteria remain unchanged.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2363"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2358"
   },
   "inline:詳細解析で格子や条件を確認できます。": {
     "ja": "詳細解析で格子や条件を確認できます。",
     "en": "You can review the grid and conditions in detailed analysis.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2366"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2361"
   },
   "inline:簡易自動修復の結果": {
     "ja": "簡易自動修復の結果",
     "en": "Quick automatic repair result",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2369"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2364"
   },
   "inline:時間枠を広げて再試行（20秒）": {
     "ja": "時間枠を広げて再試行（20秒）",
     "en": "Retry with more time (20 seconds)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2374"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2369"
   },
   "inline:時間制限なしで再試行": {
     "ja": "時間制限なしで再試行",
     "en": "Retry without time limits",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2375"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2370"
   },
   "inline:延長時の格子推定": {
     "ja": "延長時の格子推定",
     "en": "Grid estimated during extended repair",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2403"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2398"
   },
   "inline:UTF-8と単一セグメントを仮定した候補です。": {
     "ja": "UTF-8と単一セグメントを仮定した候補です。",
     "en": "This candidate assumes UTF-8 and a single segment.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2425"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2420"
   },
   "inline:UTF-8を仮定した候補です。": {
     "ja": "UTF-8を仮定した候補です。",
     "en": "This candidate assumes UTF-8.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2427"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2422"
   },
   "inline:単一セグメントを仮定した候補です。": {
     "ja": "単一セグメントを仮定した候補です。",
     "en": "This candidate assumes a single segment.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2428"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2423"
   },
   "inline:読み取れたデータ・ECC bitに誤りがない条件で検証した候補です。": {
     "ja": "読み取れたデータ・ECC bitに誤りがない条件で検証した候補です。",
     "en": "This candidate was verified assuming the observed data/ECC bits are correct.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2429"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2424"
   },
   "inline:別の条件では他の候補も見つかっています。": {
     "ja": "別の条件では他の候補も見つかっています。",
     "en": "Other candidates were found under different conditions.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2434"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2429"
   },
   "inline:（テキストなし）": {
     "ja": "（テキストなし）",
     "en": "(No text)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2435"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2430"
   },
   "inline:試した条件の範囲で候補が1件になりました。詳しく解析しますか？": {
     "ja": "試した条件の範囲で候補が1件になりました。詳しく解析しますか？",
     "en": "One candidate remains within the conditions tried. Continue with detailed analysis?",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2438"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2433"
   },
   "inline:復元候補が見つかりました": {
     "ja": "復元候補が見つかりました",
     "en": "Recovery candidate found",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2442"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2437"
   },
   "inline:詳しく解析する": {
     "ja": "詳しく解析する",
     "en": "Analyze in detail",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2444"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2439"
   },
   "inline:完了": {
     "ja": "完了",
     "en": "Done",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2447"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2442"
   },
   "inline:03 結果  /  内容を確認": {
     "ja": "03 結果  /  内容を確認",
     "en": "03 Result  /  Review content",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2469"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2464"
   },
   "inline:正常なQRコードを検出しました。\n\n": {
     "ja": "正常なQRコードを検出しました。\n\n",
     "en": "A valid QR code was detected.\n\n",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2475"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2470"
   },
   "inline:\n\nURL等は安全のため自動では開きません。": {
     "ja": "\n\nURL等は安全のため自動では開きません。",
     "en": "\n\nURLs are not opened automatically for safety.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2478"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2473"
   },
   "inline:正常なQRコードを即時デコードしました。修復は不要です。": {
     "ja": "正常なQRコードを即時デコードしました。修復は不要です。",
     "en": "The valid QR code was decoded immediately; repair is unnecessary.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2480"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2475"
   },
   "inline:案内: 内容を確認してください。必要な場合のみ『修復する』を開けます。": {
     "ja": "案内: 内容を確認してください。必要な場合のみ『修復する』を開けます。",
     "en": "Guide: Review the content. Open Repair only if needed.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2481"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2476"
   },
   "inline:QRコードの内容": {
     "ja": "QRコードの内容",
     "en": "QR code content",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2484"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2479"
   },
   "inline:形式情報の指定エラー": {
     "ja": "形式情報の指定エラー",
     "en": "Format selection error",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2493"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2488"
   },
   "inline:形式情報の指定が矛盾しているため、修復を開始できません。": {
     "ja": "形式情報の指定が矛盾しているため、修復を開始できません。",
     "en": "Repair cannot start: format selections conflict.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2525"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2520"
   },
   "inline:先に画像を選択してください。": {
     "ja": "先に画像を選択してください。",
     "en": "Select an image first.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2531"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2526"
   },
   "inline:単一セグメントの終端・埋め草を強制すると、内容を復号できる可能性があります。この条件で今回だけ再実行しますか？": {
     "ja": "単一セグメントの終端・埋め草を強制すると、内容を復号できる可能性があります。この条件で今回だけ再実行しますか？",
     "en": "Forcing a single segment’s terminator and padding may allow the content to decode. Retry with this condition for this run only?",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2578"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2573"
   },
   "inline:今回だけ再実行": {
     "ja": "今回だけ再実行",
     "en": "Retry this time only",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2580"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2575"
   },
   "inline:再実行しない": {
     "ja": "再実行しない",
     "en": "Do not retry",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2584"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2579"
   },
   "inline:保持された候補はありません。復元不能を意味しません。": {
     "ja": "保持された候補はありません。復元不能を意味しません。",
     "en": "No candidates were retained. This does not establish that recovery is impossible.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2589"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2584"
   },
   "inline:表示用の修復結果を保持できませんでした。": {
     "ja": "表示用の修復結果を保持できませんでした。",
     "en": "Could not retain a recovery result for display.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2594"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2589"
   },
   "inline:メモリの保持上限に達しました。作業を保存してアプリを開き直し、再実行してください。": {
     "ja": "メモリの保持上限に達しました。作業を保存してアプリを開き直し、再実行してください。",
     "en": "The memory retention limit was reached. Save the work, reopen the app and try again.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2595"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2590"
   },
   "inline:論理四隅が未確定のため、QR行列を作成できませんでした。四隅とFinder役割を確認してください。": {
     "ja": "論理四隅が未確定のため、QR行列を作成できませんでした。四隅とFinder役割を確認してください。",
     "en": "The QR matrix could not be built because the logical corners are not assigned. Check the corners and Finder roles.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2601"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2596"
   },
   "inline:案内: QR行列を作成できなかったため、修復を開始できませんでした。四隅・Finderの役割・バージョンをご確認ください。QR行列がないため、追加で確定が必要なbit数と推奨セルは算出できません。": {
     "ja": "案内: QR行列を作成できなかったため、修復を開始できませんでした。四隅・Finderの役割・バージョンをご確認ください。QR行列がないため、追加で確定が必要なbit数と推奨セルは算出できません。",
     "en": "Guide: Repair could not be started because a QR matrix could not be created. Please review the corners, Finder roles, and Version. Without a QR matrix, the number of additional bits that must be determined and a recommended cell cannot be calculated.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2602"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2597"
   },
   "inline:修復できませんでした": {
     "ja": "修復できませんでした",
     "en": "Repair failed",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2603"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2598"
   },
   "inline:論理四隅が未確定": {
     "ja": "論理四隅が未確定",
     "en": "Logical corners are not assigned",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2603"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2598"
   },
   "inline:固定した四隅とバージョンから幾何候補を作れませんでした。": {
     "ja": "固定した四隅とバージョンから幾何候補を作れませんでした。",
     "en": "No geometry candidate could be built from the fixed corners and Version.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2607"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2602"
   },
   "inline:案内: 固定された四隅とバージョンからQR行列を作成できなかったため、修復を開始できませんでした。四隅とバージョンをご確認ください。QR行列がないため、追加で確定が必要なbit数と推奨セルは算出できません。": {
     "ja": "案内: 固定された四隅とバージョンからQR行列を作成できなかったため、修復を開始できませんでした。四隅とバージョンをご確認ください。QR行列がないため、追加で確定が必要なbit数と推奨セルは算出できません。",
     "en": "Guide: Repair could not be started because a QR matrix could not be created from the fixed corners and Version. Please review the corners and Version. Without a QR matrix, the number of additional bits that must be determined and a recommended cell cannot be calculated.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2608"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2603"
   },
   "inline:固定幾何候補なし": {
     "ja": "固定幾何候補なし",
     "en": "No fixed geometry candidate",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2609"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2604"
   },
   "inline:修復処理（今回だけ終端後構造を強制）": {
     "ja": "修復処理（今回だけ終端後構造を強制）",
     "en": "Repair (single-segment forcing for this run only)",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2621"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2616"
   },
   "inline:修復処理": {
     "ja": "修復処理",
     "en": "Repair",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2622"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2617"
   },
   "inline:内部エラーにより、探索の完了状況を確認できません。": {
     "ja": "内部エラーにより、探索の完了状況を確認できません。",
     "en": "An internal error prevented determining search completion.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2627"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2622"
   },
   "inline:初期格子を推定": {
     "ja": "初期格子を推定",
     "en": "Estimated initial grid",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2665"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2660"
   },
   "inline:修復設定を保存しました。": {
     "ja": "修復設定を保存しました。",
     "en": "Repair settings saved.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2711"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2706"
   },
   "inline:内容プレビュー: 修復設定を保存しました。修復はまだ実行していません。": {
     "ja": "内容プレビュー: 修復設定を保存しました。修復はまだ実行していません。",
     "en": "Content preview: Repair settings were saved; repair has not started.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2712"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2707"
   },
   "inline:このセルをご確認ください。": {
     "ja": "このセルをご確認ください。",
     "en": " Check this cell.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2857"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2852"
   },
   "inline: 入力済みセルや修復設定をご確認ください。": {
     "ja": " 入力済みセルや修復設定をご確認ください。",
     "en": " Review the entered cells and repair settings.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2860"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2855"
   },
   "inline:\nQRのデータ形式を確認しました\n文字として表示できないデータです。": {
     "ja": "\nQRのデータ形式を確認しました\n文字として表示できないデータです。",
     "en": "\nThe QR data format was verified\nThe data cannot be displayed as text.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2904"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2899"
   },
   "inline:QRのデータ形式を確認しました\n文字として表示できないデータです。": {
     "ja": "QRのデータ形式を確認しました\n文字として表示できないデータです。",
     "en": "The QR data format was verified\nThe data cannot be displayed as text.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2916"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2911"
   },
   "inline:誤り訂正の条件を満たす候補はありますが、内容を読み取れませんでした": {
     "ja": "誤り訂正の条件を満たす候補はありますが、内容を読み取れませんでした",
     "en": "Error-correction candidates exist, but their content could not be read",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2918"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2913"
   },
   "inline:保存するQR行列がありません。": {
     "ja": "保存するQR行列がありません。",
     "en": "No QR matrix is available to save.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2958"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:2953"
   },
   "inline:保存する入力画像がありません。": {
     "ja": "保存する入力画像がありません。",
     "en": "No input image is available to save.",
-    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:3010"
+    "source": "java/io/github/earthdiver/qrrepair/MainActivity.kt:3005"
   },
   "inline:通常RSの訂正結果は固定セルまたは誤り上限の条件を満たさないため、解析対象にしていません。": {
     "ja": "通常RSの訂正結果は固定セルまたは誤り上限の条件を満たさないため、解析対象にしていません。",
@@ -2678,102 +2683,102 @@ export const nativeStrings = {
   "inline:セルの読み取り完了後に再実行してください。": {
     "ja": "セルの読み取り完了後に再実行してください。",
     "en": "Try again after cell sampling finishes.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:901"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:905"
   },
   "inline:格子を推定中…": {
     "ja": "格子を推定中…",
     "en": "Estimating grid…",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:911"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:916"
   },
   "inline:設定または編集が変更されたため、推定結果を適用しませんでした。": {
     "ja": "設定または編集が変更されたため、推定結果を適用しませんでした。",
     "en": "The estimated grid was not applied because settings or edits changed.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:937"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:942"
   },
   "inline:格子を自動推定できませんでした。元の設定を保持しました。": {
     "ja": "格子を自動推定できませんでした。元の設定を保持しました。",
     "en": "Could not estimate the grid. The original settings were kept.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:943"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:948"
   },
   "inline:格子の再推定を適用できませんでした。元の格子と手動編集を保持しました。": {
     "ja": "格子の再推定を適用できませんでした。元の格子と手動編集を保持しました。",
     "en": "Could not apply the estimated grid. The original grid and manual edits were kept.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:948"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:953"
   },
   "inline:画像変換に失敗しました。元の設定を保持しました。": {
     "ja": "画像変換に失敗しました。元の設定を保持しました。",
     "en": "Image transformation failed. The original settings were kept.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:957"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:962"
   },
   "inline:格子と向きを推定しました。確認してください。": {
     "ja": "格子と向きを推定しました。確認してください。",
     "en": "Estimated the grid and orientation. Please check them.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:996"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1001"
   },
   "inline:台形補正を適用できませんでした。四隅を確認してください。": {
     "ja": "台形補正を適用できませんでした。四隅を確認してください。",
     "en": "Could not rectify the image. Check the four corners.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1043"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1049"
   },
   "inline:台形補正を適用": {
     "ja": "台形補正を適用",
     "en": "Applied perspective correction",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1049"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1055"
   },
   "inline:射影補正を解除": {
     "ja": "射影補正を解除",
     "en": "Removed perspective correction",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1060"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1066"
   },
   "inline:保存": {
     "ja": "保存",
     "en": "Save",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1085"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1091"
   },
   "inline:設定を保存して修復": {
     "ja": "設定を保存して修復",
     "en": "Save & repair",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1090"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1096"
   },
   "inline:未保存の変更があります": {
     "ja": "未保存の変更があります",
     "en": "Unsaved changes",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1199"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1205"
   },
   "inline:変更を保存せずに修復前設定を閉じますか？": {
     "ja": "変更を保存せずに修復前設定を閉じますか？",
     "en": "Close the pre-repair settings without saving changes?",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1200"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1206"
   },
   "inline:保存せず閉じる": {
     "ja": "保存せず閉じる",
     "en": "Close without saving",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1201"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1207"
   },
   "inline:四隅を調整": {
     "ja": "四隅を調整",
     "en": "Adjusted corners",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1213"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1219"
   },
   "inline:ドラッグまたは矢印で調整": {
     "ja": "ドラッグまたは矢印で調整",
     "en": "Adjusted by drag or arrow keys",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1213"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1219"
   },
   "inline:格子の読み取りを再試行してください。": {
     "ja": "格子の読み取りを再試行してください。",
     "en": "Retry grid sampling.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1219"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1225"
   },
   "inline:セルの読み取り完了後にもう一度操作してください。": {
     "ja": "セルの読み取り完了後にもう一度操作してください。",
     "en": "Wait for cell sampling to finish, then try again.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1220"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1226"
   },
   "inline:曲面補正の計算完了後にもう一度操作してください。": {
     "ja": "曲面補正の計算完了後にもう一度操作してください。",
     "en": "Wait for distortion correction to finish, then try again.",
-    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1226"
+    "source": "java/io/github/earthdiver/qrrepair/PreprocessDialogController.kt:1232"
   },
   "inline:修復設定を確定": {
     "ja": "修復設定を確定",
@@ -2920,40 +2925,45 @@ export const nativeStrings = {
     "en": "Some processing reached its time limit before a repair result could be confirmed.",
     "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:6"
   },
+  "inline:1回の復号の計算量の上限に達した処理があり、修復結果を確定できませんでした。": {
+    "ja": "1回の復号の計算量の上限に達した処理があり、修復結果を確定できませんでした。",
+    "en": "Some decoding reached its work limit before a repair result could be confirmed.",
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:8"
+  },
   "inline:QRコードの四隅・バージョンを推定できませんでした。詳細解析で指定できます。": {
     "ja": "QRコードの四隅・バージョンを推定できませんでした。詳細解析で指定できます。",
     "en": "The QR corners and version could not be estimated. You can specify them in detailed analysis.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:8"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:10"
   },
   "inline:複数の候補が見つかり、結果を1件に絞れませんでした。": {
     "ja": "複数の候補が見つかり、結果を1件に絞れませんでした。",
     "en": "Multiple candidates were found; a single result could not be established.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:10"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:12"
   },
   "inline:探索量またはメモリの上限に達し、検証を完了できませんでした。": {
     "ja": "探索量またはメモリの上限に達し、検証を完了できませんでした。",
     "en": "A search or memory limit prevented verification from finishing.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:12"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:14"
   },
   "inline:試した条件では、候補を選ぶために必要な確認を終えられませんでした。": {
     "ja": "試した条件では、候補を選ぶために必要な確認を終えられませんでした。",
     "en": "The checks needed to select a candidate could not be completed under the conditions tried.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:14"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:16"
   },
   "inline:今回試した条件では、検証を通る修復候補が見つかりませんでした。": {
     "ja": "今回試した条件では、検証を通る修復候補が見つかりませんでした。",
     "en": "No verified repair candidate was found under the conditions tried.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:16"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:18"
   },
   "inline:解析を中断しました。": {
     "ja": "解析を中断しました。",
     "en": "Analysis was stopped.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:18"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:20"
   },
   "inline:処理中にエラーが発生し、解析を完了できませんでした。": {
     "ja": "処理中にエラーが発生し、解析を完了できませんでした。",
     "en": "A processing error prevented analysis from finishing.",
-    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:19"
+    "source": "java/io/github/earthdiver/qrrepair/QuickAutoFailurePresentation.kt:21"
   },
   "inline:共通: ": {
     "ja": "共通: ",
@@ -3708,67 +3718,72 @@ export const nativeStrings = {
   "inline:QRデータ構造を確認できません。": {
     "ja": "QRデータ構造を確認できません。",
     "en": "The QR data structure could not be verified.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:47"
+    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:48"
   },
   "inline:モード: ": {
     "ja": "モード: ",
     "en": "Mode: ",
-    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:50"
+    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:51"
   },
   "inline:\n内容\n": {
     "ja": "\n内容\n",
     "en": "\nContent\n",
-    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:54"
+    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:55"
   },
   "inline:\n\n参考: 文字列変換（文字コードによっては正しく表示されません）\n": {
     "ja": "\n\n参考: 文字列変換（文字コードによっては正しく表示されません）\n",
     "en": "\n\nReference: text conversion (may display incorrectly depending on the encoding)\n",
-    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:55"
+    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:56"
   },
   "inline:モード: 不明（先頭bitに ? があります）": {
     "ja": "モード: 不明（先頭bitに ? があります）",
     "en": "Mode: unknown (? in leading bits)",
-    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:123"
+    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:124"
   },
   "inline:モード: 終端": {
     "ja": "モード: 終端",
     "en": "Mode: terminator",
-    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:128"
+    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:129"
   },
   "inline:実データ (HEX)\n": {
     "ja": "実データ (HEX)\n",
     "en": "Payload bytes (HEX)\n",
-    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:143"
+    "source": "java/io/github/earthdiver/qrrepair/core/CodewordHex.kt:144"
   },
   "inline:\nまだ調べていない組合せがあります。": {
     "ja": "\nまだ調べていない組合せがあります。",
     "en": "\nSome combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:35"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:36"
   },
   "inline:利用者が探索を中断しました。": {
     "ja": "利用者が探索を中断しました。",
     "en": "Search was interrupted by the user.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:41"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:42"
   },
   "inline:探索の時間上限に達したため終了しました。": {
     "ja": "探索の時間上限に達したため終了しました。",
     "en": "Search stopped at its time limit.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:42"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:43"
+  },
+  "inline:1回の復号の計算量の上限に達したため終了しました。": {
+    "ja": "1回の復号の計算量の上限に達したため終了しました。",
+    "en": "Search stopped at the work limit of one decoding.",
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:44"
   },
   "inline:候補が見つかったため、以降の組合せの確認は所定の範囲までで終了しました。未検査の組合せがあります。": {
     "ja": "候補が見つかったため、以降の組合せの確認は所定の範囲までで終了しました。未検査の組合せがあります。",
     "en": "After finding a candidate, checking further combinations stopped at the prescribed search boundary. Some combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:43"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:45"
   },
   "inline:仕様で定めた探索上限に達したため終了しました。未検査の組合せがあります。": {
     "ja": "仕様で定めた探索上限に達したため終了しました。未検査の組合せがあります。",
     "en": "Search stopped at the limit defined by the search policy. Some combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:44"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:46"
   },
   "inline:計算用メモリの上限に達したため、途中で探索を終了しました。": {
     "ja": "計算用メモリの上限に達したため、途中で探索を終了しました。",
     "en": "Search stopped early at the working-memory limit.",
-    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:45"
+    "source": "java/io/github/earthdiver/qrrepair/core/CombinationSearchSummary.kt:47"
   },
   "inline:試行終了（完了状況は結果を確認してください）": {
     "ja": "試行終了（完了状況は結果を確認してください）",
@@ -4020,30 +4035,35 @@ export const nativeStrings = {
     "en": "unfinished or not started because the repair search reached its time limit",
     "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:36"
   },
+  "inline:1回の復号の計算量の上限により未完了、または未開始です": {
+    "ja": "1回の復号の計算量の上限により未完了、または未開始です",
+    "en": "unfinished or not started because the decoding reached its work limit",
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:37"
+  },
   "inline:内部エラーにより未完了、または未開始です": {
     "ja": "内部エラーにより未完了、または未開始です",
     "en": "unfinished or not started because of an internal error",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:37"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:38"
   },
   "inline:未実行：元の観測値に対する通常RSで検証済み候補を得たためです。正解の証明ではありません": {
     "ja": "未実行：元の観測値に対する通常RSで検証済み候補を得たためです。正解の証明ではありません",
     "en": "not run: conventional RS on the original observations produced a validated candidate; this is not proof of correctness",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:38"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:39"
   },
   "inline:未実行：リスト復号がOFFのためです": {
     "ja": "未実行：リスト復号がOFFのためです",
     "en": "not run: list decoding is off",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:39"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:40"
   },
   "inline:未実行：データ・ECCの誤り上限が0bitのためです": {
     "ja": "未実行：データ・ECCの誤り上限が0bitのためです",
     "en": "not run: the data/ECC error limit is zero bits",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:40"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:41"
   },
   "inline:未実行：入力と指定条件が両立しないためです": {
     "ja": "未実行：入力と指定条件が両立しないためです",
     "en": "not run: the input conflicts with the selected conditions",
-    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:41"
+    "source": "java/io/github/earthdiver/qrrepair/core/ListDecodingExecution.kt:42"
   },
   "inline:\n一部試行の復号計算を省略: ": {
     "ja": "\n一部試行の復号計算を省略: ",
@@ -4133,127 +4153,127 @@ export const nativeStrings = {
   "inline:表示中の候補は、QRのデータ形式として読み取れました。": {
     "ja": "表示中の候補は、QRのデータ形式として読み取れました。",
     "en": "The displayed candidate was read as QR-formatted data.",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:35"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:36"
   },
   "inline:符号化モード: ": {
     "ja": "符号化モード: ",
     "en": "Encoding mode: ",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:43"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:45"
   },
   "inline:複数セグメント — ": {
     "ja": "複数セグメント — ",
     "en": "Multiple segments — ",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:44"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:46"
   },
   "inline:中国語漢字（Hanzi）": {
     "ja": "中国語漢字（Hanzi）",
     "en": "Hanzi",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:50"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:52"
   },
   "inline:内容プレビュー（文字列に変換した表示）: ": {
     "ja": "内容プレビュー（文字列に変換した表示）: ",
     "en": "Content preview (converted to text): ",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:62"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:64"
   },
   "inline:内容プレビュー: ": {
     "ja": "内容プレビュー: ",
     "en": "Content preview: ",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:63"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:65"
   },
   "inline:FNC1アプリケーション識別子: ": {
     "ja": "FNC1アプリケーション識別子: ",
     "en": "FNC1 application indicator: ",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:66"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:68"
   },
   "inline:\n復元した文字列（原文）\n": {
     "ja": "\n復元した文字列（原文）\n",
     "en": "\nRecovered text (original)\n",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:77"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:79"
   },
   "inline:\n内容はバイナリまたは未解釈データです。": {
     "ja": "\n内容はバイナリまたは未解釈データです。",
     "en": "\nThe content is binary or uninterpreted data.",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:80"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:82"
   },
   "inline:バイナリ/未解釈データ": {
     "ja": "バイナリ/未解釈データ",
     "en": "Binary/unparsed data",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:119"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:122"
   },
   "inline:内容を文字列として表示できませんでした。HEX／Binary表示で確認できます。": {
     "ja": "内容を文字列として表示できませんでした。HEX／Binary表示で確認できます。",
     "en": "The content could not be displayed as text. Check the Hex / Binary view.",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:120"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:123"
   },
   "inline:データバイト数": {
     "ja": "データバイト数",
     "en": "Data bytes",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:121"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:124"
   },
   "inline:テキスト": {
     "ja": "テキスト",
     "en": "Text",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:137"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:140"
   },
   "inline:文字数": {
     "ja": "文字数",
     "en": "Characters",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:139"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:142"
   },
   "inline:スキーム": {
     "ja": "スキーム",
     "en": "Scheme",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:155"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:158"
   },
   "inline:ホスト": {
     "ja": "ホスト",
     "en": "Host",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:156"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:159"
   },
   "inline:連絡先": {
     "ja": "連絡先",
     "en": "Contact",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:173"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:176"
   },
   "inline:氏名": {
     "ja": "氏名",
     "en": "Name",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:175"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:178"
   },
   "inline:電話番号": {
     "ja": "電話番号",
     "en": "Phone",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:176"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:179"
   },
   "inline:メールアドレス": {
     "ja": "メールアドレス",
     "en": "Email",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:177"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:180"
   },
   "inline:メール": {
     "ja": "メール",
     "en": "Email",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:190"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:193"
   },
   "inline:宛先": {
     "ja": "宛先",
     "en": "To",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:192"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:195"
   },
   "inline:番号": {
     "ja": "番号",
     "en": "Number",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:201"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:204"
   },
   "inline:位置情報": {
     "ja": "位置情報",
     "en": "Location",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:214"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:217"
   },
   "inline:座標": {
     "ja": "座標",
     "en": "Coordinates",
-    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:214"
+    "source": "java/io/github/earthdiver/qrrepair/core/QrContentPreview.kt:217"
   },
   "inline:今回の設定": {
     "ja": "今回の設定",
@@ -4633,112 +4653,112 @@ export const nativeStrings = {
   "inline:計算用メモリの上限により、一部または全部の探索を実行できませんでした。": {
     "ja": "計算用メモリの上限により、一部または全部の探索を実行できませんでした。",
     "en": "The working-memory limit prevented some or all of the search from running.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:62"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:63"
   },
   "inline:リスト復号による追加探索は時間切れで終了しました。未探索の組合せが残っています。": {
     "ja": "リスト復号による追加探索は時間切れで終了しました。未探索の組合せが残っています。",
     "en": "List-decoding fallback ended at the time limit. Some combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:65"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:66"
   },
   "inline:内部エラーにより、一部の探索を実行できませんでした。": {
     "ja": "内部エラーにより、一部の探索を実行できませんでした。",
     "en": "An internal error prevented part of the search from running.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:70"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:71"
   },
   "inline:内部エラーにより、修復処理を実行できませんでした。": {
     "ja": "内部エラーにより、修復処理を実行できませんでした。",
     "en": "An internal error prevented repair from running.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:72"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:73"
   },
   "inline:探索の完了状況を確認するための情報が不足しています。": {
     "ja": "探索の完了状況を確認するための情報が不足しています。",
     "en": "There is insufficient execution information to determine whether the search completed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:76"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:77"
   },
   "inline:一部または全部の探索が未完了ですが、終了理由を確認できません。": {
     "ja": "一部または全部の探索が未完了ですが、終了理由を確認できません。",
     "en": "Some or all of the search is unfinished, but its stop reason is unavailable.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:79"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:80"
   },
   "inline:形式情報の固定セルの0/1と、指定したECC・マスクが両立しません。": {
     "ja": "形式情報の固定セルの0/1と、指定したECC・マスクが両立しません。",
     "en": "Fixed 0/1 values in the format information conflict with the specified ECC/mask.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:124"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:125"
   },
   "inline:設定で許可されているECC・マスクの組合せは、すべて入力の形式情報との不一致が指定上限を超えています。": {
     "ja": "設定で許可されているECC・マスクの組合せは、すべて入力の形式情報との不一致が指定上限を超えています。",
     "en": "Every permitted ECC/mask combination exceeds the mismatch limit for the entered format information.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:127"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:128"
   },
   "inline:位置合わせパターンなど、データ・ECC以外の固定セルが、型番・形式の条件に合うQR構造と矛盾しています。": {
     "ja": "位置合わせパターンなど、データ・ECC以外の固定セルが、型番・形式の条件に合うQR構造と矛盾しています。",
     "en": "Fixed cells outside data/ECC, such as alignment patterns, conflict with the QR structure required by the version and format conditions.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:130"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:131"
   },
   "inline:入力の0/1に対して、不一致上限（0bit）を満たすRS候補はありません。": {
     "ja": "入力の0/1に対して、不一致上限（0bit）を満たすRS候補はありません。",
     "en": "No RS candidate meets the zero-bit mismatch limit against the entered 0/1 values.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:133"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:134"
   },
   "inline:得られた候補はすべて、固定セルの0/1と一致しないため、採用できませんでした。": {
     "ja": "得られた候補はすべて、固定セルの0/1と一致しないため、採用できませんでした。",
     "en": "All candidates obtained conflicted with fixed 0/1 values and could not be accepted.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:140"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:141"
   },
   "inline:得られた候補には、不一致上限を超えるものや、固定セルの0/1と一致しないものがあり、すべての指定条件を満たす修復候補は見つかりませんでした。": {
     "ja": "得られた候補には、不一致上限を超えるものや、固定セルの0/1と一致しないものがあり、すべての指定条件を満たす修復候補は見つかりませんでした。",
     "en": "Candidates obtained exceeded the mismatch limit or conflicted with fixed 0/1 values; no recovery candidate met all specified conditions.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:146"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:147"
   },
   "inline:得られた候補はすべて、強制した種類・文字数または終端後の構造と一致しないため、採用できませんでした。": {
     "ja": "得られた候補はすべて、強制した種類・文字数または終端後の構造と一致しないため、採用できませんでした。",
     "en": "All candidates obtained conflicted with the forced mode/count or following structure and could not be accepted.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:149"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:150"
   },
   "inline:リスト復号で得られた候補は、元の既知ビットとの不一致が上限を超えたため、採用できませんでした。": {
     "ja": "リスト復号で得られた候補は、元の既知ビットとの不一致が上限を超えたため、採用できませんでした。",
     "en": "List-decoded candidates exceeded the mismatch cap against the original known bits.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:152"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:153"
   },
   "inline:探索したバイト区間が UTF-8 仮定に一致しませんでした。": {
     "ja": "探索したバイト区間が UTF-8 仮定に一致しませんでした。",
     "en": "The Byte segments examined were incompatible with the UTF-8 assumption.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:155"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:156"
   },
   "inline:RSの条件を満たす候補は得られましたが、QRのデータ構造を満たす修復候補は見つかりませんでした。": {
     "ja": "RSの条件を満たす候補は得られましたが、QRのデータ構造を満たす修復候補は見つかりませんでした。",
     "en": "RS-consistent candidates were obtained, but no recovery candidate satisfied the QR data structure.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:158"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:159"
   },
   "inline:指定条件・探索仕様の範囲で探索を完了しました。": {
     "ja": "指定条件・探索仕様の範囲で探索を完了しました。",
     "en": "Search completed within the specified conditions and search policy.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:167"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:168"
   },
   "inline:未探索の組合せが残っています。": {
     "ja": "未探索の組合せが残っています。",
     "en": "Some combinations remain unchecked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:168"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:169"
   },
   "inline:探索の完了状況を確認できません。": {
     "ja": "探索の完了状況を確認できません。",
     "en": "Search completion could not be determined.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:169"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:170"
   },
   "inline:調べた範囲では修復候補は見つかりませんでした。": {
     "ja": "調べた範囲では修復候補は見つかりませんでした。",
     "en": "No recovery candidate was found in the checked range.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:184"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:185"
   },
   "inline:指定の条件下で探索を行いました。": {
     "ja": "指定の条件下で探索を行いました。",
     "en": "Searched under the specified conditions.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:186"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:187"
   },
   "inline:データ・ECCの不一致上限が0bitのため、候補の計算には、通常RSではなく部分bit制約を使う設定です。": {
     "ja": "データ・ECCの不一致上限が0bitのため、候補の計算には、通常RSではなく部分bit制約を使う設定です。",
     "en": "The data/ECC mismatch limit is zero, so candidate calculation is configured to use partial-bit constraints instead of conventional RS.",
-    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:191"
+    "source": "java/io/github/earthdiver/qrrepair/core/RecoverySearchDiagnostic.kt:192"
   },
   "inline:\nRS処理でこのコード語を訂正対象としました。": {
     "ja": "\nRS処理でこのコード語を訂正対象としました。",
@@ -4830,110 +4850,115 @@ export const nativeStrings = {
     "en": "payload structure",
     "source": "java/io/github/earthdiver/qrrepair/core/RepairProvenance.kt:221"
   },
+  "inline:この候補の終端後データは通常の埋め草と一致しません。": {
+    "ja": "この候補の終端後データは通常の埋め草と一致しません。",
+    "en": "This candidate's post-terminator data differs from canonical padding.",
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:5"
+  },
   "inline:内容を文字列として表示できませんでした。": {
     "ja": "内容を文字列として表示できませんでした。",
     "en": "The content could not be displayed as text.",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:11"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:15"
   },
   "inline:（空の文字列）": {
     "ja": "（空の文字列）",
     "en": "(empty text)",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:12"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:16"
   },
   "inline:読み取れた内容": {
     "ja": "読み取れた内容",
     "en": "Read content",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:25"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:29"
   },
   "inline:\nQRのデータ構造を確認できませんでした。": {
     "ja": "\nQRのデータ構造を確認できませんでした。",
     "en": "\nThe QR data structure could not be verified.",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:26"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:30"
   },
   "inline:\n\n復元した文字列（原文）\n": {
     "ja": "\n\n復元した文字列（原文）\n",
     "en": "\n\nRecovered text (original)\n",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:36"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:41"
   },
   "inline:\n必要な情報が不足しているか、形式に不備があります。": {
     "ja": "\n必要な情報が不足しているか、形式に不備があります。",
     "en": "\nRequired information is missing or malformed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:39"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:44"
   },
   "inline:\nバイトデータを文字に変換した表示です。文字コードによって表示が変わります。": {
     "ja": "\nバイトデータを文字に変換した表示です。文字コードによって表示が変わります。",
     "en": "\nText converted from bytes; the display depends on the character encoding.",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:41"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:46"
   },
   "inline: — 最初の違い": {
     "ja": " — 最初の違い",
     "en": " — first difference",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:76"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:82"
   },
   "inline:元の内容": {
     "ja": "元の内容",
     "en": "Original content",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:90"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:96"
   },
   "inline:接続先": {
     "ja": "接続先",
     "en": "Authority",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:93"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:99"
   },
   "inline:パス": {
     "ja": "パス",
     "en": "Path",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:94"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:100"
   },
   "inline:クエリ": {
     "ja": "クエリ",
     "en": "Query",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:95"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:101"
   },
   "inline:フラグメント": {
     "ja": "フラグメント",
     "en": "Fragment",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:96"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:102"
   },
   "inline:内容": {
     "ja": "内容",
     "en": "Content",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:102"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:108"
   },
   "inline:\n表示する内容は同じです。": {
     "ja": "\n表示する内容は同じです。",
     "en": "\nThe displayed content is the same.",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:106"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:112"
   },
   "inline:\nデータコード語列は同じです。": {
     "ja": "\nデータコード語列は同じです。",
     "en": "\nThe data codeword sequences are identical.",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:107"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:113"
   },
   "inline:\nデータコード語列は異なります。": {
     "ja": "\nデータコード語列は異なります。",
     "en": "\nThe data codeword sequences differ.",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:108"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:114"
   },
   "inline:\n長い項目は抜粋です。各候補の内容表示で全文を確認できます。": {
     "ja": "\n長い項目は抜粋です。各候補の内容表示で全文を確認できます。",
     "en": "\nLong fields are excerpted. View each candidate’s content for the full text.",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:109"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:115"
   },
   "inline:（項目なし）": {
     "ja": "（項目なし）",
     "en": "(field absent)",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:124"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:130"
   },
   "inline:（空）": {
     "ja": "（空）",
     "en": "(empty)",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:125"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:131"
   },
   "inline:［末尾］": {
     "ja": "［末尾］",
     "en": "[end]",
-    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:144"
+    "source": "java/io/github/earthdiver/qrrepair/core/ResultPresentation.kt:150"
   },
   "inline:探索の実行記録が不足しているため、どの範囲まで確認したかを判断できません。": {
     "ja": "探索の実行記録が不足しているため、どの範囲まで確認したかを判断できません。",
@@ -4975,95 +5000,100 @@ export const nativeStrings = {
     "en": "A trial reached its time limit. Remaining candidate checks under those conditions were not performed.",
     "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:76"
   },
+  "inline:1回の復号の計算量の上限に達しました。その条件で残っていた候補の確認は行っていません。": {
+    "ja": "1回の復号の計算量の上限に達しました。その条件で残っていた候補の確認は行っていません。",
+    "en": "A decoding reached its work limit. Remaining candidate checks under those conditions were not performed.",
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:79"
+  },
   "inline:リスト復号による追加探索が時間切れになりました。その追加探索で残っていた組合せは調べていません。": {
     "ja": "リスト復号による追加探索が時間切れになりました。その追加探索で残っていた組合せは調べていません。",
     "en": "List-decoding fallback reached its time limit. Remaining combinations in that fallback were not checked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:79"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:82"
   },
   "inline:既知bit誤り探索が時間切れになりました。既知セルの白黒を反転する残りの組合せは調べていません。": {
     "ja": "既知bit誤り探索が時間切れになりました。既知セルの白黒を反転する残りの組合せは調べていません。",
     "en": "Known-bit error search reached its time limit. Remaining combinations of flips to known cells were not checked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:82"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:85"
   },
   "inline:既知bit誤り探索は、試行数の上限までで終了しました。既知セルの白黒を反転する残りの組合せは調べていません。": {
     "ja": "既知bit誤り探索は、試行数の上限までで終了しました。既知セルの白黒を反転する残りの組合せは調べていません。",
     "en": "Known-bit error search ended at its trial-count limit. Remaining combinations of flips to known cells were not checked.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:85"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:88"
   },
   "inline:計算用メモリの上限に達したため、候補の確認を途中で終了しました。": {
     "ja": "計算用メモリの上限に達したため、候補の確認を途中で終了しました。",
     "en": "Candidate checks ended early because the working-memory limit was reached.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:88"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:91"
   },
   "inline:内部エラーにより探索を完了できませんでした。候補の確認ができなかった処理があります。": {
     "ja": "内部エラーにより探索を完了できませんでした。候補の確認ができなかった処理があります。",
     "en": "An internal error prevented search completion. Some candidate checks could not be performed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:91"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:94"
   },
   "inline:不明ビットの組合せが、この計算で列挙する範囲を超えました。範囲外の組合せに候補があるかは判断していません。": {
     "ja": "不明ビットの組合せが、この計算で列挙する範囲を超えました。範囲外の組合せに候補があるかは判断していません。",
     "en": "Unknown-bit combinations exceeded this calculation's enumeration range. Candidate existence outside that range was not determined.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:103"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:107"
   },
   "inline:読み取れた白黒をすべて正しいとする計算では、誤り訂正の条件を満たせませんでした。白黒の誤りを許す場合の候補の有無は、この計算では判断できません。": {
     "ja": "読み取れた白黒をすべて正しいとする計算では、誤り訂正の条件を満たせませんでした。白黒の誤りを許す場合の候補の有無は、この計算では判断できません。",
     "en": "This calculation could not satisfy error-correction constraints while preserving every observed bit. It does not determine whether candidates exist when bit errors are allowed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:106"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:110"
   },
   "inline:データ先頭の種類・文字数を確定できず、この形式では単一セグメント仮定を適用した候補の確認ができませんでした。": {
     "ja": "データ先頭の種類・文字数を確定できず、この形式では単一セグメント仮定を適用した候補の確認ができませんでした。",
     "en": "The data header's mode/count could not be determined, so candidates under the single-segment assumption could not be checked for this format.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:109"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:113"
   },
   "inline:*で指定したセルの白黒の組合せのうち、候補の有無を判定できなかったものがあります。": {
     "ja": "*で指定したセルの白黒の組合せのうち、候補の有無を判定できなかったものがあります。",
     "en": "Candidate existence could not be determined for some black/white assignments to cells marked *.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:112"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:116"
   },
   "inline:候補の組合せの確認は探索上限で終了しました。上限の種類は記録されていません。": {
     "ja": "候補の組合せの確認は探索上限で終了しました。上限の種類は記録されていません。",
     "en": "Candidate combination checks ended at a search limit; the type of limit was not recorded.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:115"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:119"
   },
   "inline:この計算では、不明なコード語が誤り訂正で扱える数を超え、候補を求められませんでした。": {
     "ja": "この計算では、不明なコード語が誤り訂正で扱える数を超え、候補を求められませんでした。",
     "en": "This calculation could not obtain a candidate because unknown codewords exceeded its error-correction capacity.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:118"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:122"
   },
   "inline:この計算では、誤りと不明なコード語の合計が誤り訂正の容量を超えました。": {
     "ja": "この計算では、誤りと不明なコード語の合計が誤り訂正の容量を超えました。",
     "en": "Errors and unknown codewords exceeded the error-correction capacity of this calculation.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:121"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:125"
   },
   "inline:試した不明ビットの白黒の組合せでは、誤り訂正の条件を満たす候補が得られませんでした。": {
     "ja": "試した不明ビットの白黒の組合せでは、誤り訂正の条件を満たす候補が得られませんでした。",
     "en": "The tried black/white assignments to unknown bits produced no candidate satisfying the error-correction constraints.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:124"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:128"
   },
   "inline:この形式の誤り訂正では候補を求められませんでした。別の計算で候補が得られるかは、この記録からは判断できません。": {
     "ja": "この形式の誤り訂正では候補を求められませんでした。別の計算で候補が得られるかは、この記録からは判断できません。",
     "en": "Error correction for this format did not obtain a candidate. This record does not establish whether another calculation could do so.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:127"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:131"
   },
   "inline:この形式の組合せ探索は全範囲の確認に至りませんでした。到達した範囲の詳細は記録されていません。": {
     "ja": "この形式の組合せ探索は全範囲の確認に至りませんでした。到達した範囲の詳細は記録されていません。",
     "en": "Combination search for this format did not check its entire range. The extent reached was not recorded.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:130"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:134"
   },
   "inline:この形式の探索は途中で終了しました。候補の確認を終えていません。": {
     "ja": "この形式の探索は途中で終了しました。候補の確認を終えていません。",
     "en": "Search for this format ended early; candidate checks were not completed.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:136"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:141"
   },
   "inline:この形式の探索を実行した記録がありません。候補の有無は判断できません。": {
     "ja": "この形式の探索を実行した記録がありません。候補の有無は判断できません。",
     "en": "No search execution was recorded for this format; candidate existence cannot be determined.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:139"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:144"
   },
   "inline:この形式の計算では候補の有無を判定できませんでした。詳しい理由は記録されていません。": {
     "ja": "この形式の計算では候補の有無を判定できませんでした。詳しい理由は記録されていません。",
     "en": "This format's calculation did not determine whether a candidate exists. A detailed reason was not recorded.",
-    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:142"
+    "source": "java/io/github/earthdiver/qrrepair/core/SearchTerminationPresentation.kt:147"
   },
   "inline:種類・文字数／バイト数を使い、単一セグメントを仮定した構造を確認・適用しました。": {
     "ja": "種類・文字数／バイト数を使い、単一セグメントを仮定した構造を確認・適用しました。",
