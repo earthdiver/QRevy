@@ -53,3 +53,6 @@ teavm.js {
     outputDir = layout.projectDirectory.dir("web/engine")
     obfuscated = true
 }
+// These sources serve source maps, which are not generated. As task inputs they would include every Android source
+// and test, and each regeneration orders classes differently, so unrelated edits would prevent browser test reuse.
+tasks.named<org.teavm.gradle.tasks.GenerateJavaScriptTask>("generateJavaScript") { sourceFiles.setFrom() }
