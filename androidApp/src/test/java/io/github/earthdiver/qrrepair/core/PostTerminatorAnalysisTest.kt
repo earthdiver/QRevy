@@ -516,16 +516,17 @@ class PostTerminatorAnalysisTest {
         assertNotNull(report.remainingStartBit)
     }
 
-    @Test fun failedRecoveryStillOffersConventionalRsAnalysisWithoutAcceptingHiddenQr() {
+    @Test fun acceptedBodyKeepsPostTerminatorInterpretationsSeparate() {
         val data = PayloadBits().apply { byteSegment("A"); put(0, 4); byteSegment("tail") }.finish()
         val matrix = postTerminatorMatrix(data)
         val engine = RecoveryEngine()
         val outcome = engine.recoverWithDiagnostics(matrix, formatConstraint = QrFormatConstraint(ErrorCorrectionLevel.L, 0),
             maxKnownDataEccMismatches = 0)
-        assertTrue(outcome.candidates.isEmpty())
-        val failure = requireNotNull(outcome.failure)
+        val candidate = outcome.candidates.single()
+        assertEquals("A", candidate.text)
+        assertTrue(candidate.hasNonCanonicalTail)
         val attempt = PostTerminatorAnalysis.forAttempt(CodewordExtractor.extract(matrix, 1, 0), 1,
-            ErrorCorrectionLevel.L, failure.conventionalRsDiagnostic)
+            ErrorCorrectionLevel.L, candidate.conventionalRsDiagnostic, candidate)
         assertFalse(attempt.rsCorrectionRejected)
         assertEquals("tail", attempt.views.single { it.source == Source.CONVENTIONAL_RS }.report.groups.single().text)
     }

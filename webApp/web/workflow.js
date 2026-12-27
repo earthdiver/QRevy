@@ -109,8 +109,8 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
  $('cellSummary').after($('reasonLegend'));
  const reasonText=$('reasonLegend').querySelector('p');reasonText.textContent=t(reasonText.dataset.nativeKey);
  const diagnostic=$('diagnostic').closest('details');diagnostic.id='resultDiagnosticSection';diagnostic.open=false;
- const diagnosticTitle=diagnostic.querySelector('summary');diagnosticTitle.id='resultDiagnosticTab';Object.assign(diagnosticTitle.dataset,{userContent:'',ja:'探索の診断情報',en:'Search diagnostics'});diagnostic.append($('tailAnalysis'));
- $('resultDetail').after(evidence,$('resultDataPanel'),diagnostic);
+ const diagnosticTitle=diagnostic.querySelector('summary');diagnosticTitle.id='resultDiagnosticTab';Object.assign(diagnosticTitle.dataset,{userContent:'',ja:'探索の診断情報',en:'Search diagnostics'});
+ $('resultDetail').after($('tailAnalysis'),evidence,$('resultDataPanel'),diagnostic);
  $('resultEvidencePane').remove();$('resultDiagnosticPane').remove();
  for(const key of ['role','aria-labelledby','data-result-pane'])$('resultContentPane').removeAttribute(key);
  const resultTools=$('resultViewTools').querySelector('.display-toggles');$('previewDock').insertBefore(resultTools,$('canvasScroll'));resultTools.id='evidenceTools';
@@ -136,7 +136,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
   homeReturn.hidden=!has;
   if(activeId!==state.id){if(activeId)views.set(activeId,{open:details.map(d=>d.open),scroll:{...scrolls}});const saved=views.get(state.id);details.forEach((d,i)=>d.open=saved?saved.open[i]:d.id==='reasonLegend');imports.open=!has;scrolls=saved?.scroll||{};activeId=state.id;lastTab=null;}
   if(lastTab!==tab){const y=scrolls[tab]||0;lastTab=tab;requestAnimationFrame(()=>window.scrollTo(0,y));}
-  const previewAnchor=tab==='results'?$('resultDetail'):previewHome;
+  const previewAnchor=tab==='results'?$('tailAnalysis'):previewHome;
   if(previewAnchor.nextSibling!==$('previewDock'))previewAnchor.after($('previewDock'));
   geometry.hidden=!has;perspective.hidden=!state.image;finder.hidden=!state.image;correction.hidden=!state.image;output.hidden=!state.image;reading.hidden=!state.image;repair.hidden=!has;$('openCellEditor').hidden=!has;
   $('colorUnknown').closest('label').hidden=!(state.settings.colorClusters||[]).length;

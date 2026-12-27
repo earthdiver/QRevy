@@ -18,7 +18,11 @@ internal class PayloadBits {
     }
 }
 
-internal fun recoverPayload(data: ByteArray, assumeUtf8: Boolean = false): List<RecoveryCandidate> {
+internal fun recoverPayload(data: ByteArray, assumeUtf8: Boolean = false): List<RecoveryCandidate> =
+    RecoveryEngine().recover(payloadMatrix(data), formatConstraint = QrFormatConstraint(ErrorCorrectionLevel.L, 0),
+        maxKnownDataEccMismatches = 0, assumeUtf8ByteSegments = assumeUtf8)
+
+internal fun payloadMatrix(data: ByteArray): QrMatrix {
     require(data.size == 19)
     val raw = IntArray(26) { if (it < data.size) data[it].toInt() and 255 else 0 }
     ReedSolomonEncoder(GenericGF.QR_CODE_FIELD_256).encode(raw, 7)
@@ -31,6 +35,5 @@ internal fun recoverPayload(data: ByteArray, assumeUtf8: Boolean = false): List<
             matrix.set(c.x, c.y, if (value == 1) ModuleValue.ONE else ModuleValue.ZERO, 1f, ModuleSource.IMAGE)
         }
     }
-    return RecoveryEngine().recover(matrix, formatConstraint = QrFormatConstraint(ErrorCorrectionLevel.L, 0),
-        maxKnownDataEccMismatches = 0, assumeUtf8ByteSegments = assumeUtf8)
+    return matrix
 }

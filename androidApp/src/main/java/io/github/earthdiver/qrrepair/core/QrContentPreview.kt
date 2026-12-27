@@ -30,10 +30,12 @@ data class QrContentPreview(
     val qrStructureValid: Boolean = false,
     val byteSegments: List<Pair<Int, ByteArray>> = emptyList(),
     val recoveredText: String? = null,
+    val nonCanonicalTail: Boolean = false,
 ) {
     fun toDisplayText(): String = buildString {
         append(if (qrStructureValid) localizedText("表示中の候補は、QRのデータ形式として読み取れました。", "The displayed candidate was read as QR-formatted data.")
             else localizedText("QRのデータ構造を確認できませんでした。", "The QR data structure could not be verified."))
+        if (nonCanonicalTail) append('\n').append(nonCanonicalTailNotice())
         append('\n')
         if (textRepresentation && !contentFormatValid) append(localizedText(
             "${title}として必要な情報が不足しているか、形式に不備があります。\n",
@@ -85,10 +87,11 @@ object QrContentPreviewParser {
     fun parse(candidate: RecoveryCandidate?): QrContentPreview? = candidate?.let {
         parseBody(it.text, it.dataBytes.size).copy(structuredAppend = it.structuredAppend,
             fnc1ApplicationIndicator = it.fnc1ApplicationIndicator,
-            encodingModes = StrictQrPayloadValidator.encodingModes(it.dataBytes, it.version),
+            encodingModes = StrictQrPayloadValidator.encodingModes(it.dataBytes, it.version, allowNonCanonicalTail = it.hasNonCanonicalTail),
             textRepresentation = it.text != null,
-            qrStructureValid = StrictQrPayloadValidator.isValid(it.dataBytes, it.version),
-            byteSegments = StrictQrPayloadValidator.byteSegments(it.dataBytes, it.version).orEmpty(),
+            qrStructureValid = it.hasNonCanonicalTail || StrictQrPayloadValidator.isValid(it.dataBytes, it.version),
+            nonCanonicalTail = it.hasNonCanonicalTail,
+            byteSegments = StrictQrPayloadValidator.byteSegments(it.dataBytes, it.version, allowNonCanonicalTail = it.hasNonCanonicalTail).orEmpty(),
             recoveredText = it.text)
     }
 

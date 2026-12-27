@@ -9,4 +9,6 @@ internal data class RecoverySearchOptions(
     val maxKnownDataEccMismatches: Int?,
     val manualEdits: Map<Coord, ModuleValue>,
     val assumeUtf8ByteSegments: Boolean = false,
+    /** Applies only to conventional RS on the original observations; every other search stays canonical. */
+    val allowNonCanonicalTail: Boolean = false,
 )

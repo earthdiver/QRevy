@@ -90,3 +90,5 @@ androidApp/src/test/java/io/github/earthdiver/qrrepair/core/GridThresholdEstimat
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/JointlyRefinedCandidatesTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/TrackedGridTest.kt
 androidApp/src/test/java/io/github/earthdiver/qrrepair/core/DecidedReadingTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/core/NonCanonicalTailRecoveryTest.kt
+androidApp/src/test/java/io/github/earthdiver/qrrepair/core/PayloadTestFixture.kt

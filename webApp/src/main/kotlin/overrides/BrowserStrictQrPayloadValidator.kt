@@ -14,21 +14,22 @@ internal object StrictQrPayloadValidator {
 
     /** The callback distinguishes this user assumption from an invalid QR structure. */
     fun checkRecoveryData(data: ByteArray, version: Int, prefix: Boolean, assumeUtf8: Boolean,
-        onInvalidUtf8: () -> Unit = {}, onAssumedSegment: () -> Unit = {}): Boolean =
+        onInvalidUtf8: () -> Unit = {}, onAssumedSegment: () -> Unit = {},
+        allowNonCanonicalTail: Boolean = false): Boolean =
         validate(data, version, prefix, assumeUtf8 = assumeUtf8, onInvalidUtf8 = onInvalidUtf8,
-            onAssumedSegment = onAssumedSegment)
+            onAssumedSegment = onAssumedSegment, allowNonCanonicalTail = allowNonCanonicalTail)
 
     /** Payload modes in segment order; control prefixes (ECI/FNC1/etc.) are not payload modes. */
-    fun encodingModes(data: ByteArray, version: Int): List<Int>? {
+    fun encodingModes(data: ByteArray, version: Int, allowNonCanonicalTail: Boolean = false): List<Int>? {
         val modes = mutableListOf<Int>()
-        return if (validate(data, version, allowIncomplete = false, modes = modes)) modes else null
+        return if (validate(data, version, allowIncomplete = false, modes = modes, allowNonCanonicalTail = allowNonCanonicalTail)) modes else null
     }
 
     /** Raw BYTE payloads, indexed by payload segment (control prefixes do not count). */
-    fun byteSegments(data: ByteArray, version: Int): List<Pair<Int, ByteArray>>? {
+    fun byteSegments(data: ByteArray, version: Int, allowNonCanonicalTail: Boolean = false): List<Pair<Int, ByteArray>>? {
         val segments = mutableListOf<Pair<Int, ByteArray>>()
         return if (validate(data, version, allowIncomplete = false,
-                modes = mutableListOf(), byteSegments = segments)) segments else null
+                modes = mutableListOf(), byteSegments = segments, allowNonCanonicalTail = allowNonCanonicalTail)) segments else null
     }
 
     /** A diagnostic boundary scan. It never makes a noncanonical suffix a valid QR payload. */
@@ -102,6 +103,7 @@ internal object StrictQrPayloadValidator {
         onTerminator: ((Int) -> Unit)? = null, onPayloadEnd: ((Int) -> Unit)? = null, onMode: ((Int) -> Unit)? = null,
         trace: Trace? = null, assumeUtf8: Boolean = false, validateExplicitUtf8: Boolean = true,
         onInvalidUtf8: () -> Unit = {}, onAssumedSegment: () -> Unit = {},
+        allowNonCanonicalTail: Boolean = false,
     ): Boolean = try {
         val bits = Bits(data, unknownMasks, bitLength, trace)
         var currentEci: Int? = null
@@ -135,6 +137,7 @@ internal object StrictQrPayloadValidator {
         var fnc1Seen = false
         var modeSeenAfterStructuredAppend = false
         var payloadSeen = false
+        var nonEmptyPayload = false
         while (bits.available >= 4) {
             onMode?.invoke(bits.position)
             trace?.begin(bits.position)
@@ -149,7 +152,11 @@ internal object StrictQrPayloadValidator {
                 when (mode) {
                     0 -> {
                         finishUtf8(endOfSymbol = true)
-                        if (onTerminator == null) return validateFiller(bits)
+                        if (onTerminator == null) {
+                            // Only a terminator reached by parsing the complete body relaxes the tail.
+                            // A terminator or control/zero-length segments alone are not recovery evidence.
+                            return if (allowNonCanonicalTail) nonEmptyPayload else validateFiller(bits)
+                        }
                         onPayloadEnd?.invoke(bits.position - 4)
                         onTerminator(bits.position - 4)
                         completed = true
@@ -158,6 +165,7 @@ internal object StrictQrPayloadValidator {
                     1, 2 -> {
                         modeSeenAfterStructuredAppend = true
                         val count = bits.readCount(mode, version)
+                        nonEmptyPayload = nonEmptyPayload || count > 0
                         // Both modes expand to ASCII bytes, incompatible with a pending continuation.
                         if (count > 0) {
                             finishUtf8()
@@ -183,6 +191,7 @@ internal object StrictQrPayloadValidator {
                     4 -> {
                         modeSeenAfterStructuredAppend = true
                         val count = bits.readCount(mode, version)
+                        nonEmptyPayload = nonEmptyPayload || count > 0
                         val assumedUtf8 = assumeUtf8 && currentEci == null
                         // Diagnostic scans retain malformed text for segment-level reporting.
                         if (usesUtf8()) {
@@ -226,6 +235,7 @@ internal object StrictQrPayloadValidator {
                     8 -> {
                         modeSeenAfterStructuredAppend = true
                         val count = bits.readCount(mode, version)
+                        nonEmptyPayload = nonEmptyPayload || count > 0
                         if (count > 0 && currentEci == null) { finishUtf8(); utf8States = 1 }
                         validateCharacters(bits, count, kanjiValues) { value ->
                             val assembled = ((value / 0xC0) shl 8) or (value % 0xC0)
@@ -250,6 +260,7 @@ internal object StrictQrPayloadValidator {
                         modeSeenAfterStructuredAppend = true
                         if (bits.read(4) != 1) return false // QR supports the GB2312 subset only.
                         val count = bits.readCount(mode, version)
+                        nonEmptyPayload = nonEmptyPayload || count > 0
                         if (count > 0 && currentEci == null) { finishUtf8(); utf8States = 1 }
                         validateCharacters(bits, count, hanziValues) { value ->
                             val assembled = ((value / 0x60) shl 8) or (value % 0x60)
@@ -269,6 +280,7 @@ internal object StrictQrPayloadValidator {
         // A prefix may end inside the next mode indicator. Only a complete stream must
         // interpret these remaining bits as a shortened terminator.
         if (!allowIncomplete) {
+            if (allowNonCanonicalTail && !nonEmptyPayload) return false
             finishUtf8(endOfSymbol = true)
             if (bits.available > 0) onMode?.invoke(bits.position)
             if (bits.available > 0) {

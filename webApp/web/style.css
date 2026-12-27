@@ -221,3 +221,8 @@ body[data-active-tab="results"] #evidenceTools select{font-size:16px;width:100%}
 #inputAgreement p{font-size:14px;line-height:1.7;overflow-wrap:anywhere;margin:10px 0}
 
 @media(max-height:600px){.has-work #previewDock>.card-heading{display:none}.has-work .viewer{position:static}}
+
+/* Keep tail inspection discoverable alongside the recovered content. */
+#tailAnalysis{margin:12px 0;border:2px solid var(--green);border-radius:8px;padding:0 12px;scroll-margin-top:80px}
+#tailAnalysis>summary{min-height:48px;margin:0 -12px;padding:12px;border-radius:6px;background:var(--accent);font-size:1rem;font-weight:700;color:var(--green);cursor:pointer}
+#tailAnalysis>summary:focus-visible{outline:2px solid var(--green);outline-offset:4px}

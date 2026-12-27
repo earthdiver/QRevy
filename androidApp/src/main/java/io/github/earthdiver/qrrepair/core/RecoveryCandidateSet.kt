@@ -13,7 +13,8 @@ internal fun RecoveryCandidate.identity() =
     RecoveryIdentity(version, ecLevel.ordinal, dataMask, CodewordIdentity(correctedInterleaved))
 
 val RecoveryCandidate.isSelectableRecovery: Boolean
-    get() = payloadParsed || StrictQrPayloadValidator.isValid(dataBytes, version)
+    get() = payloadParsed || StrictQrPayloadValidator.checkRecoveryData(dataBytes, version, false, false,
+        allowNonCanonicalTail = displayConditions?.trustSingleSegment != true && !constraintForcedByUserSetting)
 
 /** Keep the best distinct results throughout the existing search window, not its first results. */
 internal class BoundedRecoveryCandidates(private val budget: RecoveryRetentionBudget) {

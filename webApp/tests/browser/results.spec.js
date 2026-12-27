@@ -13,6 +13,8 @@ async function loadTailFailure(page){
   await changeRecoverySetting(page,'#ecc','selectOption','L');
   await changeRecoverySetting(page,'#mask','selectOption','0');
   await changeRecoverySetting(page,'#list','selectOption','0');
+  await changeRecoverySetting(page,'#single','check');
+  await changeRecoverySetting(page,'#dataLimitMode','selectOption','EXACT');
   await runRecovery(page);
   await expect(page.locator('#resultCount')).toHaveText('0');
   await expect(page.locator('#diagnostic')).toContainText('RS訂正後の本文');

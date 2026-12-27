@@ -34,11 +34,11 @@ test('post-terminator inspector provides observed, conventional and recovered vi
 test('input partial mode and codeword overlay use native extraction',()=>{
  const {matrix}=fixture();const partial=run({action:'inputData',matrix,settings:{version:4},partial:true,unmasked:true});assert.match(partial.text,/部分情報/);const overlay=run({action:'overlay',matrix});assert.ok(Object.values(overlay.cells).some(c=>c.kind==='DATA'));assert.ok(Object.values(overlay.cells).some(c=>c.kind==='ECC'));
 });
-test('failed payload retains conventional RS tail alternatives without validating its body',async()=>{
- const matrix=run({action:'parse',text:await readFile(new URL('./fixtures/tail-alternatives.txt',import.meta.url),'utf8')});const result=run({action:'recover',matrix,settings:{version:1,list:0}});assert.equal(result.candidates.length,0);assert.equal(result.tailAvailable,true);assert.match(result.failure,/未検証の候補/);const tail=run({action:'tail',matrix});const conventional=tail.views.find(v=>v.label==='通常RSの訂正後');assert.ok(conventional);assert.ok(conventional.reports.length>1);assert.ok(conventional.reports.some(r=>r.text.includes('BR')));assert.ok(conventional.reports.some(r=>r.text.includes('A@')));
+test('accepted body retains conventional RS tail alternatives without merging tail text',async()=>{
+ const matrix=run({action:'parse',text:await readFile(new URL('./fixtures/tail-alternatives.txt',import.meta.url),'utf8')});const result=run({action:'recover',matrix,settings:{version:1,list:0}});assert.equal(result.candidates.length,1);assert.equal(result.candidates[0].text,'A');assert.equal(result.candidates[0].nonCanonicalTail,true);assert.equal(result.tailAvailable,true);assert.match(result.candidates[0].explanation,/通常の埋め草と一致しません/);const tail=run({action:'tail',matrix,candidate:result.candidates[0]});const conventional=tail.views.find(v=>v.label==='通常RSの訂正後');assert.ok(conventional);assert.ok(conventional.reports.length>1);assert.ok(conventional.reports.some(r=>r.text.includes('BR')));assert.ok(conventional.reports.some(r=>r.text.includes('A@')));
 });
-test('failed-result diagnostics relocalize without rerunning recovery',async()=>{
- const matrix=run({action:'parse',text:await readFile(new URL('./fixtures/tail-alternatives.txt',import.meta.url),'utf8')});const before=run({action:'recover',matrix,settings:{version:1,list:0},language:'ja'});const after=run({action:'localizeResult',language:'en'});assert.equal(after.candidates.length,before.candidates.length);assert.equal(after.failureFormat.mask,before.failureFormat.mask);assert.match(before.failure,/未検証の候補/);assert.match(after.failure,/unverified candidate/);assert.match(after.diagnostic,/Recovery result diagnostics/);
+test('noncanonical-padding annotations relocalize without rerunning recovery',async()=>{
+ const matrix=run({action:'parse',text:await readFile(new URL('./fixtures/tail-alternatives.txt',import.meta.url),'utf8')});const before=run({action:'recover',matrix,settings:{version:1,list:0},language:'ja'});const after=run({action:'localizeResult',language:'en'});assert.equal(after.candidates.length,before.candidates.length);assert.equal(after.candidates[0].mask,before.candidates[0].mask);assert.match(before.candidates[0].explanation,/通常の埋め草と一致しません/);assert.match(after.candidates[0].explanation,/differs from canonical padding/);assert.match(after.diagnostic,/Diagnostics for candidate 1/);
 });
 test('unchanged data and format cells retain related-group indexes',()=>{
  const {candidate}=fixture();assert.ok(candidate.codewordMap.some(n=>n>=0));assert.equal(candidate.formatCells['8,0'].formatRole,'PARITY');assert.ok(candidate.formatCells['8,0'].formatDetail.includes('コピー'));assert.ok(candidate.codewordMap.filter(n=>n>=0).length>500);
@@ -84,7 +84,7 @@ test('data inspection defaults follow payload validation and explicit display ch
  assert.deepEqual(candidate.dataDisplay,{after:true,unmasked:true,partial:false});
  assert.match(run({action:'resultData',candidate,language:'en'}).text,/After constraints\/RS \/ After unmasking/);
  const matrix=run({action:'parse',text:await readFile(new URL('./fixtures/tail-alternatives.txt',import.meta.url),'utf8')});
- const failed=run({action:'recover',matrix,settings:{version:1,ecc:'L',mask:0,list:0},language:'en'});
+ const failed=run({action:'recover',matrix,settings:{version:1,ecc:'L',mask:0,list:0,single:true,dataLimitMode:'EXACT'},language:'en'});
  assert.equal(failed.candidates.length,0);
  assert.deepEqual(failed.failureFormat.dataDisplay,{after:false,unmasked:true,partial:true});
  const partial=run({action:'resultData',language:'en'}).text;

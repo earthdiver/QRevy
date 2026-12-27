@@ -80,15 +80,15 @@ class PostTerminatorDialogTest {
         } finally { controller.pause().stop().destroy() }
     }
 
-    @Test fun resultActionShowsHiddenTextForFailedAttemptsInBothStylesAndLanguages() {
+    @Test fun acceptedBodyKeepsTailAnalysisAccessibleInBothStylesAndLanguages() {
         val secret = "tail\u0000text"
         val data = PayloadBits().apply { byteSegment("A"); put(0, 4); byteSegment(secret) }.finish()
         val matrix = postTerminatorMatrix(data)
         val engine = RecoveryEngine()
         val outcome = engine.recoverWithDiagnostics(matrix, formatConstraint = QrFormatConstraint(ErrorCorrectionLevel.L, 0),
             maxKnownDataEccMismatches = 0)
-        assertTrue(outcome.candidates.isEmpty())
-        val failure = requireNotNull(outcome.failure)
+        val candidate = outcome.candidates.single()
+        assertTrue(candidate.hasNonCanonicalTail)
         for (style in AppStyle.entries) for (language in AppLanguage.entries) {
             val app = RuntimeEnvironment.getApplication()
             AppStylePreferences.save(app, style)
@@ -99,14 +99,13 @@ class PostTerminatorDialogTest {
                 val activity = controller.get()
                 val state = field<RecoveryUiState>(activity, "recoveryState")
                 state.showAttempt(0, GridGeometry(1, FinderRole.TOP_LEFT, 10.0, 10.0, 2.0, 0.0), matrix,
-                    emptyList(), failure, -1)
+                    listOf(candidate), null, 0)
                 refresh(activity)
                 val body = field<TextView>(activity, "contentPreviewText").text as android.text.Spanned
                 val bodyHighlights = body.getSpans(0, body.length, android.text.style.BackgroundColorSpan::class.java)
                 assertEquals(1, bodyHighlights.size)
                 assertEquals("A", body.subSequence(body.getSpanStart(bodyHighlights.single()), body.getSpanEnd(bodyHighlights.single())).toString())
-                assertTrue(body.contains("HEX"))
-                assertTrue(body.contains("41"))
+                assertTrue(body.contains(if (language == AppLanguage.JAPANESE) "通常の埋め草と一致しません" else "differs from canonical padding"))
                 assertFalse(body.contains(secret))
                 val actions = field<View>(activity, "resultActions")
                 assertEquals(View.VISIBLE, actions.visibility)
@@ -114,8 +113,9 @@ class PostTerminatorDialogTest {
                 assertEquals(activity.getString(R.string.analyze_post_terminator), button.text)
                 assertEquals(View.VISIBLE, button.visibility)
                 val panel = button.parent as ViewGroup
-                assertTrue(panel.indexOfChild(field<View>(activity, "diagnosticToggle")) < panel.indexOfChild(button))
-                assertTrue(panel.indexOfChild(field<View>(activity, "diagnosticView")) < panel.indexOfChild(button))
+                assertTrue(panel.indexOfChild(button) < panel.indexOfChild(field<View>(activity, "diagnosticToggle")))
+                assertTrue(panel.indexOfChild(field<View>(activity, "contentPreviewText")) < panel.indexOfChild(button))
+                assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, button.layoutParams.width)
                 assertFalse(button.parent === actions)
                 button.performClick()
                 field<ExecutorService>(activity, "ioExecutor").submit {}.get(10, TimeUnit.SECONDS)
@@ -134,19 +134,15 @@ class PostTerminatorDialogTest {
                 val expectedHex = ("A" + secret).toByteArray().joinToString(" ") { "%02X".format(it.toInt() and 255) }
                 assertTrue(views.filterIsInstance<TextView>().single { it.text.toString() == expectedHex }.isTextSelectable)
                 val radios = views.filterIsInstance<RadioButton>()
-                assertEquals(2, radios.size)
+                assertEquals(3, radios.size)
                 assertTrue(radios[1].isChecked)
                 radios[0].performClick()
                 assertTrue(descendants(dialog.window!!.decorView).filterIsInstance<TextView>().any { it.text.toString() == secret })
                 assertTrue(descendants(dialog.window!!.decorView).filterIsInstance<TextView>().any { it.text.toString() == "A" + secret })
-                assertNull(state.selectedRecovery)
-                assertSame(failure, state.failure)
-                assertEquals(View.GONE, field<View>(activity, "resultSavePngButton").visibility)
+                assertSame(candidate, state.selectedRecovery)
+                assertNull(state.failure)
+                assertEquals(View.VISIBLE, field<View>(activity, "resultSavePngButton").visibility)
                 dialog.dismiss()
-                state.failure = failure.copy(conventionalRsDiagnostic = failure.conventionalRsDiagnostic!!.copy(
-                    knownBitMismatches = 1, knownBitMismatchLimit = 0))
-                refresh(activity)
-                assertFalse(field<TextView>(activity, "contentPreviewText").text.contains("HEX"))
                 state.clearAttempt()
                 refresh(activity)
                 assertEquals(View.GONE, actions.visibility)
@@ -303,7 +299,7 @@ class PostTerminatorDialogTest {
         }.finish(34), version = 2)
         val engine = RecoveryEngine()
         val outcome = engine.recoverWithDiagnostics(matrix, formatConstraint = QrFormatConstraint(ErrorCorrectionLevel.L, 0),
-            maxKnownDataEccMismatches = 0)
+            maxKnownDataEccMismatches = 0, trustKnownPayloadCount = true)
         assertTrue(outcome.candidates.isEmpty())
         val app = RuntimeEnvironment.getApplication()
         AppLanguageManager.save(app, AppLanguage.JAPANESE)

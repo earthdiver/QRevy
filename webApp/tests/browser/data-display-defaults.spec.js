@@ -28,6 +28,7 @@ test('failed data starts as unmasked partial input and a later success restores 
  await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
  await page.locator('#textFile').setInputFiles('tests/fixtures/tail-alternatives.txt');
  await changeRecoverySetting(page,'#ecc','selectOption','L');await changeRecoverySetting(page,'#mask','selectOption','0');await changeRecoverySetting(page,'#list','selectOption','0');
+ await changeRecoverySetting(page,'#single','check');await changeRecoverySetting(page,'#dataLimitMode','selectOption','EXACT');
  await runRecovery(page);await expect(page.locator('#resultCount')).toHaveText('0');await expect(page.locator('#recover')).toBeEnabled();
  await showData(page);await expectView(page,false,true,true);
  await expect(page.locator('#hex')).toContainText('制約・RS修復前 / マスク解除後');

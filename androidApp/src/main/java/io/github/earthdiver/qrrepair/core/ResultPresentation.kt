@@ -2,6 +2,10 @@ package io.github.earthdiver.qrrepair.core
 
 import io.github.earthdiver.qrrepair.localizedText
 
+fun nonCanonicalTailNotice(): String = localizedText(
+    "この候補の終端後データは通常の埋め草と一致しません。",
+    "This candidate's post-terminator data differs from canonical padding.")
+
 /** Convert the payload, never the framed data codewords or their padding, for candidate review. */
 fun RecoveryCandidate.candidateContentText(): String {
     val content = text ?: runCatching {
@@ -24,6 +28,7 @@ fun QrContentPreview.resultContentText(fullText: String?, onRecoveredText: ((Int
     val rawText = recoveredText ?: fullText
     append(localizedText("読み取れた内容", "Read content")).append(" — ").append(title)
     if (!qrStructureValid) append(localizedText("\nQRのデータ構造を確認できませんでした。", "\nThe QR data structure could not be verified."))
+    if (nonCanonicalTail) append('\n').append(nonCanonicalTailNotice())
     val value = if (kind == QrContentKind.TEXT) rawText ?: summary else summary
     if (if (kind == QrContentKind.TEXT) value.isNotEmpty() else value.isNotBlank()) {
         append('\n')
@@ -47,6 +52,7 @@ fun QrContentPreview.resultContentText(fullText: String?, onRecoveredText: ((Int
 
 fun RecoveryCandidate.resultExplanationText(includeSearchTermination: Boolean = true): String = buildString {
     append(compactUsedMethodsText())
+    if (hasNonCanonicalTail) append('\n').append(nonCanonicalTailNotice())
     if ((manualDataEccMismatches ?: 0) > 0) append(localizedText(
         "\n手動指定と異なる値: ${manualDataEccMismatches}bit（データ・ECC領域）",
         "\nValues differing from manual entries: $manualDataEccMismatches bits (data/ECC region)"))

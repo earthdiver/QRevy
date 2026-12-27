@@ -41,8 +41,9 @@ object CodewordHex {
      * already validated by ZXing, including ECI, Kanji mode, and charset handling.
      */
     fun interpretedRecovered(dataBytes: ByteArray, version: Int, decodedText: String?): String {
-        val modes = StrictQrPayloadValidator.encodingModes(dataBytes, version)
-        val segments = StrictQrPayloadValidator.byteSegments(dataBytes, version)
+        val relaxed = !StrictQrPayloadValidator.isValid(dataBytes, version)
+        val modes = StrictQrPayloadValidator.encodingModes(dataBytes, version, allowNonCanonicalTail = relaxed)
+        val segments = StrictQrPayloadValidator.byteSegments(dataBytes, version, allowNonCanonicalTail = relaxed)
         if (modes == null || segments == null) {
             return localizedText("QRデータ構造を確認できません。", "The QR data structure could not be verified.")
         }

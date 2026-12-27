@@ -42,9 +42,11 @@ class Fnc1SecondPositionRecoveryTest {
         }
     }
 
-    @Test fun emptyBodyRemainsValidAndMissingIndicatorDoesNotDecode() {
+    @Test fun emptyBodyIsValidButNotARecoveryCandidateAndMissingIndicatorDoesNotDecode() {
         val empty = PayloadBits().apply { put(9, 4); put(1, 8) }.finish()
-        assertEquals("", recoverPayload(empty).single().text)
+        assertTrue(StrictQrPayloadValidator.isValid(empty, 1))
+        assertEquals("", ZxingPayloadBridge.decodeData(empty, 1, ErrorCorrectionLevel.L, null).text)
+        assertTrue(recoverPayload(empty).isEmpty())
         assertThrows(com.google.zxing.FormatException::class.java) {
             ZxingPayloadBridge.decodeData(byteArrayOf(0x90.toByte()), 1, ErrorCorrectionLevel.L, null)
         }

@@ -153,7 +153,7 @@ A **validated candidate** has passed the QR structure checks and your input cond
 
 **Unmask** changes only the display, not the saved QR image. If no mask could be confirmed, the display may not change.
 
-If **Analyze additional segments after terminator** appears below the diagnostics, you can examine data after the end marker of a failed attempt. Choose a proposed starting position to compare interpretations. **Show/hide raw tail bits and HEX** shows the raw bits from the end marker, the next byte, or a bit position you enter. These interpretations are not validated results.
+The highlighted **Analyze additional segments after terminator** action appears near the result content when a candidate has noncanonical padding or an eligible attempt failed payload validation. It lets you examine data after the end marker. Choose a proposed starting position to compare interpretations. **Show/hide raw tail bits and HEX** shows the raw bits from the end marker, the next byte, or a bit position you enter. These interpretations are not validated results.
 
 See [Understanding repair results](RECOVERY_RESULT_FIELDS.en.md) for what the results, fields, and cell colors mean, and [QRevy recovery strategy](RECOVERY_STRATEGY.en.md) for how candidates are searched.
 
@@ -216,7 +216,9 @@ A **segment** is a part of the QR data written in one encoding mode (Numeric, Al
 
 Turn on **Force single-segment terminator and padding** only when you know the data is a single segment. The app then fills and corrects the terminator and padding from the segment's mode and length, which must be readable or covered by `*` marks. Do not use it for data with several segments, a message split across several QR codes (Structured Append), or data with extra headers such as ECI or FNC1. Leave it OFF if you are unsure.
 
-Even when it is OFF, errors in the terminator and padding can be corrected within the data/ECC error limit.
+Even when it is OFF, errors in the terminator and padding can be corrected within the data/ECC error limit. In detailed repair, when it is OFF, a candidate with a valid, nonempty payload can also be retained when its post-terminator data differs from canonical padding, but only if conventional RS can correct the entered cells directly. Other searches require canonical padding. The result displays a note, and canonical-padding candidates rank higher when content-decoding status is equal. Post-terminator data remains available through **Analyze additional segments after terminator** and is not added to the main content.
+
+Quick automatic repair requires canonical post-terminator padding during both search and final validation. Use detailed repair to inspect candidates with noncanonical padding.
 
 If no candidate can be decoded and forcing looks likely to help, the app offers **Retry this time only**. This runs the repair once with forcing without changing the setting; the condition is saved in the history. The offer is not repeated for the same input and settings, and is not shown after you interrupt a search.
 

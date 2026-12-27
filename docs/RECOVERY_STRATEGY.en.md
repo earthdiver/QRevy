@@ -487,6 +487,10 @@ The completed data stream is checked against QR structure. If **Force single-seg
 
 Candidates that pass validation undergo final content decoding. Even when the content cannot be decoded, a structurally validated candidate can be retained.
 
+In detailed repair with single-segment forcing off, the result of conventional RS on the original observations may have noncanonical padding. A parsed complete terminator then ends payload validation: byte alignment and alternating EC/11 padding are checked for annotation and ranking, but mismatches do not reject the candidate. All detailed-repair candidates in this mode must contain at least one data-bearing segment with a positive count. Invalid modes, lengths, values and applicable UTF-8 rules before the terminator remain rejection conditions. Shortened terminators still require zero bits. Tail codewords remain protected by RS, fixed-cell and mismatch-limit checks. Every other search, including image-based erasure retries, unknown-bit searches, list decoding and known-bit error search, requires canonical padding, because these searches try many corrections and rely on the padding to reject false combinations. Quick automatic repair requires canonical padding at every stage.
+
+A noncanonical candidate ends the detailed search only when every block retains a conventional RS margin of at least 2. With a smaller margin, the candidate is kept and the remaining searches continue.
+
 ### Candidate identity and ranking
 
 Results with the same version, ECC level, mask, and corrected codewords are merged into one candidate. Even if their text is the same, results differing in any of these properties remain separate candidates.
@@ -494,14 +498,15 @@ Results with the same version, ECC level, mask, and corrected codewords are merg
 Candidates are compared in this order, using the next criterion when the preceding ones tie:
 
 1. Successfully decoded content.
-2. Fewer format-information mismatches.
-3. More format-information matches.
-4. Fewer mismatches with known data/ECC bits.
-5. More known bits compared.
-6. A larger minimum conventional RS margin across blocks.
-7. Fewer bits assigned trial values during search.
-8. Fewer codewords affected by correction.
-9. Fewer erased codewords.
+2. Canonical post-terminator padding.
+3. Fewer format-information mismatches.
+4. More format-information matches.
+5. Fewer mismatches with known data/ECC bits.
+6. More known bits compared.
+7. A larger minimum conventional RS margin across blocks.
+8. Fewer bits assigned trial values during search.
+9. Fewer codewords affected by correction.
+10. Fewer erased codewords.
 
 The conventional RS margin for a calculation is `ECC codewords − erasures − 2 × erroneous codewords`. A margin calculated after filling or temporary assignments differs from the margin obtained by applying conventional RS directly to the starting input. Candidates using partial-bit constraints, known-bit error search, or list decoding are treated as having a margin of zero for ranking.
 

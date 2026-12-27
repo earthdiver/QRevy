@@ -463,15 +463,9 @@ class MainActivity : Activity() {
         }
         resultTailAnalysisButton = button(getString(R.string.analyze_post_terminator)) { showPostTerminatorAnalysis() }.apply {
             visibility = View.GONE
-            val background = android.util.TypedValue()
-            theme.resolveAttribute(android.R.attr.selectableItemBackground, background, true)
-            backgroundTintList = null
-            setBackgroundResource(background.resourceId)
-            if (modernStyle) setTextColor(PrecisionStyle.MUTED)
-            else {
-                val colors = obtainStyledAttributes(intArrayOf(android.R.attr.textColorSecondary))
-                try { colors.getColorStateList(0)?.let { setTextColor(it) } } finally { colors.recycle() }
-            }
+            textSize = 16f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            if (modernStyle) PrecisionStyle.button(this, primary = true)
             minHeight = dp(48)
             minimumHeight = dp(48)
         }
@@ -488,7 +482,8 @@ class MainActivity : Activity() {
         panel.addView(mainResultSelector)
         panel.addView(diagnosticToggle)
         panel.addView(diagnosticView)
-        panel.addView(resultTailAnalysisButton, LinearLayout.LayoutParams(-2, -2))
+        panel.addView(resultTailAnalysisButton, panel.indexOfChild(resultExplanationText) + 1,
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(8) })
     }
 
     private fun buildClassicUi(): View {
@@ -817,7 +812,7 @@ class MainActivity : Activity() {
         val structureFailure = recoveryState.selectedRecovery == null &&
             failure?.stage == io.github.earthdiver.qrrepair.core.RecoveryFailureStage.PAYLOAD_VALIDATION &&
             failure.reason == null && !hasInconsistentInputFailure()
-        resultTailAnalysisButton.visibility = if (structureFailure && diagnosticToggle.visibility == View.VISIBLE)
+        resultTailAnalysisButton.visibility = if ((structureFailure || recoveryState.selectedRecovery?.hasNonCanonicalTail == true) && diagnosticToggle.visibility == View.VISIBLE)
             View.VISIBLE else View.GONE
     }
 

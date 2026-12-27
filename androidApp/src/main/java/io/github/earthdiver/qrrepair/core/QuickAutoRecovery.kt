@@ -916,6 +916,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 !diagnostic.coverageComplete || diagnostic.unsearched || diagnostic.incompleteReasons.isNotEmpty() ||
                 diagnostic.unresolvedCalculations || diagnostic.candidatesOmitted) return false
             val candidate = outcome.candidates.singleOrNull { it.isSelectableRecovery } ?: return false
+            if (candidate.hasNonCanonicalTail) return false
             // With zero bit enumeration, SUCCESS_WINDOW in a list pass means its complete
             // current root lists were checked; later decoder parameter trials were skipped.
             val stops = candidate.combinationSearch.stops

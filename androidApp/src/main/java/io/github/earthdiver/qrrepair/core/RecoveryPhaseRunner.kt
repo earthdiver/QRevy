@@ -13,6 +13,8 @@ internal class RecoveryPhaseRunner(
     private val stopIsWorkLimit: () -> Boolean = { false },
 ) {
     private companion object {
+        /** At least one more codeword error could have been corrected in every block. */
+        const val COMFORTABLE_RS_MARGIN = 2
         const val EARLY_LIST_ALLOWANCE_MILLIS = 1_000L
     }
 
@@ -26,7 +28,9 @@ internal class RecoveryPhaseRunner(
             // Its validated result can suppress later searches, but not image-erasure retries.
             val originalRsParsed = run.candidates.results().any { candidate ->
                 candidate.payloadParsed && candidate.conventionalRsDiagnostic?.let {
-                    it.succeeded && it.matches(candidate.correctedInterleaved) == true
+                    // Without canonical padding, a correction near capacity may be a false one.
+                    it.succeeded && it.matches(candidate.correctedInterleaved) == true &&
+                        (!candidate.hasNonCanonicalTail || (it.minMargin ?: 0) >= COMFORTABLE_RS_MARGIN)
                 } == true
             }
             val inputBlocked = run.earlyBlocker != null ||
@@ -94,7 +98,9 @@ internal class RecoveryPhaseRunner(
             run.listDecodingStatuses[ListDecodingStage.WITHOUT_ASSIGNMENTS] = ListDecodingStatus.DISABLED
         }
         search(RecoveryPhase.ORIGINAL_RS)
-        fun hasCandidate() = run.candidates.results().any { it.isSelectableRecovery }
+        fun hasCandidate() = run.candidates.results().any {
+            it.isSelectableRecovery && !it.hasNonCanonicalTail
+        }
         if (!hasCandidate() && run.earlyBlocker == null) search(RecoveryPhase.BIT_CONSTRAINTS)
         if (executionPolicy == RecoveryExecutionPolicy.AUTOMATIC_EXTENDED && !hasCandidate() &&
             run.earlyBlocker == null && maxKnownDataEccMismatches != 0) {

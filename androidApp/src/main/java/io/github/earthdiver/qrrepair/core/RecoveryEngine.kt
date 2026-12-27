@@ -69,6 +69,11 @@ data class RecoveryCandidate(
     val listDecodingMismatchLimit: Int? = null,
     val utf8AssumptionApplied: Boolean = false,
 ) {
+    /** Derived from retained bytes, so saved sessions need no new trusted validation flag. */
+    val hasNonCanonicalTail: Boolean by lazy {
+        StrictQrPayloadValidator.checkRecoveryData(dataBytes, version, false, false, allowNonCanonicalTail = true) &&
+            !StrictQrPayloadValidator.isValid(dataBytes, version)
+    }
     val priorityGuessedBits: Int get() = priorityAssignments.size
     val payloadParsed: Boolean get() = text != null
     val knownAgreementScore: Int get() = knownBitsCompared - knownBitMismatchesAfterCorrection
@@ -322,6 +327,7 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
                 maxFormatMismatches = maxFormatMismatches,
                 maxKnownDataEccMismatches = maxKnownDataEccMismatches,
                 manualEdits = manualEdits,
+                allowNonCanonicalTail = executionPolicy == RecoveryExecutionPolicy.DETAILED && !trustKnownPayloadCount,
             )
             val effectivePartialLimit = if (executionPolicy == RecoveryExecutionPolicy.DETAILED) partialBitSearchLimit else 0
             val run = RecoveryRunState(matrix, retentionBudget, RecoveryCancellation {
@@ -490,7 +496,13 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
         run.cancellation.check()
         val maxFormatCandidates = options.maxFormatCandidates
         val trustKnownPayloadCount = options.trustKnownPayloadCount
-        val payloadChecks = RecoveryPayloadChecks(options.assumeUtf8ByteSegments, run.candidateRejections::add)
+        // Conventional RS yields at most one result per format. Searches that try many corrections rely
+        // on canonical padding to reject false combinations, so they never relax the tail.
+        val payloadChecks = RecoveryPayloadChecks(options.assumeUtf8ByteSegments, run.candidateRejections::add,
+            allowNonCanonicalTail = options.allowNonCanonicalTail && run.phase == RecoveryPhase.ORIGINAL_RS,
+            requirePayload = options.allowNonCanonicalTail)
+        val conventionalChecks = RecoveryPayloadChecks(options.assumeUtf8ByteSegments,
+            allowNonCanonicalTail = options.allowNonCanonicalTail)
         val maxFormatMismatches = options.maxFormatMismatches
         val maxKnownDataEccMismatches = options.maxKnownDataEccMismatches
         val version = (matrix.dimension - 17) / 4
@@ -594,7 +606,7 @@ class RecoveryEngine(private val rs: ReedSolomonErasures = ReedSolomonErasures()
                             val data = inputBlocks.blocks.indices.flatMap { block ->
                                 restored[block].take(inputBlocks.blocks[block].numDataCodewords).map { it.toByte() }
                             }.toByteArray()
-                            StrictQrPayloadValidator.isValid(data, version)
+                            conventionalChecks.rejection(data, version) == null
                         },
                     )
                 }
