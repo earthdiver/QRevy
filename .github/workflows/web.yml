@@ -15,9 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
+    outputs:
+      projects: ${{ steps.projects.outputs.projects }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,27 +41,79 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
-      - name: Install browser test dependencies
+      - name: Build and validate everything except the browser tests
+        run: ./scripts/check-web.sh --build-only
+      - name: List browser projects
+        id: projects
         working-directory: webApp
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npx playwright install --with-deps webkit chromium firefox
-      - name: Validate browser app
-        run: ./scripts/check-web.sh
+          projects=$(node --input-type=module -e '
+            import config from "./playwright.config.js";
+            console.log(JSON.stringify(config.projects.map(({name, use}) => ({project: name, browser: use.browserName}))));')
+          echo "projects=$projects" >> "$GITHUB_OUTPUT"
       - name: Upload static app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: QRevy-pwa-${{ github.run_number }}
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
           path: webApp/dist/**
+      - name: Upload build test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: QRevy-pwa-reports-${{ github.run_number }}-build-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: build/webApp/reports/**
+
+  browser-tests:
+    name: browser-tests (${{ matrix.project }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        # Taken from playwright.config.js, so a new project cannot be left out.
+        include: ${{ fromJSON(needs.build.outputs.projects) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webApp/package-lock.json
+      - name: Download static app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: QRevy-pwa-${{ github.run_number }}
+          path: webApp/dist
+      - name: Install browser test dependencies
+        working-directory: webApp
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps "$BROWSER"
+          # Some browser tests import the generated engine from the source folder.
+          mkdir -p web/engine
+          cp -R dist/engine/. web/engine/
+      - name: Run browser tests
+        working-directory: webApp
+        env:
+          PROJECT: ${{ matrix.project }}
+        run: node scripts/check-browser.mjs "--project=$PROJECT"
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: QRevy-pwa-reports-${{ github.run_number }}
+          name: QRevy-pwa-reports-${{ github.run_number }}-${{ matrix.project }}-${{ github.run_attempt }}
           retention-days: 7
           if-no-files-found: warn
           path: |
-            build/webApp/reports/**
-            webApp/test-results/**
+            build/browser-validation/**
+            build/browser-tests/**

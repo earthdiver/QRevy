@@ -8,6 +8,8 @@ import {join} from 'node:path';
 const stallProjects=new Set(['iphone-webkit','desktop-webkit']);
 // Full runs have shown at most two stalls; more failures indicate a real WebKit problem.
 export const maxStallRetries=3;
+// CI runs each of the two WebKit projects in its own job; together they stay within the full-run limit.
+export const maxProjectStallRetries=1;
 const timeoutError=/^(?:\w*Error: )?(?:page\.goto: )?(?:Test timeout of|Timeout) \d+ms exceeded/;
 
 function clean(message) {return String(message??'').replace(/\x1b\[[0-9;]*m/g,'');}
@@ -32,10 +34,10 @@ function tests(report) {
 }
 
 /** Return the failed tests when every failure is a WebKit navigation stall, otherwise null. */
-export function navigationStalls(report) {
+export function navigationStalls(report,limit=maxStallRetries) {
  if(!report || report.errors?.length!==0 || report.stats?.flaky!==0 || !report.config?.rootDir)return null;
  const failed=tests(report).filter(({test})=>test.status==='unexpected');
- if(failed.length===0 || failed.length>maxStallRetries || failed.length!==report.stats.unexpected ||
+ if(failed.length===0 || failed.length>limit || failed.length!==report.stats.unexpected ||
   !failed.every(({test})=>isStall(test)))return null;
  return failed.map(({spec,test})=>({project:test.projectName,file:spec.file,line:spec.line,column:spec.column,
   title:spec.title,path:join(report.config.rootDir,spec.file)}));
@@ -64,9 +66,9 @@ function retriedTest(report,stall) {
  * result whose report carries the retried runs and lists them in stallRetries; otherwise keep the
  * original failure.
  */
-export function withStallRetries(result,rerun,log=console.log) {
+export function withStallRetries(result,rerun,log=console.log,limit=maxStallRetries) {
  if(result.status===0)return result;
- const stalls=navigationStalls(result.report);
+ const stalls=navigationStalls(result.report,limit);
  if(!stalls)return result;
  log(`WebKit navigation stall (WebKit bug 325840): retrying ${stalls.length} test(s) once, individually.`);
  const replacements=new Map();

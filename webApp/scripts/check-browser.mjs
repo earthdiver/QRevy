@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 import {units,passedUnits} from './browser-units.mjs';
-import {withStallRetries} from './browser-stalls.mjs';
+import {maxProjectStallRetries,maxStallRetries,withStallRetries} from './browser-stalls.mjs';
 
 const ttl=24*60*60*1000;
 export function fingerprint(paths,context) {
@@ -49,6 +49,9 @@ export function cacheAllowed(args,env,platform=process.platform) {
  return platform==='linux' && args.length===0 && !env.CI && env.QREVY_BROWSER_CACHE!=='off' &&
   !['QREVY_QA_FONT','QREVY_WEBKIT_EXECUTABLE','LD_PRELOAD','LD_LIBRARY_PATH','NODE_OPTIONS'].some(key=>env[key]);
 }
+
+/** CI runs one whole Playwright project per job. Any other argument selects or changes tests. */
+export function isProjectRun(args) {return args.length===1 && /^--project=[\w-]+$/.test(args[0]);}
 
 // Package-manager state covers installed native libraries and fonts. Elsewhere on Linux, the boot
 // identity conservatively covers drivers and modules installed outside it. WSL injects GPU libraries
@@ -133,10 +136,13 @@ function main() {
   let report;try {if(reportFile)report=JSON.parse(readFileSync(reportFile,'utf8'));} catch {}
   return {status:child.status??1,report};
  };
- // Complete runs retry WebKit navigation stalls individually; filtered runs report failures as they are.
- const retrying=result=>args.length===0?withStallRetries(result,stall=>run(join(directory,`retry-${process.pid}.json`),
-  [`--project=${stall.project}`,`${stall.path}:${stall.line}`])):result;
- const fresh=()=>args.length===0?retrying(run(join(directory,`report-${process.pid}.json`))).status:run().status;
+ // Complete runs and whole projects retry WebKit navigation stalls individually; other filtered runs
+ // report failures as they are.
+ const project=isProjectRun(args),whole=args.length===0 || project;
+ const retrying=result=>whole?withStallRetries(result,stall=>run(join(directory,`retry-${process.pid}.json`),
+  [...(project?[]:[`--project=${stall.project}`]),`${stall.path}:${stall.line}`]),console.log,
+  project?maxProjectStallRetries:maxStallRetries):result;
+ const fresh=()=>whole?retrying(run(join(directory,`report-${process.pid}.json`))).status:run().status;
  mkdirSync(directory,{recursive:true});
  if(!cacheAllowed(args,env)) {
   if(args.length===0)rmSync(join(directory,'success.json'),{force:true});

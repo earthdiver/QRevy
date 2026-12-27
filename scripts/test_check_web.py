@@ -53,6 +53,14 @@ sys.exit(9 if command == json.loads(os.environ.get("CHECK_WEB_FAIL", "null")) el
             ["node", "scripts/check-browser.mjs", "--workers=1", "--project=desktop-chromium", "file with spaces.spec.js"],
         ])
 
+    def test_build_only_runs_every_stage_except_the_browser_tests(self):
+        _, complete = self.run_checks()
+        self.log.unlink()
+        result, commands = self.run_checks("--build-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(complete[-1], ["node", "scripts/check-browser.mjs"])
+        self.assertEqual(commands, complete[:-1])
+
     def test_every_stage_runs_under_the_checkout_lock(self):
         held = f"#!/bin/sh\npython3 {self.root / 'scripts/browser-validation-lock.py'} --held || exit 8\n"
         for name in ("bin/npm", "bin/node", "gradlew"):

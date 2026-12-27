@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {maxStallRetries,navigationStalls,withStallRetries} from '../scripts/browser-stalls.mjs';
+import {maxProjectStallRetries,maxStallRetries,navigationStalls,withStallRetries} from '../scripts/browser-stalls.mjs';
 import {passedUnits,units} from '../scripts/browser-units.mjs';
-import {validate} from '../scripts/check-browser.mjs';
+import {isProjectRun,validate} from '../scripts/check-browser.mjs';
 
 const projects=['iphone-webkit','android-chromium','desktop-chromium','desktop-firefox','desktop-webkit'];
 const stallErrors=[{message:'Test timeout of 120000ms exceeded.'},
@@ -53,6 +53,19 @@ test('stalls beyond the retry limit, global errors and flaky results are not ret
  assert.equal(navigationStalls({...failed,errors:[{message:'worker crashed'}]}),null);
  assert.equal(navigationStalls({...failed,stats:{...failed.stats,flaky:1}}),null);
  assert.equal(navigationStalls(report(files)),null);
+});
+
+test('a whole-project run has its own smaller retry limit',()=>{
+ for(const args of [['--project=desktop-webkit'],['--project=iphone-webkit']])assert.equal(isProjectRun(args),true);
+ for(const args of [[],['--project=desktop-webkit','a.spec.js'],['--project=a','--project=b'],['--project=desktop-*'],['--workers=1'],['a.spec.js']])
+  assert.equal(isProjectRun(args),false,args.join(' '));
+ // The two WebKit projects together must not exceed the limit of one complete run.
+ assert.ok(maxProjectStallRetries>=1 && 2*maxProjectStallRetries<=maxStallRetries);
+ const run=files=>({status:1,report:report(files,()=>stalled,['desktop-webkit'])});
+ const retry=()=>({status:0,report:report(['a.spec.js'],undefined,['desktop-webkit'])});
+ assert.equal(withStallRetries(run(['a.spec.js']),retry,()=>{},maxProjectStallRetries).status,0);
+ const two=run(files);
+ assert.equal(withStallRetries(two,()=>assert.fail('must not retry'),()=>{},maxProjectStallRetries),two);
 });
 
 test('passing individual retries of any project certify the run and are recorded',()=>{
