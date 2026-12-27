@@ -34,8 +34,8 @@ android {
         applicationId = "io.github.earthdiver.qrrepair"
         minSdk = 26
         targetSdk = 37
-        versionCode = 66
-        versionName = "0.23.2"
+        versionCode = 67
+        versionName = "0.23.3"
     }
 
     compileOptions {
