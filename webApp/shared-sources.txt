@@ -95,6 +95,7 @@ androidApp/src/main/java/io/github/earthdiver/qrrepair/session/RecoverySessionPa
 androidApp/src/main/java/io/github/earthdiver/qrrepair/ui/CodewordOverlay.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/BlurAwareReadout.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/BlurredFinderFit.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CellTracker.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/ContourGridSearch.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CurvedFinderContours.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/DeformationTracker.kt

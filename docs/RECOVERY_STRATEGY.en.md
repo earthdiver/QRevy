@@ -150,7 +150,15 @@ Experimental distortion correction uses landmarks from all three Finders and oth
 2. **Bend the grid using these twelve points.** First fit a projective transformation, then use a **thin-plate spline (TPS)** to smoothly interpolate the remaining displacement. This transformation determines where each cell is sampled.
 3. **Refine using additional patterns.** For alignment patterns, use **the center of the black central cell in the 5×5 pattern: one point per pattern**. Match the pattern near its predicted position and add up to eight usable observations. V4 has one such point, giving thirteen points together with the twelve Finder landmarks. Then track the alternating black and white timing patterns, adding up to sixteen observations per axis. Timing observations receive softer constraints than the other landmarks.
 
-No Finder marks the bottom-right corner, so on strongly curved surfaces it can lie several cells from its predicted position. The app therefore searches for the center of the bottom-right cell automatically. It tries positions at half-cell and then eighth-cell steps, and estimates the number of unknown cells of the resulting curved grid over the whole symbol. Up to three of the best positions are then checked with the actual sampling settings, best first, until one meets the conditions below. A corner found this way is used like one placed by hand, as described below.
+The following diagram shows how the candidates described in this section are produced and in which order.
+
+![From the reference grid, landmarks give up to 24 candidates, the tracked grid up to two for versions 1 to 14, and the cell-tracked grid up to four for every version. All are ranked by the number of unknown cells](diagrams/curve-candidates.svg)
+
+#### Searching for the bottom-right corner
+
+No Finder marks the bottom-right corner, so on strongly curved surfaces it can lie several cells from its predicted position. The app therefore searches for the center of the bottom-right cell automatically.
+
+It tries positions at half-cell and then eighth-cell steps, and estimates the number of unknown cells of the resulting curved grid over the whole symbol. Up to three of the best positions are then checked with the actual sampling settings, best first, until one meets the conditions below. A corner found this way is used like one placed by hand, as described below.
 
 - **With the Finder landmarks (step 2):** search within four cells of the corner of the reference grid. If alignment patterns are available, measure them again from the grid with this corner. The result is used if it has fewer unknown cells than the grid without the corner.
 - **After adding timing landmarks (step 3):** search again within two cells of the position given by all landmarks. This can add a corner or improve the one found in step 2.
@@ -166,7 +174,7 @@ Retain candidates from each stage for comparison, and reject maps that fold over
 
 #### Tracked grid
 
-Between alignment patterns and toward the bottom-right corner, landmarks alone cannot measure fine bending. Up to two more grids, added after all other candidates, therefore follow the bending outward from the Finders and use the black and white cells of the whole image. For each reference grid:
+Between alignment patterns and toward the bottom-right corner, landmarks alone cannot measure fine bending. Up to two more grids, added after the candidates from landmarks, therefore follow the bending outward from the Finders and use the black and white cells of the whole image. For each reference grid:
 
 1. The twelve points of the three Finders give a gently bent grid. If the outlines do not provide them, the positions that the reference grid predicts are used.
 2. The current grid reads the cells, and an ideal symbol is drawn with those colors. Finders, separators, timing patterns, and alignment patterns use the colors that the standard defines.
@@ -177,17 +185,50 @@ Tracking then runs once more from the curved candidate with the fewest unknown c
 
 A smooth polynomial of at most the fourth degree in each direction describes the shape. Only colors read from the image are used, never error-correction results, the payload, or manual edits. The shape is then converted to 7 × 7 landmarks, the same form as the other candidates.
 
-When at least half of the cells with defined colors show no contrast, or more than 15% of the others are misread, the grid is considered to have lost the symbol and is not offered. Nothing is tracked when a corner was placed manually, because that position takes precedence. The time is proportional to the number of cells, so tracking covers versions up to 14. It is also skipped when it would exceed the working-memory limit, and the app then reports that part of correction search is unfinished.
+When at least half of the cells with defined colors show no contrast, or more than 15% of the others are misread, the grid is considered to have lost the symbol and is not offered. Nothing is tracked when the bottom-right corner was placed by hand, because that position takes precedence, or when another corner was placed by hand and its Finder cannot be measured. Moving a corner whose Finder can be measured does not prevent tracking. One smooth shape describes large symbols poorly, and the time is proportional to the number of cells, so this method covers versions up to 14. It is also skipped when it would exceed the working-memory limit, and the app then reports that part of correction search is unfinished.
+
+#### Cell-tracked grid
+
+One smooth shape cannot follow a fold, a small crease, or the many bends of a large symbol. As the last candidates, up to four grids therefore follow the image **cell by cell**, for every version. No common formula ties distant cells together: each cell depends only on its neighbors.
+
+**Following one cell.** The image is first straightened along a starting grid. Blur, which mixes neighboring cells and pulls the best match aside, is estimated from the known pattern of the Finders and reduced by sharpening. Tracking then starts beside the Finders and repeats these steps:
+
+![Four steps: predict a cell from its settled neighbors, move the 5 by 5 cells around it to where every cell shows one tone, stretch and shear them, and settle the cell with the highest agreement](diagrams/cell-tracking-steps.svg)
+
+1. **Predict.** Cells that are already settled nearby give the expected position, stretch and slope of the next cell.
+2. **Move.** The 5×5 cells around it are moved, by about 0.6 cell at most, to where each cell shows a single tone. Moving away from the prediction must bring a clear gain.
+3. **Stretch and shear.** The same 5×5 cells are stretched and sheared for a better match, and the result improves the next predictions. The same bending distorts each cell of a large symbol less, so larger versions require clearer evidence.
+4. **Settle.** Among all cells measured so far, the one with the highest agreement is settled first. This way, unclear areas are reached last and from several sides.
+
+To save time, only every second to fourth row and column is followed, always including the last ones.
+
+**Keeping count of the cells.** Data cells may be black or white, so a grid that has slipped by one whole cell can look just as good. Cells whose color is known prevent this: the light margin beyond the right and bottom edges, the timing patterns and the alignment patterns must show their defined color.
+
+![Left: with the grid in place, the two columns beyond the edge are light. One cell off, dark cells appear there and lower the agreement. Right: next to a light edge the 5 by 5 cells have no contrast, so they are not moved, and their positions are interpolated from settled cells](diagrams/cell-tracking-edge.svg)
+
+Where several light cells line up at an edge, a neighborhood shows no contrast at its predicted place. Moving it inward to darker cells would look like a clearer match but would shift the grid. Such a neighborhood is therefore not moved and not settled; its position follows from the settled cells around it. The same applies where the contrast is below 35% of that of the Finders, because noise alone can then look like cells.
+
+**Areas that cannot be counted.** Cells are followed only from the Finders. A bottom-right corner found by the search above shapes the starting grid, but tracking does not start from it: the corner may be off by one cell, and behind a wide covered band nothing would reveal the mistake. Areas that were not reached keep the positions that the reached cells suggest. Parts of the symbol outside the image are treated as unseen, and a margin that the image cuts off is not used as evidence.
+
+**Building the grid.** At the end, every cell is measured again with neighbors on all sides, and cells that do not fit them are dropped. An even selection of up to 7×7 settled cells and the twelve Finder points then define a new curved grid, in the same form as the other candidates.
+
+![Left: cells settled beside the Finders. Middle: cells settled up to the lifted and folded bottom-right corner. Right: the selected cells and the Finder points with the new grid](diagrams/cell-tracking-growth.svg)
+
+Cells can also settle on an image that the grid does not fit at all, for example with a wrong version, and such a grid may show few unknown cells. The timing and alignment patterns reveal it: chance alone gets about half of their colors wrong. A grid with more than one third wrong, among the cells that contrast with their neighbors, is not offered.
+
+Tracking starts from the candidate with the fewest unknown cells so far, including the tracked grids. If fewer than 90% of the cells outside the Finders were reached, it also starts from the Finder points alone. Each result is followed once more from the new grid, unless nothing changed by more than 0.1 cell. Grids that agree within 0.1 cell with an earlier candidate are not offered again.
+
+As with the tracked grid, error-correction results, the payload and manual edits are not used, and the same corners placed by hand prevent tracking. If the working-memory limit would be exceeded, the app reports that part of correction search is unfinished.
 
 #### Preview selection and detailed-analysis search
 
-The settings screen computes up to 26 correction candidates from the selected reference grid and prioritizes them by the number of image-derived unknown cells in data/error-correction codewords, timing patterns, and format information. Finder patterns, separators, alignment patterns, version information, and remainder bits are excluded. Manual edits do not affect this count. Timing-pattern agreement and other image checks break ties.
+The settings screen computes up to 30 correction candidates from the selected reference grid and prioritizes them by the number of image-derived unknown cells in data/error-correction codewords, timing patterns, and format information. Finder patterns, separators, alignment patterns, version information, and remainder bits are excluded. Manual edits do not affect this count. Timing-pattern agreement and other image checks break ties.
 
 The reference is the selected LM-corrected grid, or the specified four-corner grid when LM correction is off. Grid lines, cell values, cell selection, and repair share the selected candidate. The corner handles edit the underlying grid before distortion correction; landmarks are measured again when the adjustment finishes. The selected candidate is also saved in the session.
 
 With “Automatically fine-tune sampling position” enabled, repair attempts recovery in this order: the selected preview grid, the LM-fitted grid, and the specified grid with its neighborhood/alignment corrections. Grids that have not been selected or generated are skipped.
 
-With distortion correction enabled, it selects up to four ordinary grids based on agreement with the timing pattern and other image checks. It applies correction first to the LM-fitted grid, if available, and then to each selected ordinary grid. Each grid serves as the reference for generating up to 26 correction candidates, for a total of at most 130 additional candidates per polarity (104 when no LM-fitted grid is available).
+With distortion correction enabled, it selects up to four ordinary grids based on agreement with the timing pattern and other image checks. It applies correction first to the LM-fitted grid, if available, and then to each selected ordinary grid. Each grid serves as the reference for generating up to 30 correction candidates, for a total of at most 150 additional candidates per polarity (120 when no LM-fitted grid is available).
 
 #### Joint LM and curvature optimization
 
@@ -624,7 +665,7 @@ Each promising grid is tried in this order:
 5. Generate curved candidates progressively and decode them while keeping the two grids with the fewest unknown cells. Try Finder/alignment correction, timing-pattern refinement, then Finder-only correction; search contours at other resolutions only when needed. When a kept grid cannot be decoded, try one reading of it with every cell decided (described below).
 6. Decode the kept grids, the LM-corrected grid and the initial grid with UTF-8 and single-segment assumptions added.
 7. On the same grids, add image-derived temporary erasures and list decoding without tentative assignments.
-8. Generate [tracked grids](#tracked-grid). Those among the two grids with the fewest unknown cells are decoded without assumptions, then with every cell decided, then with the assumptions of step 6, then as in step 7.
+8. Generate [tracked grids](#tracked-grid) and then [cell-tracked grids](#cell-tracked-grid). Those among the two grids with the fewest unknown cells are decoded without assumptions, then with every cell decided, then with the assumptions of step 6, then as in step 7.
 
 Tracking takes long and hardly helps a grid in a wrong orientation. A grid that gave no correction candidate in step 5 therefore waits with step 8 until all trials of the other grids have ended.
 

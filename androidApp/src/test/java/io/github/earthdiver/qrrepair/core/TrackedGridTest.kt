@@ -58,7 +58,7 @@ class TrackedGridTest {
                 val grids = grids(true); val measured = grids(false)
                 assertEquals("Tracked grids come last", measured, grids.take(measured.size))
                 val tracked = grids.drop(measured.size)
-                assertTrue("$label tracked=${tracked.size}", tracked.size in 1..2)
+                assertTrue("$label tracked=${tracked.size}", tracked.size in 1..6)
                 assertTrue(label, tracked.minOf { error(scene, it) } < .15)
                 assertTrue(label, measured.all { error(scene, it) > .2 })
                 val best = tracked.minBy { geometryRankingUnknownCount(scene.image, it, profile) { false } }
@@ -75,7 +75,7 @@ class TrackedGridTest {
         assertTrue(stages.landmarks.count() > 0)
         val before = checks; val tracked = stages.tracked.iterator(); val first = tracked.next(); val firstTrack = checks - before
         assertEquals(0, geometryRankingUnknownCount(scene.image, first, profile) { false })
-        // The second track finds the same grid here, which is not offered again.
+        // Every later track finds the same grid here, which is not offered again.
         assertFalse(tracked.hasNext())
         assertTrue("first=$firstTrack all=${checks - before}", checks - before > 1.5 * firstTrack)
     }
@@ -123,15 +123,41 @@ class TrackedGridTest {
         assertTrue(result.diagnosticReport!!.contains("CURVE_TRACKING: START last=false"))
     }
 
-    @Test fun aPlacedCornerAndLargeVersionsAreNotTracked() {
+    @Test fun largeVersionsAreTrackedCellByCell() {
+        val scene = scene(15, false, wave = 1.6); val profile = profile(scene, false)
+        fun grids(track: Boolean) = CurvedGridDetector(scene.image, profile, trackDeformation = track, maxContourWorkingBytes = contourBytes).candidates(scene.base)
+        val measured = grids(false); val tracked = grids(true).drop(measured.size)
+        assertTrue("tracked=${tracked.size}", tracked.size in 1..4)
+        fun unknown(grid: GridGeometry) = geometryRankingUnknownCount(scene.image, grid, profile) { false }
+        val best = tracked.minBy(::unknown)
+        assertTrue("error=${error(scene, best)} measured=${measured.minOf { error(scene, it) }}", error(scene, best) < .3 && error(scene, best) < measured.minOf { error(scene, it) })
+        assertTrue(measured.all { unknown(it) > unknown(best) })
+        // Such a grid fits into a saved session.
+        assertTrue(tracked.all { it.warp!!.landmarks.size <= 64 })
+    }
+
+    @Test fun gridsThatMissTheFixedPatternsAreNotOffered() {
+        for (version in listOf(2, 7, 15)) for (inverted in listOf(false, true)) {
+            val label = "version=$version inverted=$inverted"
+            val scene = scene(version, inverted, wave = 0.0); val profile = profile(scene, inverted)
+            assertEquals(label, 0.0, fixedPatternErrors(scene.image, scene.base, profile), 0.0)
+            // The corners are right, but the grid has more cells than the symbol.
+            val other = scene.base.copy(version = version + 1).reanchored()
+            assertTrue("$label ${fixedPatternErrors(scene.image, other, profile)}", fixedPatternErrors(scene.image, other, profile) > 1.0 / 3)
+            // From version 15 on, all tracked grids come from the search that uses this check.
+            if (version < 15) continue
+            val otherProfile = SamplingProfile(profile.settings.copy(version = version + 1), inverted)
+            fun grids(track: Boolean) = CurvedGridDetector(scene.image, otherProfile, trackDeformation = track, maxContourWorkingBytes = contourBytes).candidates(other)
+            for (grid in grids(true).drop(grids(false).size)) assertTrue(label, fixedPatternErrors(scene.image, grid, otherProfile) <= 1.0 / 3)
+        }
+    }
+
+    @Test fun aPlacedCornerIsNotTracked() {
         val scene = scene(3, false); val last = scene.base.dimension - 1.0
         val placed = profile(scene, false, mapOf(2 to scene.position(last, last)))
         val grids = CurvedGridDetector(scene.image, placed, maxContourWorkingBytes = contourBytes).candidates(scene.base)
         assertTrue(grids.isNotEmpty())
         assertEquals(CurvedGridDetector(scene.image, placed, trackDeformation = false, maxContourWorkingBytes = contourBytes).candidates(scene.base), grids)
-        val large = scene(15, false, wave = .4)
-        assertEquals(CurvedGridDetector(large.image, profile(large, false), trackDeformation = false, maxContourWorkingBytes = contourBytes).candidates(large.base),
-            CurvedGridDetector(large.image, profile(large, false), maxContourWorkingBytes = contourBytes).candidates(large.base))
     }
 
     @Test fun aStopKeepsEarlierGridsAndACancellationEndsTheSearch() {
@@ -151,11 +177,14 @@ class TrackedGridTest {
     }
 
     @Test fun trackingRespectsTheMemoryLimit() {
-        val scene = scene(3, false); val profile = profile(scene, false); val needed = DeformationTracker.workingBytes(scene.image, scene.base)
+        val scene = scene(3, false); val profile = profile(scene, false)
+        val smooth = DeformationTracker.workingBytes(scene.image, scene.base); val cells = CellTracker.workingBytes(scene.base.dimension)
+        val needed = minOf(smooth, cells)
         fun detector(bytes: Long, track: Boolean) = CurvedGridDetector(scene.image, profile, maxContourWorkingBytes = bytes, trackDeformation = track)
         val limited = detector(needed - 1, true)
         assertEquals(detector(needed - 1, false).candidates(scene.base), limited.candidates(scene.base))
         assertTrue(limited.contourMemoryLimited)
-        assertEquals(detector(needed, false).candidates(scene.base).size + 1, detector(needed, true).candidates(scene.base).size)
+        assertTrue(detector(maxOf(smooth, cells), true).candidates(scene.base).size > detector(maxOf(smooth, cells), false).candidates(scene.base).size)
+        assertFalse(detector(contourBytes, true).also { it.candidates(scene.base) }.contourMemoryLimited)
     }
 }

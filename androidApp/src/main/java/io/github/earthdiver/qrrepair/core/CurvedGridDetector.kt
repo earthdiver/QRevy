@@ -53,30 +53,79 @@ internal class CurvedGridDetector(
             if (base.warp != null || stopped()) return@sequence
             for (grid in landmarkSequence(base, references, patchesFirst) { corners = it }.take(MAX_LANDMARK_CANDIDATES)) { measured += grid; yield(grid) }
         }, sequence {
-            if (!trackDeformation || base.warp != null || base.version > MAX_TRACKED_VERSION || stopped()) return@sequence
             // A corner that the user placed is kept, so nothing is tracked then.
-            if (references.isEmpty()) yieldAll(trackedSequence(base, corners, measured))
+            if (!trackDeformation || base.warp != null || stopped() || references.isNotEmpty()) return@sequence
+            val counts = LinkedHashMap<GridGeometry, Int>()
+            /** The grid with the fewest unknown cells; null without grids and after a stop request. */
+            fun best(): GridGeometry? {
+                for (grid in measured) if (grid !in counts) counts[grid] = unknownCount(grid) ?: return null
+                return counts.minByOrNull { it.value }?.key
+            }
+            if (base.version <= MAX_TRACKED_VERSION) {
+                val tracked = ArrayList<GridGeometry>()
+                for (grid in trackedSequence(base, corners, ::best)) { tracked += grid; yield(grid) }
+                measured += tracked
+            }
+            yieldAll(cellSequence(base, corners, measured, ::best))
         })
     }
 
     /**
      * Landmarks bend the grid only where a pattern lies. These grids follow all cells outward from the Finders: first
-     * from the Finders alone, then from the best of the [measured] grids, which may be closer to a strongly bent symbol.
+     * from the Finders alone, then from the [best] of the measured grids, which may be closer to a strongly bent symbol.
      */
-    private fun trackedSequence(base: GridGeometry, corners: List<CurvedFinderContours.Observation>?, measured: Set<GridGeometry>): Sequence<GridGeometry> = sequence {
+    private fun trackedSequence(base: GridGeometry, corners: List<CurvedFinderContours.Observation>?, best: () -> GridGeometry?): Sequence<GridGeometry> = sequence {
         if (DeformationTracker.workingBytes(image, base) > maxContourWorkingBytes) { laterMemoryLimited = true; return@sequence }
-        val finders = corners?.map { it.module to it.image }
-            ?: DeformationTracker.finderModules(base.dimension).map { it to base.moduleToImage(it.x, it.y) }
         val alignment = Version.getVersionForNumber(base.version).alignmentPatternCenters
-        val tracker = DeformationTracker(image, profile.inverted, ::stopped)
+        val tracker = DeformationTracker(image, profile.inverted, ::stopped); val finders = finderPoints(base, corners)
         val first = tracker.track(base, finders, alignment)?.geometry
         if (first != null) yield(first)
         if (stopped()) return@sequence
         // Unknown cells choose the start only. A grid on neighboring cells may have none, so they do not end the search.
-        val counts = measured.associateWith { unknownCount(it) ?: return@sequence }
-        val second = tracker.track(base, finders, alignment, counts.minByOrNull { it.value }?.key ?: return@sequence)?.geometry ?: return@sequence
+        val second = tracker.track(base, finders, alignment, best() ?: return@sequence)?.geometry ?: return@sequence
         if (first == null || !DeformationTracker.coincide(first, second)) yield(second)
     }
+
+    /**
+     * Grids that follow neighborhoods of cells instead of one smooth formula: from the [best] of all grids so far, and,
+     * unless nearly all cells were reached from there, from the Finders alone. Each result is followed once more.
+     */
+    private fun cellSequence(base: GridGeometry, corners: List<CurvedFinderContours.Observation>?, earlier: Set<GridGeometry>, best: () -> GridGeometry?): Sequence<GridGeometry> = sequence {
+        if (CellTracker.workingBytes(base.dimension) > maxContourWorkingBytes) { laterMemoryLimited = true; return@sequence }
+        val last = base.dimension - 1.0; val alignment = Version.getVersionForNumber(base.version).alignmentPatternCenters
+        val tracker = CellTracker(image, profile.inverted, ::stopped); val finders = finderPoints(base, corners)
+        fun grid(points: List<Pair<PointD, PointD>>) = fitAnywhere(base, points.map { (module, point) ->
+            WarpLandmark(PointD(module.x / last, module.y / last), point - base.moduleToImage(module.x, module.y)) })
+        val offered = earlier.toMutableList(); var share = 0.0
+        for (source in listOf(best, { grid(finders) })) {
+            if (stopped()) return@sequence
+            if (share >= ENOUGH_CELLS) break
+            var start = source() ?: continue
+            for (round in 0..1) {
+                val result = tracker.track(start, alignment) ?: break
+                // An even selection of the cells; more landmarks than a session can store are not needed.
+                val selected = (0 until CELL_MESH * CELL_MESH).mapNotNull { i ->
+                    val x = i % CELL_MESH * last / (CELL_MESH - 1); val y = i / CELL_MESH * last / (CELL_MESH - 1)
+                    result.cells.minByOrNull { (cell, _) -> (cell.x - x) * (cell.x - x) + (cell.y - y) * (cell.y - y) }
+                        ?.takeIf { (cell, _) -> max(abs(cell.x - x), abs(cell.y - y)) <= last / CELL_MESH }
+                }.distinct()
+                if (selected.size < 6) break
+                val next = grid(finders + selected) ?: break
+                // Cells can settle on any image. Without the fixed patterns their places mean nothing.
+                if (fixedPatternErrors(image, next, profile) > MAX_FIXED_PATTERN_ERRORS) break
+                // Only cells that became a grid make another start unnecessary.
+                share = max(share, result.share)
+                if (offered.none { DeformationTracker.coincide(it, next) }) { offered += next; yield(next) }
+                if (stopped()) return@sequence
+                if (DeformationTracker.coincide(start, next)) break
+                start = next
+            }
+        }
+    }
+
+    /** Module centers at the corners of the Finders with their image positions, predicted by [base] where no outline gave them. */
+    private fun finderPoints(base: GridGeometry, corners: List<CurvedFinderContours.Observation>?): List<Pair<PointD, PointD>> =
+        corners?.map { it.module to it.image } ?: DeformationTracker.finderModules(base.dimension).map { it to base.moduleToImage(it.x, it.y) }
 
     /** Grids from landmarks at Finders, alignment patterns, timing patterns and corners. */
     private fun landmarkSequence(base: GridGeometry, references: Map<Int, PointD>, patchesFirst: Boolean,
@@ -352,6 +401,15 @@ internal class CurvedGridDetector(
             .takeIf { it.hasUsableWarp() }?.reanchored()
     } catch (_: IllegalArgumentException) { null }
 
+    /** Like [fit], but the flat map may move to the bent corners when they lie too far from those of [base]. */
+    private fun fitAnywhere(base: GridGeometry, landmarks: List<WarpLandmark>): GridGeometry? = fit(base, landmarks) ?: try {
+        val last = base.dimension - 1.0; val warp = ThinPlateWarp(landmarks)
+        fun corner(x: Double, y: Double) = base.moduleToImage(x * last, y * last) + warp.offset(x, y)
+        val moved = base.copy(imageQuad = ImageQuad(corner(0.0, 0.0), corner(1.0, 0.0), corner(1.0, 1.0), corner(0.0, 1.0))).reanchored()
+        fit(moved, landmarks.map { val x = it.position.x * last; val y = it.position.y * last
+            it.copy(displacement = base.moduleToImage(x, y) + it.displacement - moved.moduleToImage(x, y)) })
+    } catch (_: IllegalArgumentException) { null }
+
     private fun match(
         geometry: GridGeometry, x: Double, y: Double, samples: List<Sample>,
         rangeX: Double, rangeY: Double, step: Double = .25, previous: PointD? = null,
@@ -412,10 +470,16 @@ internal class CurvedGridDetector(
     companion object {
         /** Four measured grids and at most two with a searched corner, from two contour seeds, the local patches and the outlines. */
         private const val MAX_LANDMARK_CANDIDATES = 24
-        /** With two tracked grids. */
-        const val MAX_CANDIDATES = MAX_LANDMARK_CANDIDATES + 2
-        /** Tracking takes time in proportion to the number of cells. */
+        /** With two grids of one smooth formula and at most four that follow neighborhoods of cells. */
+        const val MAX_CANDIDATES = MAX_LANDMARK_CANDIDATES + 6
+        /** One formula cannot describe a large symbol well, and fitting it takes time in proportion to the number of cells. */
         private const val MAX_TRACKED_VERSION = 14
+        /** Selected cells per side; with twelve Finder landmarks they stay below the limit of 64. */
+        private const val CELL_MESH = 7
+        /** Chance alone gives one half. Grids of photographs that could be decoded had up to a quarter. */
+        private const val MAX_FIXED_PATTERN_ERRORS = 1.0 / 3
+        /** Share of all cells reached from the first start that makes another start unnecessary. */
+        private const val ENOUGH_CELLS = .9
         private val BOTTOM_RIGHT = PointD(1.0, 1.0)
         private const val MAX_UNKNOWN_SHARE = .02
         private const val MAX_UNKNOWN_SHARE_WITHOUT_ALIGNMENT = .08
@@ -425,4 +489,28 @@ internal class CurvedGridDetector(
         private const val POLISHING_CELLS = 120_000
         private const val MAX_POLISHING_TRIALS = 48
     }
+}
+
+/**
+ * Share of wrong colors among the cells of the timing and alignment patterns that contrast with their neighbors; 0 when
+ * none does. The tones around each cell decide its color, so uneven light and the sampling thresholds do not matter.
+ */
+internal fun fixedPatternErrors(image: LumaImage, grid: GridGeometry, profile: SamplingProfile): Double {
+    val n = grid.dimension; val template = UniformRegionDetector.fixedPatternTemplate(n, Version.getVersionForNumber(grid.version).alignmentPatternCenters)
+    val tones = arrayOfNulls<Double>(n * n)
+    fun tone(x: Int, y: Int): Double = tones[y * n + x] ?: run {
+        val point = grid.moduleToImage(x.toDouble(), y.toDouble())
+        (image.sampleMean(point.x, point.y, grid.modulePitch * .15)?.let(profile::normalize) ?: Double.NaN).also { tones[y * n + x] = it }
+    }
+    var wrong = 0; var total = 0
+    for (y in 0 until n) for (x in 0 until n) {
+        val expected = template[y * n + x]; if (expected != UniformRegionDetector.DARK && expected != UniformRegionDetector.LIGHT) continue
+        if ((x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8)) continue // The Finders are where the grid starts.
+        val own = tone(x, y); if (own.isNaN()) continue
+        var low = own; var high = own
+        for (v in max(0, y - 1)..minOf(n - 1, y + 1)) for (u in max(0, x - 1)..minOf(n - 1, x + 1)) { val other = tone(u, v); if (!other.isNaN()) { low = minOf(low, other); high = max(high, other) } }
+        if (high - low < 16) continue
+        total++; if ((own < (low + high) / 2) != (expected == UniformRegionDetector.DARK)) wrong++
+    }
+    return if (total == 0) 0.0 else wrong.toDouble() / total
 }
