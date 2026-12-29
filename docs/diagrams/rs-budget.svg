@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="262" viewBox="0 0 860 262" role="img" aria-labelledby="title desc">
+<title id="title">Correction capacity of one RS block</title>
+<desc id="desc">Ten error correction codewords are a budget of ten units. An error costs two and an erasure one. Two errors and six erasures use exactly ten; three errors and six erasures would need twelve.</desc>
+<rect width="860" height="262" fill="#ffffff"/>
+<text x="20.0" y="34.0" text-anchor="start" font-family="sans-serif" font-size="16" font-weight="bold" fill="#17263c">r = 10</text>
+<text x="84.0" y="34.0" text-anchor="start" font-family="sans-serif" font-size="14" fill="#5b6b80">one ECC codeword pays for one erasure, two pay for one error</text>
+<rect x="12.0" y="56.0" width="836.0" height="80.0" fill="#f4f7fb" rx="12"/>
+<rect x="30.0" y="78.0" width="90.0" height="38.0" fill="#f7c6c4" stroke="#c5221f" stroke-width="1.8" rx="5"/>
+<text x="75.0" y="103.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#c5221f">error</text>
+<rect x="126.0" y="78.0" width="90.0" height="38.0" fill="#f7c6c4" stroke="#c5221f" stroke-width="1.8" rx="5"/>
+<text x="171.0" y="103.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#c5221f">error</text>
+<rect x="222.0" y="78.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="243.0" y="103.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="270.0" y="78.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="291.0" y="103.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="318.0" y="78.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="339.0" y="103.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="366.0" y="78.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="387.0" y="103.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="414.0" y="78.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="435.0" y="103.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="462.0" y="78.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="483.0" y="103.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<polyline points="507.0,64.0 507.0,130.0" fill="none" stroke="#17263c" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="834.0" y="92.0" text-anchor="end" font-family="sans-serif" font-size="15" font-weight="bold" fill="#17263c">2 × 2 + 6 = 10</text>
+<text x="834.0" y="114.0" text-anchor="end" font-family="sans-serif" font-size="14" fill="#188038">within the limit</text>
+<rect x="12.0" y="148.0" width="836.0" height="80.0" fill="#f4f7fb" rx="12"/>
+<rect x="30.0" y="170.0" width="90.0" height="38.0" fill="#f7c6c4" stroke="#c5221f" stroke-width="1.8" rx="5"/>
+<text x="75.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#c5221f">error</text>
+<rect x="126.0" y="170.0" width="90.0" height="38.0" fill="#f7c6c4" stroke="#c5221f" stroke-width="1.8" rx="5"/>
+<text x="171.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#c5221f">error</text>
+<rect x="222.0" y="170.0" width="90.0" height="38.0" fill="#f7c6c4" stroke="#c5221f" stroke-width="1.8" rx="5"/>
+<text x="267.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#c5221f">error</text>
+<rect x="318.0" y="170.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="339.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="366.0" y="170.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="387.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="414.0" y="170.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="435.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="462.0" y="170.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="483.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="510.0" y="170.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="531.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<rect x="558.0" y="170.0" width="42.0" height="38.0" fill="#fbe3cf" stroke="#e8710a" stroke-width="1.8" rx="5"/>
+<text x="579.0" y="195.0" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="bold" fill="#e8710a">?</text>
+<polyline points="507.0,156.0 507.0,222.0" fill="none" stroke="#17263c" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="834.0" y="184.0" text-anchor="end" font-family="sans-serif" font-size="15" font-weight="bold" fill="#17263c">2 × 3 + 6 = 12</text>
+<text x="834.0" y="206.0" text-anchor="end" font-family="sans-serif" font-size="14" fill="#c5221f">beyond the limit</text>
+<text x="430.0" y="252.0" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#5b6b80">error = wrong value at an unknown place · ? = erasure: a codeword with an unknown cell</text>
+</svg>

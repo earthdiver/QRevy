@@ -8,6 +8,8 @@ The processing flow is:
 
 `Establish a grid → Read cells → Select a format → Repair codewords → Combine blocks → Validate the complete QR code`
 
+![Six steps from left to right: grid, cells, format, codewords, blocks and whole QR code, with the sections that describe them](diagrams/repair-overview.svg)
+
 For operations, see the [User Guide](USER_GUIDE.en.md). For diagnostic fields and cell explanations, see [Understanding repair results](RECOVERY_RESULT_FIELDS.en.md).
 
 ## Scope of the two repair modes
@@ -158,6 +160,8 @@ The following diagram shows how the candidates described in this section are pro
 
 No Finder marks the bottom-right corner, so on strongly curved surfaces it can lie several cells from its predicted position. The app therefore searches for the center of the bottom-right cell automatically.
 
+![Left: positions in half-cell steps around the corner that the Finders predict, which lies away from the corner of the bent symbol. Right: positions in eighth-cell steps around the best of them](diagrams/corner-search.svg)
+
 It tries positions at half-cell and then eighth-cell steps, and estimates the number of unknown cells of the resulting curved grid over the whole symbol. Up to three of the best positions are then checked with the actual sampling settings, best first, until one meets the conditions below. A corner found this way is used like one placed by hand, as described below.
 
 - **With the Finder landmarks (step 2):** search within four cells of the corner of the reference grid. If alignment patterns are available, measure them again from the grid with this corner. The result is used if it has fewer unknown cells than the grid without the corner.
@@ -175,6 +179,8 @@ Retain candidates from each stage for comparison, and reject maps that fold over
 #### Tracked grid
 
 Between alignment patterns and toward the bottom-right corner, landmarks alone cannot measure fine bending. Up to two more grids, added after the candidates from landmarks, therefore follow the bending outward from the Finders and use the black and white cells of the whole image. For each reference grid:
+
+![Three of the twelve stages. The orange area grows from the Finders to the bottom-right corner, and the blue grid follows the bent symbol inside this area](diagrams/tracked-grid.svg)
 
 1. The twelve points of the three Finders give a gently bent grid. If the outlines do not provide them, the positions that the reference grid predicts are used.
 2. The current grid reads the cells, and an ideal symbol is drawn with those colors. Finders, separators, timing patterns, and alignment patterns use the colors that the standard defines.
@@ -256,6 +262,8 @@ After refinement, candidates are stably sorted by the same image-derived unknown
 
 For each cell, brightness is measured at a 3×3 set of points offset by −0.16, 0, and +0.16 cells along each axis, and their mean is calculated. The entire set is then shifted by −0.1, 0, and +0.1 cells along each axis. The app examines the minimum and maximum of the means at these nine positions.
 
+![Nine sampling points in a cell and their shifted copies. When the grid is in place, all nine means are black and the cell is 1. When the grid is off by 0.3 cell, the means spread over black and white and the cell is unknown](diagrams/cell-reading.svg)
+
 The maximum brightness classified as black and the minimum brightness classified as white are the two thresholds. A cell value is assigned only when the measured minimum and maximum both classify as black or both as white. Values between the thresholds, or classifications that change with small position shifts, produce `?`. A cell is also unknown if fewer than five of the nine points can be measured within the image at a sampling position.
 
 Automatic thresholds use cells with known black or white values in Finders, their surrounding white separators, timing patterns, and alignment patterns. The app checks measurements against these patterns across multiple regions and determines two thresholds shared by the entire grid. A region whose clearly separated black and white cells still overlap after outlier removal, such as a Finder partly covered by a label, does not contribute to the thresholds. If too few pattern cells give consistent measurements, it instead estimates black and white levels from the brightness histogram of the image pixels at the grid's sampling points. When a distinct gray peak lies between them, it uses three groups (black, gray, and white) and treats the gray range as unknown (`?`). Original pixel values are used rather than per-cell averages, so a slightly displaced grid does not create artificial gray levels at black/white edges. If that also fails, it uses provisional values estimated from the whole image.
@@ -297,6 +305,10 @@ The model-based inversion and the alternating refinement were informed by Zeng e
 A QR code contains **format information** recording its ECC level and mask number. A mask is a pattern that reverses data-cell colors according to a defined rule. In this document, **format** means the combination of ECC level and mask number.
 
 After selecting a format, the app reads data in QR placement order, excluding non-data cells such as Finders and format information. It reverses the mask and groups the bits into eight-bit codewords. It then separates the interleaved codewords into groups corrected together, called RS blocks. **RS** stands for Reed–Solomon.
+
+Because codewords of different blocks alternate, damage in one place is shared among the blocks. Each block is corrected on its own. The example shows two blocks:
+
+![Codewords of blocks A and B alternate in the symbol. A stain covers six neighboring codewords, which are three in each block](diagrams/block-interleaving.svg)
 
 If an ECC level or mask number is explicitly selected, only matching formats are tried. Fixed format-information cells are also checked for conflicts with those selections. This check applies even when correction of fixed values is enabled.
 
@@ -401,6 +413,8 @@ The conventional correction range for each block is:
 
 Here, `e` is the number of erroneous codewords at unknown locations, `s` is the number of erasures, and `r` is the number of ECC codewords. All three are counted in codewords.
 
+![A budget of ten ECC codewords. Two errors at two each and six erasures at one each use exactly ten. Three errors and six erasures would need twelve](diagrams/rs-budget.svg)
+
 With ten ECC codewords, two errors and six erasures are within range, but three errors and six erasures are outside it. If conventional RS cannot recover the data, methods such as partial-bit constraints and list decoding are also tried. If correction succeeds, the resulting codeword sequence is checked against QR structure and input conditions.
 
 ### Solving for unknown bits with linear equations
@@ -489,6 +503,8 @@ The offer is not shown after you interrupt a search or repeated for the same inp
 ## 7. List decoding
 
 List decoding searches for multiple candidates beyond the conventional RS correction range. QRevy uses the GS, KV, and Wu methods.
+
+![Left: no codeword lies within the conventional radius of the input. Right: the larger radius of list decoding reaches two codewords, which become candidates](diagrams/list-decoding-radius.svg)
 
 The **correction radius** is the maximum number of codewords allowed to differ from the values supplied to that trial, excluding erasures. For the same correction radius, the app estimates work and memory for GS and Wu and selects one of them. KV uses weights to make use of partially known codewords.
 
@@ -594,6 +610,8 @@ Quick automatic repair is a short recovery workflow for inputs that ordinary rea
 ### Overall flow
 
 An imported image goes through the following stages. User cancellation takes precedence at every stage.
+
+![Five stages on a time line: ordinary reading and the initial grid share five seconds, repair and contrast correction share five seconds, and the reduced copy has up to five separate seconds. One confirmed candidate ends the run; otherwise a retry can be offered](diagrams/quick-repair-flow.svg)
 
 | Stage | What happens | Time allowance | Continues when |
 | --- | --- | --- | --- |

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="356" viewBox="0 0 860 356" role="img" aria-labelledby="title desc">
+<title id="title">Quick automatic repair</title>
+<desc id="desc">Five stages on a time line: ordinary reading and grid estimation share five seconds, repair and the retry with local contrast correction share five seconds, and the reduced copy has five seconds of its own. Success ends the run at any stage.</desc>
+<rect width="860" height="356" fill="#ffffff"/>
+<rect x="12.0" y="12.0" width="268.0" height="180.0" fill="#f4f7fb" rx="12"/>
+<text x="146.0" y="38.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#17263c">Preparation: 5 s</text>
+<rect x="296.0" y="12.0" width="268.0" height="180.0" fill="#f4f7fb" rx="12"/>
+<text x="430.0" y="38.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#17263c">Repair: 5 s</text>
+<rect x="580.0" y="12.0" width="268.0" height="180.0" fill="#f4f7fb" rx="12"/>
+<text x="714.0" y="38.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#17263c">Separate: up to 5 s</text>
+<rect x="22.0" y="54.0" width="120.0" height="122.0" fill="#ffffff" stroke="#a7b4c4" stroke-width="1.6" rx="8"/>
+<circle cx="40.0" cy="74.0" r="12" fill="#1a73e8"/>
+<text x="40.0" y="79.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#ffffff">1</text>
+<text x="82.0" y="108.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17263c">Ordinary</text>
+<text x="82.0" y="127.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17263c">reading</text>
+<text x="82.0" y="146.0" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#5b6b80">image, 8 copies</text>
+<rect x="150.0" y="54.0" width="120.0" height="122.0" fill="#ffffff" stroke="#a7b4c4" stroke-width="1.6" rx="8"/>
+<circle cx="168.0" cy="74.0" r="12" fill="#1a73e8"/>
+<text x="168.0" y="79.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#ffffff">2</text>
+<text x="210.0" y="108.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17263c">Initial</text>
+<text x="210.0" y="127.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17263c">grid</text>
+<rect x="306.0" y="54.0" width="120.0" height="122.0" fill="#ffffff" stroke="#a7b4c4" stroke-width="1.6" rx="8"/>
+<circle cx="324.0" cy="74.0" r="12" fill="#1a73e8"/>
+<text x="324.0" y="79.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#ffffff">3</text>
+<text x="366.0" y="108.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17263c">Repair</text>
+<text x="366.0" y="127.0" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#5b6b80">LM, blur,</text>
+<text x="366.0" y="146.0" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#5b6b80">curvature</text>
+<rect x="434.0" y="54.0" width="120.0" height="122.0" fill="#ffffff" stroke="#a7b4c4" stroke-width="1.6" rx="8"/>
+<circle cx="452.0" cy="74.0" r="12" fill="#1a73e8"/>
+<text x="452.0" y="79.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#ffffff">4</text>
+<text x="494.0" y="108.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17263c">Contrast</text>
+<text x="494.0" y="127.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17263c">correction</text>
+<text x="494.0" y="146.0" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#5b6b80">grid again</text>
+<rect x="590.0" y="54.0" width="248.0" height="122.0" fill="#ffffff" stroke="#a7b4c4" stroke-width="1.6" rx="8"/>
+<circle cx="608.0" cy="74.0" r="12" fill="#1a73e8"/>
+<text x="608.0" y="79.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#ffffff">5</text>
+<text x="714.0" y="108.0" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#17263c">50% reduced copy</text>
+<text x="714.0" y="127.0" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#5b6b80">grid, repair and contrast again</text>
+<line x1="142.0" y1="115.0" x2="143.0" y2="115.0" stroke="#17263c" stroke-width="2"/>
+<polygon points="150.0,115.0 143.7,112.0 143.7,118.0" fill="#17263c"/>
+<line x1="270.0" y1="115.0" x2="299.0" y2="115.0" stroke="#17263c" stroke-width="2"/>
+<polygon points="306.0,115.0 299.7,112.0 299.7,118.0" fill="#17263c"/>
+<line x1="426.0" y1="115.0" x2="427.0" y2="115.0" stroke="#17263c" stroke-width="2"/>
+<polygon points="434.0,115.0 427.7,112.0 427.7,118.0" fill="#17263c"/>
+<line x1="554.0" y1="115.0" x2="583.0" y2="115.0" stroke="#17263c" stroke-width="2"/>
+<polygon points="590.0,115.0 583.7,112.0 583.7,118.0" fill="#17263c"/>
+<rect x="12.0" y="214.0" width="836.0" height="40.0" fill="#e6f4ea" stroke="#188038" stroke-width="1.8" rx="8"/>
+<text x="430.0" y="240.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#188038">One confirmed candidate at any stage ends the run</text>
+<line x1="82.0" y1="177.0" x2="82.0" y2="205.0" stroke="#188038" stroke-width="2"/>
+<polygon points="82.0,213.0 85.5,205.8 78.5,205.8" fill="#188038"/>
+<line x1="366.0" y1="177.0" x2="366.0" y2="205.0" stroke="#188038" stroke-width="2"/>
+<polygon points="366.0,213.0 369.5,205.8 362.5,205.8" fill="#188038"/>
+<line x1="494.0" y1="177.0" x2="494.0" y2="205.0" stroke="#188038" stroke-width="2"/>
+<polygon points="494.0,213.0 497.5,205.8 490.5,205.8" fill="#188038"/>
+<line x1="714.0" y1="177.0" x2="714.0" y2="205.0" stroke="#188038" stroke-width="2"/>
+<polygon points="714.0,213.0 717.5,205.8 710.5,205.8" fill="#188038"/>
+<rect x="12.0" y="284.0" width="836.0" height="56.0" fill="#ffffff" stroke="#e8710a" stroke-width="1.8" rx="8" stroke-dasharray="6 4"/>
+<text x="430.0" y="308.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#e8710a">Not confirmed: retry for 20 seconds or without time limits</text>
+<text x="430.0" y="328.0" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#5b6b80">offered when a time or work limit ended a stage</text>
+<line x1="800.0" y1="177.0" x2="800.0" y2="275.0" stroke="#e8710a" stroke-width="2"/>
+<polygon points="800.0,283.0 803.5,275.8 796.5,275.8" fill="#e8710a"/>
+</svg>

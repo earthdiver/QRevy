@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="300" viewBox="0 0 860 300" role="img" aria-labelledby="title desc">
+<title id="title">From cells to RS blocks</title>
+<desc id="desc">Codewords of two blocks alternate in the symbol, so a stain that covers six neighboring codewords damages only three in each block.</desc>
+<rect width="860" height="300" fill="#ffffff"/>
+<rect x="8.0" y="12.0" width="844.0" height="122.0" fill="#f4f7fb" rx="12"/>
+<text x="430.0" y="40.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#17263c">Codewords in placement order</text>
+<rect x="8.0" y="148.0" width="844.0" height="140.0" fill="#f4f7fb" rx="12"/>
+<text x="430.0" y="176.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#17263c">Separated into RS blocks, each corrected on its own</text>
+<rect x="58.0" y="54.0" width="54.0" height="40.0" fill="#1a73e8" rx="5" fill-opacity="0.16"/>
+<rect x="58.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="85.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#1a73e8">A1</text>
+<rect x="120.0" y="54.0" width="54.0" height="40.0" fill="#188038" rx="5" fill-opacity="0.16"/>
+<rect x="120.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="147.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#188038">B1</text>
+<rect x="182.0" y="54.0" width="54.0" height="40.0" fill="#1a73e8" rx="5" fill-opacity="0.16"/>
+<rect x="182.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="209.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#1a73e8">A2</text>
+<rect x="244.0" y="54.0" width="54.0" height="40.0" fill="#188038" rx="5" fill-opacity="0.16"/>
+<rect x="244.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="271.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#188038">B2</text>
+<rect x="306.0" y="54.0" width="54.0" height="40.0" fill="#1a73e8" rx="5" fill-opacity="0.16"/>
+<rect x="306.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="333.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#1a73e8">A3</text>
+<rect x="368.0" y="54.0" width="54.0" height="40.0" fill="#188038" rx="5" fill-opacity="0.16"/>
+<rect x="368.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="395.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#188038">B3</text>
+<rect x="430.0" y="54.0" width="54.0" height="40.0" fill="#1a73e8" rx="5" fill-opacity="0.16"/>
+<rect x="430.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="457.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#1a73e8">A4</text>
+<rect x="492.0" y="54.0" width="54.0" height="40.0" fill="#188038" rx="5" fill-opacity="0.16"/>
+<rect x="492.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="519.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#188038">B4</text>
+<rect x="554.0" y="54.0" width="54.0" height="40.0" fill="#1a73e8" rx="5" fill-opacity="0.16"/>
+<rect x="554.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="581.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#1a73e8">A5</text>
+<rect x="616.0" y="54.0" width="54.0" height="40.0" fill="#188038" rx="5" fill-opacity="0.16"/>
+<rect x="616.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="643.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#188038">B5</text>
+<rect x="678.0" y="54.0" width="54.0" height="40.0" fill="#1a73e8" rx="5" fill-opacity="0.16"/>
+<rect x="678.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="705.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#1a73e8">A6</text>
+<rect x="740.0" y="54.0" width="54.0" height="40.0" fill="#188038" rx="5" fill-opacity="0.16"/>
+<rect x="740.0" y="54.0" width="54.0" height="40.0" fill="none" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="767.0" y="80.0" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#188038">B6</text>
+<ellipse cx="426" cy="76" rx="189" ry="34" fill="#6b4f3a" fill-opacity="0.42"/>
+<text x="426.0" y="126.0" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#17263c">stain: 6 codewords</text>
+<text x="96.0" y="211.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1a73e8">Block A</text>
+<rect x="150.0" y="186.0" width="54.0" height="36.0" fill="#ffffff" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="177.0" y="210.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1a73e8">A1</text>
+<rect x="212.0" y="186.0" width="54.0" height="36.0" fill="#ffffff" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="239.0" y="210.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1a73e8">A2</text>
+<rect x="274.0" y="186.0" width="54.0" height="36.0" fill="#c9bdb2" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="301.0" y="210.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1a73e8">A3</text>
+<rect x="336.0" y="186.0" width="54.0" height="36.0" fill="#c9bdb2" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="363.0" y="210.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1a73e8">A4</text>
+<rect x="398.0" y="186.0" width="54.0" height="36.0" fill="#c9bdb2" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="425.0" y="210.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1a73e8">A5</text>
+<rect x="460.0" y="186.0" width="54.0" height="36.0" fill="#ffffff" stroke="#1a73e8" stroke-width="1.8" rx="5"/>
+<text x="487.0" y="210.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1a73e8">A6</text>
+<text x="536.0" y="210.0" text-anchor="start" font-family="sans-serif" font-size="14" fill="#17263c">3 of 6 damaged</text>
+<text x="96.0" y="259.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#188038">Block B</text>
+<rect x="150.0" y="234.0" width="54.0" height="36.0" fill="#ffffff" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="177.0" y="258.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#188038">B1</text>
+<rect x="212.0" y="234.0" width="54.0" height="36.0" fill="#c9bdb2" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="239.0" y="258.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#188038">B2</text>
+<rect x="274.0" y="234.0" width="54.0" height="36.0" fill="#c9bdb2" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="301.0" y="258.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#188038">B3</text>
+<rect x="336.0" y="234.0" width="54.0" height="36.0" fill="#c9bdb2" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="363.0" y="258.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#188038">B4</text>
+<rect x="398.0" y="234.0" width="54.0" height="36.0" fill="#ffffff" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="425.0" y="258.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#188038">B5</text>
+<rect x="460.0" y="234.0" width="54.0" height="36.0" fill="#ffffff" stroke="#188038" stroke-width="1.8" rx="5"/>
+<text x="487.0" y="258.0" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#188038">B6</text>
+<text x="536.0" y="258.0" text-anchor="start" font-family="sans-serif" font-size="14" fill="#17263c">3 of 6 damaged</text>
+</svg>
