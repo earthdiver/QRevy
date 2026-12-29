@@ -152,12 +152,39 @@ class TrackedGridTest {
         }
     }
 
-    @Test fun aPlacedCornerIsNotTracked() {
-        val scene = scene(3, false); val last = scene.base.dimension - 1.0
-        val placed = profile(scene, false, mapOf(2 to scene.position(last, last)))
-        val grids = CurvedGridDetector(scene.image, placed, maxContourWorkingBytes = contourBytes).candidates(scene.base)
-        assertTrue(grids.isNotEmpty())
-        assertEquals(CurvedGridDetector(scene.image, placed, trackDeformation = false, maxContourWorkingBytes = contourBytes).candidates(scene.base), grids)
+    /** All grids of the image, and those that only tracking adds, with the bottom-right corner placed at [corner]. */
+    private fun withPlacedCorner(scene: Scene, image: LumaImage, corner: PointD): Pair<List<GridGeometry>, List<GridGeometry>> {
+        val base = scene.base.copy(imageQuad = scene.base.imageQuad!!.withCorner(2, corner)).reanchored()
+        val settings = profile(scene, false, mapOf(2 to corner)).settings.copy(manualQuad = base.imageQuad)
+        fun grids(track: Boolean) = CurvedGridDetector(image, SamplingProfile(settings, false), trackDeformation = track, maxContourWorkingBytes = contourBytes).candidates(base)
+        val all = grids(true); val measured = grids(false)
+        assertEquals(measured, all.take(measured.size))
+        return all to all.drop(measured.size)
+    }
+
+    @Test fun cellsAreFollowedAlthoughACornerWasPlacedInaccurately() {
+        for (version in listOf(3, 5, 7)) for (shift in listOf(PointD(0.0, 0.0), PointD(1.0, -.7), PointD(-1.2, -1.2))) {
+            val label = "version=$version shift=$shift"; val scene = scene(version, false, wave = 1.6); val last = scene.base.dimension - 1.0
+            val (all, tracked) = withPlacedCorner(scene, scene.image, scene.position(last, last) + shift * pitch)
+            fun unknown(grid: GridGeometry) = geometryRankingUnknownCount(scene.image, grid, profile(scene, false)) { false }
+            // The image shows the cells beside the corner, so the best grid follows them instead of the hand.
+            val best = all.minBy(::unknown)
+            assertTrue(label, best in tracked)
+            assertTrue("$label error=${error(scene, best)}", error(scene, best) < .35)
+        }
+    }
+
+    @Test fun aPlacedCornerFillsInWhereNoCellIsVisible() {
+        for (version in listOf(5, 7)) {
+            val scene = scene(version, false, wave = 1.2); val n = scene.base.dimension; val last = n - 1.0
+            // Everything near the corner is covered evenly, so no cell can be followed there.
+            val covered = LumaImage(scene.image.width, scene.image.height, IntArray(scene.image.pixels.size) { i ->
+                val x = (i % scene.image.width + .5) / pitch - 6; val y = (i / scene.image.width + .5) / pitch - 6
+                if (x > n - 11 && y > n - 11 && x < n + 5 && y < n + 5) 128 else scene.image.pixels[i] })
+            val corner = scene.position(last, last); val (_, tracked) = withPlacedCorner(scene, covered, corner)
+            assertTrue("version=$version", tracked.isNotEmpty())
+            assertTrue("version=$version", tracked.all { it.moduleToImage(last, last).distanceTo(corner) < .05 * pitch })
+        }
     }
 
     @Test fun aStopKeepsEarlierGridsAndACancellationEndsTheSearch() {

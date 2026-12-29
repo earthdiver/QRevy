@@ -191,7 +191,7 @@ Tracking then runs once more from the curved candidate with the fewest unknown c
 
 A smooth polynomial of at most the fourth degree in each direction describes the shape. Only colors read from the image are used, never error-correction results, the payload, or manual edits. The shape is then converted to 7 × 7 landmarks, the same form as the other candidates.
 
-When at least half of the cells with defined colors show no contrast, or more than 15% of the others are misread, the grid is considered to have lost the symbol and is not offered. Nothing is tracked when the bottom-right corner was placed by hand, because that position takes precedence, or when another corner was placed by hand and its Finder cannot be measured. Moving a corner whose Finder can be measured does not prevent tracking. One smooth shape describes large symbols poorly, and the time is proportional to the number of cells, so this method covers versions up to 14. It is also skipped when it would exceed the working-memory limit, and the app then reports that part of correction search is unfinished.
+When at least half of the cells with defined colors show no contrast, or more than 15% of the others are misread, the grid is considered to have lost the symbol and is not offered. One formula cannot take corners placed by hand into account. This grid is therefore not built when the bottom-right corner was placed by hand, or another corner whose Finder cannot be measured. The cell-tracked grids below are still built. Moving a corner whose Finder can be measured has no influence. One smooth shape describes large symbols poorly, and the time is proportional to the number of cells, so this method covers versions up to 14. It is also skipped when it would exceed the working-memory limit, and the app then reports that part of correction search is unfinished.
 
 #### Cell-tracked grid
 
@@ -224,7 +224,9 @@ Cells can also settle on an image that the grid does not fit at all, for example
 
 Tracking starts from the candidate with the fewest unknown cells so far, including the tracked grids. If fewer than 90% of the cells outside the Finders were reached, it also starts from the Finder points alone. Each result is followed once more from the new grid, unless nothing changed by more than 0.1 cell. Grids that agree within 0.1 cell with an earlier candidate are not offered again.
 
-As with the tracked grid, error-correction results, the payload and manual edits are not used, and the same corners placed by hand prevent tracking. If the working-memory limit would be exceeded, the app reports that part of correction search is unfinished.
+**A bottom-right corner placed by hand.** Cells are followed in this case as well, and the placed corner shapes the starting grid. Where tracking reaches cells within about four cells of the corner, their positions in the image take precedence, and the new grid need not pass through the placed corner. Where it does not, for example because the area is covered, the placed corner remains a landmark, and the grid passes through it. A placed corner whose Finder cannot be measured always remains a landmark.
+
+As with the tracked grid, error-correction results, the payload and manual edits are not used. If the working-memory limit would be exceeded, the app reports that part of correction search is unfinished.
 
 #### Preview selection and detailed-analysis search
 

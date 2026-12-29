@@ -53,20 +53,20 @@ internal class CurvedGridDetector(
             if (base.warp != null || stopped()) return@sequence
             for (grid in landmarkSequence(base, references, patchesFirst) { corners = it }.take(MAX_LANDMARK_CANDIDATES)) { measured += grid; yield(grid) }
         }, sequence {
-            // A corner that the user placed is kept, so nothing is tracked then.
-            if (!trackDeformation || base.warp != null || stopped() || references.isNotEmpty()) return@sequence
+            if (!trackDeformation || base.warp != null || stopped()) return@sequence
             val counts = LinkedHashMap<GridGeometry, Int>()
             /** The grid with the fewest unknown cells; null without grids and after a stop request. */
             fun best(): GridGeometry? {
                 for (grid in measured) if (grid !in counts) counts[grid] = unknownCount(grid) ?: return null
                 return counts.minByOrNull { it.value }?.key
             }
-            if (base.version <= MAX_TRACKED_VERSION) {
+            // One smooth formula cannot take a corner that the user placed into account.
+            if (base.version <= MAX_TRACKED_VERSION && references.isEmpty()) {
                 val tracked = ArrayList<GridGeometry>()
                 for (grid in trackedSequence(base, corners, ::best)) { tracked += grid; yield(grid) }
                 measured += tracked
             }
-            yieldAll(cellSequence(base, corners, measured, ::best))
+            yieldAll(cellSequence(base, corners, measured, references, ::best))
         })
     }
 
@@ -89,13 +89,22 @@ internal class CurvedGridDetector(
     /**
      * Grids that follow neighborhoods of cells instead of one smooth formula: from the [best] of all grids so far, and,
      * unless nearly all cells were reached from there, from the Finders alone. Each result is followed once more.
+     *
+     * User-placed corners shape the start through the earlier grids. The new grids pass through them only where no cell
+     * nearby was reached: cells followed in the image show their place better than a hand can.
      */
-    private fun cellSequence(base: GridGeometry, corners: List<CurvedFinderContours.Observation>?, earlier: Set<GridGeometry>, best: () -> GridGeometry?): Sequence<GridGeometry> = sequence {
+    private fun cellSequence(base: GridGeometry, corners: List<CurvedFinderContours.Observation>?, earlier: Set<GridGeometry>,
+        references: Map<Int, PointD>, best: () -> GridGeometry?): Sequence<GridGeometry> = sequence {
         if (CellTracker.workingBytes(base.dimension) > maxContourWorkingBytes) { laterMemoryLimited = true; return@sequence }
         val last = base.dimension - 1.0; val alignment = Version.getVersionForNumber(base.version).alignmentPatternCenters
         val tracker = CellTracker(image, profile.inverted, ::stopped); val finders = finderPoints(base, corners)
-        fun grid(points: List<Pair<PointD, PointD>>) = fitAnywhere(base, points.map { (module, point) ->
-            WarpLandmark(PointD(module.x / last, module.y / last), point - base.moduleToImage(module.x, module.y)) })
+        val placed = references.map { (corner, point) -> PointD(if (corner == 1 || corner == 2) last else 0.0, if (corner >= 2) last else 0.0) to point }
+        fun grid(points: List<Pair<PointD, PointD>>): GridGeometry? {
+            // The other corners count as placed only while their Finders cannot be measured, so nothing replaces them.
+            val kept = placed.filter { (at, _) -> at.x < last || at.y < last || points.none { (module, _) -> last - minOf(module.x, module.y) <= NEAR_CORNER } }
+            return fitAnywhere(base, (points.filter { (module, _) -> kept.none { it.first == module } } + kept).map { (module, point) ->
+                WarpLandmark(PointD(module.x / last, module.y / last), point - base.moduleToImage(module.x, module.y)) })
+        }
         val offered = earlier.toMutableList(); var share = 0.0
         for (source in listOf(best, { grid(finders) })) {
             if (stopped()) return@sequence
@@ -478,6 +487,8 @@ internal class CurvedGridDetector(
         private const val CELL_MESH = 7
         /** Chance alone gives one half. Grids of photographs that could be decoded had up to a quarter. */
         private const val MAX_FIXED_PATTERN_ERRORS = 1.0 / 3
+        /** Modules around the bottom-right corner within which a followed cell replaces a corner placed by hand. */
+        private const val NEAR_CORNER = 4.0
         /** Share of all cells reached from the first start that makes another start unnecessary. */
         private const val ENOUGH_CELLS = .9
         private val BOTTOM_RIGHT = PointD(1.0, 1.0)

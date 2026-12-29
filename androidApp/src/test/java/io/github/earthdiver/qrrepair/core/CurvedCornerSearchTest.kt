@@ -220,7 +220,8 @@ class CurvedCornerSearchTest {
     @Test fun userPlacedCornerIsNotSearched() {
         val shift = shifts[0]; val image = render(1, shift); val base = base(1)
         val placed = position(21, shift, 20.0, 20.0) + PointD(pitch, 0.0)
-        val candidates = CurvedGridDetector(image, profile(base, corners = mapOf(2 to placed))).candidates(base)
+        // Cells followed in the image may still show another place; TrackedGridTest covers them.
+        val candidates = CurvedGridDetector(image, profile(base, corners = mapOf(2 to placed)), trackDeformation = false).candidates(base)
         assertTrue(candidates.isNotEmpty())
         assertTrue(candidates.all { corner(it).distanceTo(placed) / pitch < .05 })
     }
