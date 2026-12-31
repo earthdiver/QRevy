@@ -198,10 +198,12 @@ test('switching a moved corner drag to two-finger zoom commits matching samples'
   const before=await settings(page),c=page.locator('#canvas');await c.scrollIntoViewIfNeeded();
   const b=await c.boundingBox(),x=b.x+before.quad[4]/232*b.width,y=b.y+before.quad[5]/232*b.height,cdp=await context.newCDPSession(page);
   const first={x:x-15,y:y-15,id:1},second={x:x-70,y:y-15,id:2};
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[first]});
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[first,second]});
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...first,x:x-5},{...second,x:x-90}]});
+  // Under load, the browser can deliver a later move before the second finger. Let the page handle each step first.
+  const settled=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});await settled();
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[first]});await settled();
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[first,second]});await settled();
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...first,x:x-5},{...second,x:x-90}]});await settled();
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect(page.locator('#recover')).toBeEnabled();
   const after=await settings(page);
