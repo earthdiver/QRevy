@@ -152,6 +152,67 @@ class CellTrackerTest {
         }
     }
 
+    /** What hides a Finder: an even tone, dark and light blocks, or an even tone over its outer half only. */
+    private enum class Cover { EVEN, BLOCKS, OUTER_HALF }
+
+    /** The scene with the [hidden] Finders covered, and a start that fits at the others but is off by [shift] modules there. */
+    private fun Scene.hiding(hidden: Set<FinderRole>, shift: PointD, cover: Cover = Cover.EVEN): Scene {
+        val n = finders.dimension; val last = n - 1.0; val width = image.width
+        val pixels = IntArray(image.pixels.size) { i -> val x = (i % width + .5) / 7 - 7; val y = (i / width + .5) / 7 - 7
+            val left = x > -1.5 && x < 8; val top = y > -1.5 && y < 8; val right = x > n - 8 && x < n + 1.5; val bottom = y > n - 8 && y < n + 1.5
+            val role = if (left && top) FinderRole.TOP_LEFT else if (right && top) FinderRole.TOP_RIGHT else if (left && bottom) FinderRole.BOTTOM_LEFT else null
+            if (role !in hidden) image.pixels[i] else when (cover) {
+                Cover.EVEN -> 128
+                Cover.BLOCKS -> if ((floor(x / 1.7).toInt() * 31 + floor(y / 1.7).toInt() * 17) * 2654435761L ushr 7 and 1L == 0L) 60 else 200
+                Cover.OUTER_HALF -> if (if (role == FinderRole.BOTTOM_LEFT) y > n - 3.5 else if (role == FinderRole.TOP_RIGHT) x > n - 3.5 else x < 3.5) 128 else image.pixels[i]
+            } }
+        fun corner(role: FinderRole?, x: Double, y: Double) = finders.moduleToImage(x, y) + if (role in hidden) shift * 7.0 else PointD(0.0, 0.0)
+        val quad = ImageQuad(corner(FinderRole.TOP_LEFT, 0.0, 0.0), corner(FinderRole.TOP_RIGHT, last, 0.0), corner(null, last, last), corner(FinderRole.BOTTOM_LEFT, 0.0, last))
+        val base = finders.copy(imageQuad = quad).reanchored()
+        val start = base.copy(model = GeometryModel.THIN_PLATE_SPLINE, warp = ThinPlateWarp(DeformationTracker.finderModules(n).map { module ->
+            val role = if (module.y > 7) FinderRole.BOTTOM_LEFT else if (module.x > 7) FinderRole.TOP_RIGHT else FinderRole.TOP_LEFT
+            WarpLandmark(PointD(module.x / last, module.y / last), if (role in hidden) PointD(0.0, 0.0) else position(module.x, module.y) - base.moduleToImage(module.x, module.y)) })).reanchored()
+        return Scene(LumaImage(width, image.height, pixels), start, position)
+    }
+
+    @Test fun aHiddenFinderIsNoStart() {
+        for (role in FinderRole.entries) for (version in listOf(2, 5)) for (inverted in listOf(false, true)) for (shift in listOf(PointD(0.0, 0.0), PointD(.9, -.7), PointD(-.8, .8))) {
+            val label = "hidden=$role version=$version inverted=$inverted shift=$shift"
+            val scene = scene(version, inverted, shift = corner(1.0)).hiding(setOf(role), shift); val result = track(scene, inverted)
+            // The cells grow from the other Finders to those around the hidden one, wherever the start expects it.
+            check(label, scene, result, share = .8, limit = .5)
+            assertEquals(FinderRole.entries.toSet() - role, result!!.finders, label)
+        }
+    }
+
+    @Test fun aCoverWithItsOwnPatternDoesNotLeadAstray() {
+        for (role in FinderRole.entries) for (version in listOf(2, 5, 15)) for (blur in listOf(0.0, .5)) for (cover in listOf(Cover.BLOCKS, Cover.OUTER_HALF)) {
+            val label = "hidden=$role version=$version blur=$blur cover=$cover"; val n = 17 + 4 * version
+            val scene = scene(version, blur = blur, shift = corner(1.0)).hiding(setOf(role), PointD(.9, -.7), cover)
+            val result = assertNotNull(track(scene), label); assertEquals(FinderRole.entries.toSet() - role, result.finders, label)
+            // Nothing shows the place of the covered cells themselves.
+            val visible = result.cells.filterNot { (cell, _) -> (if (role == FinderRole.TOP_RIGHT) n - 1 - cell.x else cell.x) <= 7 && (if (role == FinderRole.BOTTOM_LEFT) n - 1 - cell.y else cell.y) <= 7 }
+            check(label, scene, CellTracker.Result(visible, result.share, result.finders), share = .75, limit = .5)
+        }
+    }
+
+    @Test fun aFinderThatTheImageCutsOffIsNoStart() {
+        for (version in listOf(2, 5, 15)) for (cut in listOf(.5, 1.5, 3.0, 4.0)) {
+            val scene = scene(version, shift = corner(1.0)); val expected = if (cut < 2) FinderRole.entries.toSet() else setOf(FinderRole.TOP_LEFT, FinderRole.TOP_RIGHT)
+            val result = track(scene.cut(2.0, -cut)); check("version=$version cut=$cut", scene, result, share = .6, limit = .5)
+            assertEquals(expected, result!!.finders, "version=$version cut=$cut")
+        }
+    }
+
+    @Test fun oneVisibleFinderIsEnough() {
+        for (role in FinderRole.entries) for (version in listOf(2, 5)) {
+            val scene = scene(version, shift = corner(.5)).hiding(FinderRole.entries.toSet() - role, PointD(.5, -.5)); val result = track(scene)
+            check("visible=$role version=$version", scene, result, share = .7, limit = .5)
+            assertEquals(setOf(role), result!!.finders)
+        }
+        assertNull(track(scene(3, shift = corner(.5)).hiding(FinderRole.entries.toSet(), PointD(0.0, 0.0))))
+    }
+
     @Test fun imagesWithoutCellsGiveNoResult() {
         val scene = scene(3) { _, _ -> PointD(0.0, 0.0) }; val size = scene.image.pixels.size; val random = Random(3)
         for (pixels in listOf(IntArray(size) { 128 }, IntArray(size) { random.nextInt(256) }))

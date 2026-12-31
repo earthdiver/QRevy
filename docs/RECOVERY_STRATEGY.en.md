@@ -182,22 +182,22 @@ Between alignment patterns and toward the bottom-right corner, landmarks alone c
 
 ![Three of the twelve stages. The orange area grows from the Finders to the bottom-right corner, and the blue grid follows the bent symbol inside this area](diagrams/tracked-grid.svg)
 
-1. The twelve points of the three Finders give a gently bent grid. If the outlines do not provide them, the positions that the reference grid predicts are used.
+1. The twelve points of the three Finders give a gently bent grid. If the outlines do not provide them, each Finder is measured by local pattern matching. A Finder that cannot be measured, for example because it is covered, keeps the position that the reference grid predicts.
 2. The current grid reads the cells, and an ideal symbol is drawn with those colors. Finders, separators, timing patterns, and alignment patterns use the colors that the standard defines.
 3. The grid moves slightly to where the drawing best overlaps the brightness of the image. Cells that cannot be read clearly, and cells with almost no contrast around them, have less influence.
-4. Steps 2 and 3 repeat while the area in use grows from the Finders in twelve stages. The bending may become more complex at the same time. The twelve points are always pulled back to their measured positions.
+4. Steps 2 and 3 repeat while the area in use grows from the Finders in twelve stages. The bending may become more complex at the same time. The twelve points are always pulled back to these positions. One smooth formula drifts easily on a side without support, so the predicted position of a hidden Finder remains as support as well.
 
 Tracking then runs once more from the curved candidate with the fewest unknown cells. It does so even if the first grid has none, because a grid that settled on neighboring cells may show no unknown cells. A start that is too far off settles on neighboring cells, so the second grid can fit a strongly bent symbol better. If both grids agree within 0.1 module everywhere, only one is kept.
 
 A smooth polynomial of at most the fourth degree in each direction describes the shape. Only colors read from the image are used, never error-correction results, the payload, or manual edits. The shape is then converted to 7 × 7 landmarks, the same form as the other candidates.
 
-When at least half of the cells with defined colors show no contrast, or more than 15% of the others are misread, the grid is considered to have lost the symbol and is not offered. One formula cannot take corners placed by hand into account. This grid is therefore not built when the bottom-right corner was placed by hand, or another corner whose Finder cannot be measured. The cell-tracked grids below are still built. Moving a corner whose Finder can be measured has no influence. One smooth shape describes large symbols poorly, and the time is proportional to the number of cells, so this method covers versions up to 14. It is also skipped when it would exceed the working-memory limit, and the app then reports that part of correction search is unfinished.
+When at least half of the cells with defined colors show no contrast, or more than 15% of the others are misread, the grid is considered to have lost the symbol and is not offered. This grid is also built when a corner was placed by hand. Placing a corner whose Finder cannot be measured moves the position that the reference grid predicts for this Finder. The bottom-right corner influences the start, but the grid then follows the image and need not pass through the placed corner. One smooth shape describes large symbols poorly, and the time is proportional to the number of cells, so this method covers versions up to 14. It is also skipped when it would exceed the working-memory limit, and the app then reports that part of correction search is unfinished.
 
 #### Cell-tracked grid
 
 One smooth shape cannot follow a fold, a small crease, or the many bends of a large symbol. As the last candidates, up to four grids therefore follow the image **cell by cell**, for every version. No common formula ties distant cells together: each cell depends only on its neighbors.
 
-**Following one cell.** The image is first straightened along a starting grid. Blur, which mixes neighboring cells and pulls the best match aside, is estimated from the known pattern of the Finders and reduced by sharpening. Tracking then starts beside the Finders and repeats these steps:
+**Following one cell.** The image is first straightened along a starting grid. Blur, which mixes neighboring cells and pulls the best match aside, is estimated from the known pattern of the visible Finders and reduced by sharpening. Tracking then starts beside the visible Finders and repeats these steps:
 
 ![Four steps: predict a cell from its settled neighbors, move the 5 by 5 cells around it to where every cell shows one tone, stretch and shear them, and settle the cell with the highest agreement](diagrams/cell-tracking-steps.svg)
 
@@ -212,17 +212,23 @@ To save time, only every second to fourth row and column is followed, always inc
 
 ![Left: with the grid in place, the two columns beyond the edge are light. One cell off, dark cells appear there and lower the agreement. Right: next to a light edge the 5 by 5 cells have no contrast, so they are not moved, and their positions are interpolated from settled cells](diagrams/cell-tracking-edge.svg)
 
-Where several light cells line up at an edge, a neighborhood shows no contrast at its predicted place. Moving it inward to darker cells would look like a clearer match but would shift the grid. Such a neighborhood is therefore not moved and not settled; its position follows from the settled cells around it. The same applies where the contrast is below 35% of that of the Finders, because noise alone can then look like cells.
+Where several light cells line up at an edge, a neighborhood shows no contrast at its predicted place. Moving it inward to darker cells would look like a clearer match but would shift the grid. Such a neighborhood is therefore not moved and not settled; its position follows from the settled cells around it. The same applies where the contrast is below 35% of that of the visible Finders, because noise alone can then look like cells.
+
+**Hidden Finders.** Tracking starts only from the Finders that can be seen. If the top-right Finder is covered, for example, tracking grows from the two Finders on the left toward the right.
+
+![Left: with three visible Finders, tracking grows from all of them. Right: with the top-right Finder covered, it grows from the other two and reaches the cells around the covered area from the left and from below](diagrams/cell-tracking-hidden-finder.svg)
+
+A Finder counts as visible if the image along the starting grid matches the Finder pattern with a correlation of at least 0.6 and at least 70% of its 7×7 cells lie inside the image. The position of a hidden Finder is only an estimate, and starting from it would spread its error to the cells around it. Cells in the place of a hidden Finder are treated like all others. One visible Finder is enough, but the way to the opposite side is longer, so more cells remain out of reach. Without any visible Finder, cells are not tracked.
 
 **Areas that cannot be counted.** Cells are followed only from the Finders. A bottom-right corner found by the search above shapes the starting grid, but tracking does not start from it: the corner may be off by one cell, and behind a wide covered band nothing would reveal the mistake. Areas that were not reached keep the positions that the reached cells suggest. Parts of the symbol outside the image are treated as unseen, and a margin that the image cuts off is not used as evidence.
 
-**Building the grid.** At the end, every cell is measured again with neighbors on all sides, and cells that do not fit them are dropped. An even selection of up to 7×7 settled cells and the twelve Finder points then define a new curved grid, in the same form as the other candidates.
+**Building the grid.** At the end, every cell is measured again with neighbors on all sides, and cells that do not fit them are dropped. An even selection of up to 7×7 settled cells and the points of the visible Finders, up to four each, then define a new curved grid, in the same form as the other candidates. Only points measured in the image are used, because a predicted position could undo the correct one that the cells around the Finder have shown.
 
 ![Left: cells settled beside the Finders. Middle: cells settled up to the lifted and folded bottom-right corner. Right: the selected cells and the Finder points with the new grid](diagrams/cell-tracking-growth.svg)
 
 Cells can also settle on an image that the grid does not fit at all, for example with a wrong version, and such a grid may show few unknown cells. The timing and alignment patterns reveal it: chance alone gets about half of their colors wrong. A grid with more than one third wrong, among the cells that contrast with their neighbors, is not offered.
 
-Tracking starts from the candidate with the fewest unknown cells so far, including the tracked grids. If fewer than 90% of the cells outside the Finders were reached, it also starts from the Finder points alone. Each result is followed once more from the new grid, unless nothing changed by more than 0.1 cell. Grids that agree within 0.1 cell with an earlier candidate are not offered again.
+Tracking starts from the candidate with the fewest unknown cells so far, including the tracked grids. If fewer than 90% of the cells outside the Finders were reached, it also starts from the Finder points alone, with predicted positions for hidden Finders. Each result is followed once more from the new grid, unless nothing changed by more than 0.1 cell. Grids that agree within 0.1 cell with an earlier candidate are not offered again.
 
 **A bottom-right corner placed by hand.** Cells are followed in this case as well, and the placed corner shapes the starting grid. Where tracking reaches cells within about four cells of the corner, their positions in the image take precedence, and the new grid need not pass through the placed corner. Where it does not, for example because the area is covered, the placed corner remains a landmark, and the grid passes through it. A placed corner whose Finder cannot be measured always remains a landmark.
 

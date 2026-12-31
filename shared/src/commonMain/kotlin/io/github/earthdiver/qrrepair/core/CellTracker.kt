@@ -8,20 +8,25 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Extends a grid cell by cell from the Finders. Each cell is predicted from its settled neighbors, and the 5x5 cells
- * around it then move, stretch and shear to where every cell shows one tone. Cells of the fixed patterns and the light
- * margin at the right and bottom must show their known tone, which keeps the grid from slipping by one cell. Only the
- * image decides: neither the payload nor cell edits take part.
+ * Extends a grid cell by cell from the Finders that can be seen. Each cell is predicted from its settled neighbors, and
+ * the 5x5 cells around it then move, stretch and shear to where every cell shows one tone. Cells of the fixed patterns
+ * and the light margin at the right and bottom must show their known tone, which keeps the grid from slipping by one
+ * cell. Only the image decides: neither the payload nor cell edits take part.
  *
  * Unlike [DeformationTracker], no common formula ties distant cells together, so folds and large symbols can be followed.
  */
 class CellTracker(private val image: LumaImage, private val inverted: Boolean, private val stopped: () -> Boolean) {
-    /** Image positions of the [cells] that were reached outside the Finders, and their [share] among all that were tried. */
-    class Result(val cells: List<Pair<PointD, PointD>>, val share: Double)
+    /**
+     * Image positions of the [cells] that were reached outside the Finders, their [share] among all that were tried, and
+     * the [finders] that the image shows where the starting grid expects them.
+     */
+    class Result(val cells: List<Pair<PointD, PointD>>, val share: Double, val finders: Set<FinderRole>)
 
     /**
-     * [start] must fit at the Finders. Cells are reached from there only: an area behind a gap has no reliable count of
-     * the cells in between. Null when the cells next to the Finders cannot be followed, and after a stop request.
+     * [start] must fit at the Finders that can be seen. Cells are reached from there only: an area behind a gap has no
+     * reliable count of the cells in between, and a hidden Finder shows nothing about its place, so its cells are
+     * followed like all others. Null when no Finder can be seen or the cells next to the Finders cannot be followed, and
+     * after a stop request.
      */
     fun track(start: GridGeometry, alignment: IntArray): Result? = Tracking(start, alignment).run()
 
@@ -52,16 +57,27 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
         /** The image along the starting grid, [SCALE] samples per cell; NaN outside the image. */
         private var flat = FloatArray(0)
         private var leastContrast = MIN_CONTRAST
+        /** Blur that remains in [flat], in modules. */
+        private var blur = 0.0
 
         fun run(): Result? {
             if (!straighten() || !sharpen()) return null
-            for (node in nodes) if ((node.x <= 7 && node.y <= 7) || (node.x >= n - 8 && node.y <= 7) || (node.x <= 7 && node.y >= n - 8)) {
-                node.settled = true; node.finder = true; node.score = 1.0 }
-            finderContrast()?.let { leastContrast = max(MIN_CONTRAST, CONTRAST_SHARE * it) }
+            val drawing = finderDrawing(blur)
+            val finders = FinderRole.entries.filterTo(mutableSetOf()) { finderShare(it) >= MIN_FINDER_SHARE && finderAgreement(it, drawing) >= MIN_FINDER_AGREEMENT }
+            for (node in nodes) if (finderAt(node.x, node.y) in finders) { node.settled = true; node.finder = true; node.score = 1.0 }
+            finderContrast(finders)?.let { leastContrast = max(MIN_CONTRAST, CONTRAST_SHARE * it) }
             if (!grow() || nodes.count { it.settled && !it.finder } < MIN_CELLS || !confirm()) return null
             val cells = nodes.filter { it.settled && !it.finder }
             return Result(cells.map { PointD(it.x.toDouble(), it.y.toDouble()) to start.moduleToImage(it.x + it.dx, it.y + it.dy) },
-                cells.size.toDouble() / nodes.count { !it.finder })
+                cells.size.toDouble() / nodes.count { !it.finder }, finders)
+        }
+
+        /** The Finder whose cells, including its separator, contain the cell. */
+        private fun finderAt(x: Int, y: Int): FinderRole? = when {
+            x <= 7 && y <= 7 -> FinderRole.TOP_LEFT
+            x >= n - 8 && y <= 7 -> FinderRole.TOP_RIGHT
+            x <= 7 && y >= n - 8 -> FinderRole.BOTTOM_LEFT
+            else -> null
         }
 
         private fun straighten(): Boolean {
@@ -98,12 +114,15 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
 
         /**
          * Blur mixes neighboring cells, and the best match then lies beside the true place. The known Finders show its
-         * strength, and a few steps of iterative sharpening undo most of it. False when stopped.
+         * strength, and a few steps of iterative sharpening undo most of it. What covers a Finder says nothing about the
+         * blur, so only Finders that match with some blur take part. False when stopped.
          */
         private fun sharpen(): Boolean {
-            val sigma = (0..7).map { it * .1 }.maxByOrNull(::finderAgreement) ?: return true
+            val agreements = (0..7).map { val drawing = finderDrawing(it * .1); FinderRole.entries.map { role -> finderAgreement(role, drawing) } }
+            val finders = FinderRole.entries.indices.filter { role -> agreements.any { it[role] >= MIN_FINDER_AGREEMENT } }.ifEmpty { FinderRole.entries.indices.toList() }
+            val sigma = agreements.indices.maxBy { finders.sumOf { role -> agreements[it][role] } } * .1
             if (stopped()) return false
-            if (sigma < .25) return true
+            if (sigma < .25) { blur = sigma; return true }
             val source = flat; flat = source.copyOf(); extend(flat)
             val kernel = kernel(sigma * SCALE); val r = kernel.size / 2
             val rows = FloatArray(side * side); val blurred = FloatArray(side)
@@ -146,32 +165,46 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
             }
         }
 
-        /** Sum of the correlations of the three Finders with a drawing blurred by [sigma] modules. */
-        private fun finderAgreement(sigma: Double): Double {
-            // The Finder with its separator and one more light cell. The outermost cells only supply blur.
-            val width = 11 * SCALE
+        /** A Finder with its separator and one more light cell, blurred by [sigma] modules. The outermost cells only supply blur. */
+        private fun finderDrawing(sigma: Double): FloatArray {
+            val width = FINDER_WIDTH
             var drawing = FloatArray(width * width) { val ring = max(abs(it % width / SCALE - 5), abs(it / width / SCALE - 5)); if (ring <= 1 || ring == 3) 0f else 1f }
             if (sigma > 0) {
                 val kernel = kernel(sigma * SCALE); val turned = FloatArray(width * width)
                 // The drawing is symmetric, so blurring the rows of the transposed drawing blurs its columns.
                 repeat(2) { blurRows(drawing, turned, width, kernel); drawing = FloatArray(width * width) { turned[it % width * width + it / width] } }
             }
-            var total = 0.0
-            for ((fx, fy) in listOf(0 to 0, n - 7 to 0, 0 to n - 7)) {
-                var s = 0.0; var ss = 0.0; var t = 0.0; var tt = 0.0; var st = 0.0; var count = 0
-                for (y in SCALE until width - SCALE) for (x in SCALE until width - SCALE) {
-                    val value = flat[((fy + MARGIN - 2) * SCALE + y) * side + (fx + MARGIN - 2) * SCALE + x].toDouble(); if (value.isNaN()) continue
-                    val ideal = drawing[y * width + x].toDouble()
-                    s += value; ss += value * value; t += ideal; tt += ideal * ideal; st += value * ideal; count++
-                }
-                val variances = (ss / count - s / count * s / count) * (tt / count - t / count * t / count)
-                if (variances > 0) total += (st / count - s / count * t / count) / sqrt(variances)
-            }
-            return total
+            return drawing
         }
 
-        /** Median difference between the light and dark tones of the Finders. */
-        private fun finderContrast(): Double? = listOf(3 to 3, n - 4 to 3, 3 to n - 4).mapNotNull { (cx, cy) ->
+        /** Index in [flat] of the first sample of a Finder. */
+        private fun finderStart(role: FinderRole): Int {
+            val x = if (role == FinderRole.TOP_RIGHT) n - 7 else 0; val y = if (role == FinderRole.BOTTOM_LEFT) n - 7 else 0
+            return ((y + MARGIN) * side + x + MARGIN) * SCALE
+        }
+
+        /** Share of the 7x7 cells of a Finder that lies inside the image. */
+        private fun finderShare(role: FinderRole): Double {
+            val first = finderStart(role); val width = 7 * SCALE
+            return (0 until width * width).count { !flat[first + it / width * side + it % width].isNaN() }.toDouble() / (width * width)
+        }
+
+        /** Correlation of the image at a Finder with [drawing], as far as it lies inside the image; 0 without any structure. */
+        private fun finderAgreement(role: FinderRole, drawing: FloatArray): Double {
+            val width = FINDER_WIDTH; val first = finderStart(role) - 2 * SCALE * (side + 1)
+            var s = 0.0; var ss = 0.0; var t = 0.0; var tt = 0.0; var st = 0.0; var count = 0
+            for (y in SCALE until width - SCALE) for (x in SCALE until width - SCALE) {
+                val value = flat[first + y * side + x].toDouble(); if (value.isNaN()) continue
+                val ideal = drawing[y * width + x].toDouble()
+                s += value; ss += value * value; t += ideal; tt += ideal * ideal; st += value * ideal; count++
+            }
+            val variances = (ss / count - s / count * s / count) * (tt / count - t / count * t / count)
+            return if (variances > 0) (st / count - s / count * t / count) / sqrt(variances) else 0.0
+        }
+
+        /** Median difference between the light and dark tones of the [finders]. */
+        private fun finderContrast(finders: Set<FinderRole>): Double? = finders.mapNotNull { role ->
+            val center = start.finderModulePoint(role); val cx = center.x.toInt(); val cy = center.y.toInt()
             val tones = (0 until 49).mapNotNull { flat[((cy + it / 7 - 3 + MARGIN) * SCALE + SCALE / 2) * side + (cx + it % 7 - 3 + MARGIN) * SCALE + SCALE / 2].takeIf { v -> !v.isNaN() } }.sorted()
             if (tones.size < 30) null else (tones[tones.size * 85 / 100] - tones[tones.size * 15 / 100]).toDouble()
         }.sorted().let { it.getOrNull(it.size / 2) }
@@ -388,6 +421,11 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
         private const val SCALE = 6
         /** Cells around the symbol in the straightened image. */
         private const val MARGIN = 4
+        /** Samples along the drawing of a Finder with two more cells on each side. */
+        private const val FINDER_WIDTH = 11 * SCALE
+        /** Least correlation of a Finder that can be seen, and its least share inside the image. */
+        private const val MIN_FINDER_AGREEMENT = .6
+        private const val MIN_FINDER_SHARE = .7
         private const val MIN_AGREEMENT = .75
         private const val MIN_CONTRAST = 16.0
         /** Least contrast of a neighborhood as a share of that of the Finders. Below it, noise alone can look like cells. */

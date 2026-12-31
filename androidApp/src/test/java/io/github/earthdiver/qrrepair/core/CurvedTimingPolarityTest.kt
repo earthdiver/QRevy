@@ -260,9 +260,14 @@ class CurvedTimingPolarityTest {
                 listOf(GeometryHypothesis(emptyList(), base, quickGeometryScore(image, base, p)))) { false }?.geometry
             val anchored = requireNotNull(lm(profile))
             assertTrue(distance(anchored) < .15)
-            val curves = CurvedGridDetector(image, profile).candidates(anchored)
+            val curves = CurvedGridDetector(image, profile, trackDeformation = false).candidates(anchored)
             assertTrue(curves.isNotEmpty())
             assertTrue(curves.all { distance(it) < .05 })
+            // Grids followed in the image need not pass through the placed corner. The preferred grid still does so,
+            // because the corner was placed where the image shows it.
+            val all = CurvedGridDetector(image, profile).candidates(anchored)
+            assertEquals(curves, all.take(curves.size))
+            assertTrue(distance(all.minBy { geometryRankingUnknownCount(image, it, profile) { false } }) < .05)
             val joint = JointPatternRefiner.refine(image, curves.first(), intArrayOf(6, 26), inverted,
                 cornerReferences = mapOf(2 to target))
             joint?.let { assertTrue(distance(it.geometry) < .15) }

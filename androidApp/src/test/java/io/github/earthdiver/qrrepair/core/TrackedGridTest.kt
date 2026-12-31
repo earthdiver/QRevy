@@ -6,7 +6,9 @@ import com.google.zxing.qrcode.encoder.Encoder
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.round
 import kotlin.math.sin
 
 /** Waves between the fixed patterns, which landmarks at those patterns cannot show. */
@@ -182,9 +184,75 @@ class TrackedGridTest {
                 val x = (i % scene.image.width + .5) / pitch - 6; val y = (i / scene.image.width + .5) / pitch - 6
                 if (x > n - 11 && y > n - 11 && x < n + 5 && y < n + 5) 128 else scene.image.pixels[i] })
             val corner = scene.position(last, last); val (_, tracked) = withPlacedCorner(scene, covered, corner)
-            assertTrue("version=$version", tracked.isNotEmpty())
-            assertTrue("version=$version", tracked.all { it.moduleToImage(last, last).distanceTo(corner) < .05 * pitch })
+            // One smooth formula continues what the visible cells show; the grids that follow single cells need the corner.
+            val followed = tracked.filterNot(::isSmooth)
+            assertTrue("version=$version", followed.isNotEmpty())
+            assertTrue("version=$version", followed.all { it.moduleToImage(last, last).distanceTo(corner) < .05 * pitch })
         }
+    }
+
+    /** The scene with the Finders at the [hidden] corners covered evenly. */
+    private fun covered(scene: Scene, hidden: Set<Int>): LumaImage {
+        val n = scene.base.dimension; val width = scene.image.width
+        return LumaImage(width, scene.image.height, IntArray(scene.image.pixels.size) { i ->
+            val x = (i % width + .5) / pitch - 6; val y = (i / width + .5) / pitch - 6
+            if (hidden.any { corner -> val u = if (corner == 1) n - x else x; val v = if (corner == 3) n - y else y; u > -1.5 && u < 8 && v > -1.5 && v < 8 }) 128 else scene.image.pixels[i] })
+    }
+
+    @Test fun cellsAreFollowedFromTheVisibleFinders() {
+        for (version in listOf(3, 7, 15)) for (hidden in listOf(setOf(0), setOf(1), setOf(3), setOf(1, 3))) for (placed in listOf(false, true)) {
+            val label = "version=$version hidden=$hidden placed=$placed"; val scene = scene(version, false); val image = covered(scene, hidden); val last = scene.base.dimension - 1.0
+            // The corners at the hidden Finders are off by more than one cell, whether estimated or placed by hand.
+            val corners = hidden.associateWith { corner -> scene.position(if (corner == 1) last else 0.0, if (corner == 3) last else 0.0) + PointD(.9, -.8) * pitch }
+            val base = scene.base.copy(imageQuad = corners.entries.fold(scene.base.imageQuad!!) { quad, (corner, point) -> quad.withCorner(corner, point) }).reanchored()
+            val settings = SamplingProfile(profile(scene, false, if (placed) corners else emptyMap()).settings.copy(manualQuad = base.imageQuad), false)
+            fun grids(track: Boolean) = CurvedGridDetector(image, settings, trackDeformation = track, maxContourWorkingBytes = contourBytes).candidates(base)
+            val all = grids(true); val measured = grids(false); val tracked = all.drop(measured.size)
+            assertEquals(label, measured, all.take(measured.size))
+            assertTrue("$label tracked=${tracked.size}", tracked.size in 1..6)
+            val best = all.minBy { geometryRankingUnknownCount(image, it, settings) { false } }
+            assertTrue(label, best in tracked)
+            // Cells outside the covered Finders; a corner placed by hand is kept within its Finder.
+            val worst = (0 until scene.base.dimension * scene.base.dimension).maxOf { val x = it % scene.base.dimension; val y = it / scene.base.dimension
+                if (hidden.any { corner -> (if (corner == 1) last - x else x + 0.0) <= 9 && (if (corner == 3) last - y else y + 0.0) <= 9 }) 0.0
+                else best.moduleToImage(x + 0.0, y + 0.0).distanceTo(scene.position(x + 0.0, y + 0.0)) / pitch }
+            assertTrue("$label error=$worst", worst < .5)
+            assertEquals(label, listOf(text), RecoveryEngine().recover(MatrixSampler(image, settings).sample(best).first,
+                listDecodingBudget = ListDecodingBudget(0)).filter { it.payloadParsed }.map { it.text }.distinct())
+        }
+    }
+
+    @Test fun aPredictedFinderDoesNotTakeBackWhatTheCellsShow() {
+        for (version in listOf(3, 5, 7, 15)) for (corner in listOf(1, 3)) for (hidden in listOf(0, 4 - corner)) for (off in listOf(2.2, -2.8)) {
+            // One Finder is covered, so there are no outlines. Another is visible, but too far from the expected place to be measured there.
+            val label = "version=$version corner=$corner hidden=$hidden off=$off"; val scene = scene(version, false); val last = scene.base.dimension - 1.0
+            val x = if (corner == 1) last else 0.0; val y = if (corner == 3) last else 0.0
+            val base = scene.base.copy(imageQuad = scene.base.imageQuad!!.withCorner(corner, scene.position(x, y) + PointD(off, -off) * pitch)).reanchored()
+            val settings = SamplingProfile(profile(scene, false).settings.copy(manualQuad = base.imageQuad), false)
+            val grids = CurvedGridDetector(covered(scene, setOf(hidden)), settings, maxContourWorkingBytes = contourBytes).candidates(base)
+            fun distance(grid: GridGeometry): Double { val u = if (corner == 1) last - 3 else 3.0; val v = if (corner == 3) last - 3 else 3.0
+                return grid.moduleToImage(u, v).distanceTo(scene.position(u, v)) / pitch }
+            val reached = grids.indexOfFirst { distance(it) < .3 }
+            assertTrue(label, reached >= 0)
+            // No grid that follows single cells gives the place up again.
+            assertTrue("$label ${grids.map(::distance)}", grids.drop(reached).filterNot(::isSmooth).all { distance(it) < .6 })
+        }
+    }
+
+    /** Only grids of one smooth formula have an even mesh of 7 x 7 landmarks. */
+    private fun isSmooth(grid: GridGeometry): Boolean {
+        fun even(value: Double) = abs(value * 6 - round(value * 6)) < 1e-9
+        return grid.warp!!.landmarks.let { all -> all.size == 49 && all.all { even(it.position.x) && even(it.position.y) } }
+    }
+
+    @Test fun aSmoothGridIsAlsoTrackedWithAPlacedCorner() {
+        val scene = scene(5, false); val last = scene.base.dimension - 1.0; val corner = scene.position(last, last) + PointD(1.0, -.7) * pitch
+        val base = scene.base.copy(imageQuad = scene.base.imageQuad!!.withCorner(2, corner)).reanchored()
+        val settings = SamplingProfile(profile(scene, false, mapOf(2 to corner)).settings.copy(manualQuad = base.imageQuad), false)
+        fun grids(track: Boolean) = CurvedGridDetector(scene.image, settings, trackDeformation = track, maxContourWorkingBytes = contourBytes).candidates(base)
+        val smooth = grids(true).drop(grids(false).size).filter(::isSmooth)
+        assertTrue(smooth.isNotEmpty())
+        assertTrue("error=${smooth.minOf { error(scene, it) }}", smooth.minOf { error(scene, it) } < .2)
     }
 
     @Test fun aStopKeepsEarlierGridsAndACancellationEndsTheSearch() {
