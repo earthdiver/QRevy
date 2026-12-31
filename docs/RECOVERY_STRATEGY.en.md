@@ -160,9 +160,9 @@ The following diagram shows how the candidates described in this section are pro
 
 No Finder marks the bottom-right corner, so on strongly curved surfaces it can lie several cells from its predicted position. The app therefore searches for the center of the bottom-right cell automatically.
 
-![Left: positions in half-cell steps around the corner that the Finders predict, which lies away from the corner of the bent symbol. Right: positions in eighth-cell steps around the best of them](diagrams/corner-search.svg)
+![Left: positions in half-cell steps around the corner that the Finders predict, which lies away from the corner of the bent symbol. Right: positions in eighth-cell steps around each of the three best](diagrams/corner-search.svg)
 
-It tries positions at half-cell and then eighth-cell steps, and estimates the number of unknown cells of the resulting curved grid over the whole symbol. Up to three of the best positions are then checked with the actual sampling settings, best first, until one meets the conditions below. A corner found this way is used like one placed by hand, as described below.
+It tries positions at half-cell steps and estimates the number of unknown cells of the resulting curved grid over the whole symbol. It then searches at eighth-cell steps around each of the three best positions. The best position around each, at most three in all, is checked with the actual sampling settings, best first, until one meets the conditions below. A corner found this way is used like one placed by hand, as described below.
 
 - **With the Finder landmarks (step 2):** search within four cells of the corner of the reference grid. If alignment patterns are available, measure them again from the grid with this corner. The result is used if it has fewer unknown cells than the grid without the corner.
 - **After adding timing landmarks (step 3):** search again within two cells of the position given by all landmarks. This can add a corner or improve the one found in step 2.
@@ -180,7 +180,7 @@ Retain candidates from each stage for comparison, and reject maps that fold over
 
 Between alignment patterns and toward the bottom-right corner, landmarks alone cannot measure fine bending. Up to two more grids, added after the candidates from landmarks, therefore follow the bending outward from the Finders and use the black and white cells of the whole image. For each reference grid:
 
-![Three of the twelve stages. The orange area grows from the Finders to the bottom-right corner, and the blue grid follows the bent symbol inside this area](diagrams/tracked-grid.svg)
+![Three of the twelve stages. The orange area grows from the Finders to the bottom-right corner, and the blue grid, one smooth formula for the whole symbol, fits the bending better as the area grows](diagrams/tracked-grid.svg)
 
 1. The twelve points of the three Finders give a gently bent grid. If the outlines do not provide them, each Finder is measured by local pattern matching. A Finder that cannot be measured, for example because it is covered, keeps the position that the reference grid predicts.
 2. The current grid reads the cells, and an ideal symbol is drawn with those colors. Finders, separators, timing patterns, and alignment patterns use the colors that the standard defines.
@@ -270,7 +270,7 @@ After refinement, candidates are stably sorted by the same image-derived unknown
 
 For each cell, brightness is measured at a 3×3 set of points offset by −0.16, 0, and +0.16 cells along each axis, and their mean is calculated. The entire set is then shifted by −0.1, 0, and +0.1 cells along each axis. The app examines the minimum and maximum of the means at these nine positions.
 
-![Nine sampling points in a cell and their shifted copies. When the grid is in place, all nine means are black and the cell is 1. When the grid is off by 0.3 cell, the means spread over black and white and the cell is unknown](diagrams/cell-reading.svg)
+![Nine sampling points in a cell and their shifted copies. When the grid is in place, all nine means are black and the cell is 1. When the grid is off by 0.45 cell, six means are black and three are white, and the cell is unknown](diagrams/cell-reading.svg)
 
 The maximum brightness classified as black and the minimum brightness classified as white are the two thresholds. A cell value is assigned only when the measured minimum and maximum both classify as black or both as white. Values between the thresholds, or classifications that change with small position shifts, produce `?`. A cell is also unknown if fewer than five of the nine points can be measured within the image at a sampling position.
 
