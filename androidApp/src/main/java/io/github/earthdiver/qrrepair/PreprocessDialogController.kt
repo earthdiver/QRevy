@@ -68,9 +68,10 @@ internal class PreprocessDialogController(
     private val host: PreprocessDialogHost,
     private val restoredDraft: PreprocessEditorDraft? = null,
     private val savedCorrection: SavedCorrectionPreview? = null,
+    private val gridMemory: io.github.earthdiver.qrrepair.core.GridEstimationMemory = io.github.earthdiver.qrrepair.core.GridEstimationMemory(),
     private val detectGrid: (io.github.earthdiver.qrrepair.core.LumaImage, Bitmap, PreprocessSettings,
         io.github.earthdiver.qrrepair.core.RecoveryCancellation, outlinesFirst: Boolean) -> PreprocessGridDetection.Result? =
-        { image, bitmap, settings, stop, outlinesFirst -> PreprocessGridDetection.detect(image, bitmap, settings, stop, outlinesFirst) },
+        { image, bitmap, settings, stop, outlinesFirst -> PreprocessGridDetection.detect(image, bitmap, settings, stop, outlinesFirst, gridMemory.of(image)) },
 ) {
     fun show(initialPage: PreprocessPage = PreprocessPage.BASIC) = with(activity) {
         val preprocessSettings = restoredDraft?.settings ?: this@PreprocessDialogController.preprocessSettings

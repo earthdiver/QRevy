@@ -16,6 +16,8 @@ test('quick repair verifies overlapping detections of one damaged QR',async({pag
   const outcomes=[];
   try{
    for(const boundaries of [[...a,...b],[...b,...a]]){
+    // Finished computations are kept per image, so each order needs an image of its own.
+    pixels[0]--;
     globalThis.qrevyNativeScan=()=>({boundaries,decoded:null});
     const r=JSON.parse(execute({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1},diagnostics:true}));
     outcomes.push({automatic:r.automatic,text:r.candidates?.[r.automatic?.selectedIndex]?.text});

@@ -101,7 +101,6 @@ class InitialGridEstimatorTest {
             val result = assertNotNull(InitialGridEstimator.estimate(render(version, q), emptyList()), "version $version $q")
             assertEquals(version, result.version)
             assertEquals(InitialGridSource.THREE_FINDER, result.source)
-            assertEquals(GridValidation.VERIFIED, result.validation)
             val n = 17 + 4 * version
             val h = Homography.fromCorrespondences(listOf(PointD(0.0, 0.0), PointD(n.toDouble(), 0.0),
                 PointD(n.toDouble(), n.toDouble()), PointD(0.0, n.toDouble())), q.asList())
@@ -546,13 +545,13 @@ class InitialGridEstimatorTest {
         for (boundaries in listOf(listOf(displaced, q), listOf(q, displaced))) {
             val (result, stages) = traced(image, boundaries)
             assertTrue(stages.any { it.startsWith("NATIVE_GROUPING singleSymbol=false") }, stages.joinToString("\n"))
-            assertTrue("NATIVE_DUPLICATES count=2 verified=1 versions=[5]" in stages, stages.joinToString("\n"))
+            assertTrue("NATIVE_DUPLICATES count=2 accepted=1 versions=[5]" in stages, stages.joinToString("\n"))
             assertEquals(expected, result)
         }
         // Without a verified grid, the search continues as for a single boundary.
-        val (_, unverified) = traced(image, listOf(shift(q, 20.0), shift(q, 25.0)))
-        assertTrue("NATIVE_DUPLICATES count=2 verified=0 versions=[]" in unverified, unverified.joinToString("\n"))
-        assertTrue(unverified.none { it.startsWith("FINDER_FALLBACKS skipped") }, unverified.joinToString("\n"))
+        val (_, rejected) = traced(image, listOf(shift(q, 20.0), shift(q, 25.0)))
+        assertTrue("NATIVE_DUPLICATES count=2 accepted=0 versions=[]" in rejected, rejected.joinToString("\n"))
+        assertTrue(rejected.none { it.startsWith("FINDER_FALLBACKS skipped") }, rejected.joinToString("\n"))
     }
 
     /** Runs with diagnostics and checks that the same estimate is returned without them. */
@@ -601,39 +600,39 @@ class InitialGridEstimatorTest {
         assertTrue("FINDER_FALLBACKS skipped reason=MULTIPLE_UNGROUPED_BOUNDARIES count=2" in separate, separate.joinToString("\n"))
     }
 
-    @Test fun unverifiedTimingGridIsReturnedOnlyOnRequestAndAfterEveryVerifiedRoute() {
+    @Test fun aGridWithPoorTimingIsProposedAfterEveryOtherMethodAndNeverForACrop() {
         val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
         // The bend defeats periodicity, which would otherwise verify the grid without its timing pattern.
         val damaged = render(5, q, timingFlip = 3, bend = .7)
-        assertNull(InitialGridEstimator.estimate(damaged, listOf(q)), "Without the request the gate is unchanged")
+        assertNull(InitialGridEstimator.estimate(damaged, listOf(q)), "A crop does not use proposals")
         val stages = mutableListOf<String>()
-        val unverified = assertNotNull(InitialGridEstimator.estimate(damaged, listOf(q),
-            trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, unverifiedFallback = true))
-        assertEquals(5, unverified.version)
-        val timing = assertNotNull(unverified.unverifiedTimingMismatch)
+        val proposal = assertNotNull(InitialGridEstimator.estimate(damaged, listOf(q),
+            trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, order = GridSearchOrder.OUTLINES_LAST))
+        assertEquals(5, proposal.version)
+        val timing = assertNotNull(proposal.timingMismatch)
         assertTrue(timing > .2 && timing <= .35, "timing=$timing")
-        assertTrue(unverified.autoAssignedFinders.isEmpty(), "An unverified grid never assigns Finder roles")
-        assertEquals(FinderPolarity.UNKNOWN, unverified.confirmedPolarity)
+        assertTrue(proposal.autoAssignedFinders.isEmpty(), "A proposal never assigns Finder roles")
+        assertEquals(FinderPolarity.UNKNOWN, proposal.confirmedPolarity)
         val pitch = (326.0 - 30.0) / 37
         // Corners are unaffected by the bend.
-        unverified.moduleCenterQuad.asList().zip(q.asList()).forEach { (center, corner) ->
+        proposal.moduleCenterQuad.asList().zip(q.asList()).forEach { (center, corner) ->
             assertTrue(center.distanceTo(corner) < pitch, "$center is not the module center near $corner")
         }
-        assertTrue(stages.any { it.startsWith("UNVERIFIED_GRID accepted source=ZXING_CPP version=5 timing=") },
+        assertTrue(stages.any { it.startsWith("GRID_PROPOSAL accepted source=ZXING_CPP version=5 timing=") },
             stages.joinToString("\n"))
-        // A verified grid always wins, and a timing pattern near chance is never offered.
+        // A measured grid always wins, and a timing pattern near chance is never proposed.
         assertEquals(InitialGridEstimator.estimate(render(5, q), listOf(q)),
-            InitialGridEstimator.estimate(render(5, q), listOf(q), unverifiedFallback = true))
-        assertNull(InitialGridEstimator.estimate(render(5, q, timingFlip = 2, bend = .7), listOf(q), unverifiedFallback = true))
-        // Three-Finder hypotheses offer unverified grids too, still last among the routes.
+            InitialGridEstimator.estimate(render(5, q), listOf(q), order = GridSearchOrder.OUTLINES_LAST))
+        assertNull(InitialGridEstimator.estimate(render(5, q, timingFlip = 2, bend = .7), listOf(q), order = GridSearchOrder.OUTLINES_LAST))
+        // Three-Finder hypotheses propose grids too, still last among the methods.
         val threeFinder = render(3, q, timingFlip = 3, bend = .9)
         assertNull(InitialGridEstimator.estimate(threeFinder, listOf(q)))
-        val fromFinders = assertNotNull(InitialGridEstimator.estimate(threeFinder, listOf(q), unverifiedFallback = true))
+        val fromFinders = assertNotNull(InitialGridEstimator.estimate(threeFinder, listOf(q), order = GridSearchOrder.OUTLINES_LAST))
         assertEquals(InitialGridSource.THREE_FINDER to 3, fromFinders.source to fromFinders.version)
-        assertNotNull(fromFinders.unverifiedTimingMismatch)
+        assertNotNull(fromFinders.timingMismatch)
     }
 
-    @Test fun separateDetectionsNeverFallBackToAnUnverifiedGrid() {
+    @Test fun separateDetectionsNeverFallBackToAProposal() {
         val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
         val single = render(5, q, timingFlip = 3, bend = .7)
         // Two equally damaged symbols side by side: either one could be offered first.
@@ -642,19 +641,19 @@ class InitialGridEstimatorTest {
         for (boundaries in listOf(listOf(q, right), listOf(right, q))) {
             val stages = mutableListOf<String>()
             assertNull(InitialGridEstimator.estimate(pair, boundaries,
-                trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, unverifiedFallback = true))
-            assertTrue(stages.any { it.startsWith("UNVERIFIED_GRID none reason=MULTIPLE_UNGROUPED_BOUNDARIES count=2 offers=2") },
+                trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, order = GridSearchOrder.OUTLINES_LAST))
+            assertTrue(stages.any { it.startsWith("GRID_PROPOSAL none reason=MULTIPLE_UNGROUPED_BOUNDARIES count=2 offers=2") },
                 stages.joinToString("\n"))
         }
     }
 
-    @Test fun differentUnverifiedGridsWithCloseScoresAreAmbiguous() {
+    @Test fun differentProposalsWithCloseScoresAreAmbiguous() {
         val q = ImageQuad(PointD(30.0, 30.0), PointD(326.0, 30.0), PointD(326.0, 326.0), PointD(30.0, 326.0))
         fun grid(version: Int, shift: Double = 0.0) = InitialGridEstimate(version,
             q.asList().map { PointD(it.x + shift, it.y) }.let { ImageQuad(it[0], it[1], it[2], it[3]) },
-            InitialGridSource.ZXING_CPP, unverifiedTimingMismatch = .3)
+            InitialGridSource.ZXING_CPP, timingMismatch = .3)
         fun resolve(vararg offers: Pair<InitialGridEstimate, Double>) =
-            UnverifiedGrids().apply { offers.forEach { (e, score) -> offer(e, score) } }.resolve()
+            GridProposals().apply { offers.forEach { (e, score) -> offer(e, score) } }.resolve()
         val pitch = 296.0 / 36
         // A different version or a shift of a whole module within the margin leaves no usable grid.
         for (rival in listOf(grid(4), grid(5, pitch))) {
@@ -796,18 +795,18 @@ class InitialGridEstimatorTest {
             val (image, quad) = labelledSymbol(rotations)
             val expected = assertNotNull(InitialGridEstimator.estimate(image, emptyList()), "rotations=$rotations")
             val stages = mutableListOf<String>()
-            val result = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true,
+            val result = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), order = GridSearchOrder.OUTLINES_LAST,
                 trace = GridEstimationTrace { stage, _ -> stages += stage },
                 detectNormalized = { _, _ -> error("Existing verified Finders must win before adjusted detection") }))
             assertEquals(expected, result)
-            val quick = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true,
+            val quick = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), order = GridSearchOrder.QUICK_REPAIR,
                 tripletExpired = { false }, detectNormalized = { _, _ -> error("Original triplet must win on import") }))
             assertEquals(expected, quick.copy(moduleCenterQuad = expected.moduleCenterQuad))
             assertTrue(quick.moduleCenterQuad.asList().zip(expected.moduleCenterQuad.asList()).all { (a, b) ->
                 a.distanceTo(b) < 1e-6
             })
             var adjusted = false
-            InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true,
+            InitialGridEstimator.estimate(image, emptyList(), order = GridSearchOrder.QUICK_REPAIR,
                 tripletExpired = { true }, detectNormalized = { _, _ ->
                     adjusted = true
                     GridBoundaries(emptyList(), GridDetectionBackend.UNKNOWN)
@@ -904,25 +903,24 @@ class InitialGridEstimatorTest {
     }
 
 
-    @Test fun affineAndCornerFittedOffersOfOneHypothesisDoNotMakeTheUnverifiedGridAmbiguous() {
+    @Test fun affineAndCornerFittedOffersOfOneHypothesisDoNotMakeTheProposalAmbiguous() {
         // Mild perspective with a damaged timing pattern: both boundaries of the same Finder triplet are
-        // unverified offers of one grid, a fraction of a module apart, with nearly equal scores.
+        // proposals of one grid, a fraction of a module apart, with nearly equal scores.
         val q = ImageQuad(PointD(50.0, 40.0), PointD(350.0, 50.0), PointD(340.0, 350.0), PointD(60.0, 340.0))
         for ((version, flip) in listOf(2 to 3, 2 to 4, 2 to 5, 5 to 3)) {
             val stages = mutableListOf<String>()
             val result = assertNotNull(InitialGridEstimator.estimate(render(version, q, timingFlip = flip), emptyList(),
-                trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, unverifiedFallback = true),
+                trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }, order = GridSearchOrder.OUTLINES_LAST),
                 "version $version flip $flip\n" + stages.joinToString("\n"))
             assertEquals(version, result.version)
-            assertEquals(GridValidation.UNVERIFIED, result.validation)
             assertTrue(stages.none { "AMBIGUOUS" in it }, stages.joinToString("\n"))
         }
     }
 
     @Test fun quickImportEarlyFallbackPrefersTheLocalContrastProposalOverAPartialRing() {
         val quad = ImageQuad(PointD(10.0, 10.0), PointD(90.0, 10.0), PointD(90.0, 90.0), PointD(10.0, 90.0))
-        val local = InitialGridEstimate(2, quad, InitialGridSource.LOCAL_CONTRAST, validation = GridValidation.UNVERIFIED)
-        val partial = InitialGridEstimate(2, quad, InitialGridSource.PARTIAL_FINDER, validation = GridValidation.UNVERIFIED)
+        val local = InitialGridEstimate(2, quad, InitialGridSource.LOCAL_CONTRAST)
+        val partial = InitialGridEstimate(2, quad, InitialGridSource.PARTIAL_FINDER)
         assertEquals(local, InitialGridEstimator.probingFallback(local, partial))
         assertEquals(partial, InitialGridEstimator.probingFallback(null, partial))
         // Without a partial ring the early routes do not end; the full search and final selection decide.
@@ -939,8 +937,61 @@ class InitialGridEstimatorTest {
         assertNull(InitialGridEstimator.estimate(image, emptyList(), trace = GridEstimationTrace { stage, detail -> stages += "$stage $detail" }),
             stages.joinToString("\n"))
         assertTrue(stages.any { it.startsWith("THREE_FINDER_CHECK") && "SEPARATOR=" in it }, stages.joinToString("\n"))
-        val unverified = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true))
-        assertEquals(3, unverified.version)
-        assertEquals(GridValidation.UNVERIFIED, unverified.validation)
+        val proposal = assertNotNull(InitialGridEstimator.estimate(image, emptyList(), order = GridSearchOrder.OUTLINES_LAST))
+        assertEquals(3, proposal.version)
+    }
+
+    @Test fun sharedResultsNeverChangeTheGridOfAnotherOrder() {
+        val q = ImageQuad(PointD(50.0, 40.0), PointD(350.0, 50.0), PointD(340.0, 350.0), PointD(60.0, 340.0))
+        val covered = labelledSymbol(1)
+        val cases = listOf(render(3, q) to emptyList(), render(3, q, timingFlip = 4) to emptyList(), render(5, q, timingFlip = 3) to listOf(q),
+            render(2, q, finders = false) to emptyList(), covered.first to emptyList(), covered.first to listOf(covered.second),
+            LumaImage(400, 400, IntArray(160_000) { 225 }) to emptyList())
+        for ((index, case) in cases.withIndex()) {
+            val (image, boundaries) = case
+            var detections = 0
+            val detect = { _: LumaImage, _: RecoveryCancellation ->
+                detections++; GridBoundaries(emptyList(), GridDetectionBackend.ZXING_JAVA) }
+            for (stopAfter in listOf(null, 1, 30, 1000)) {
+                val steps = GridEstimationSteps()
+                // Quick repair may finish, run out of time, or find that its check of the original Finders takes too long.
+                var checks = 0
+                val limit = stopAfter?.let { RecoveryCancellation { ++checks > it } } ?: RecoveryCancellation.NONE
+                val quick = try {
+                    InitialGridEstimator.estimate(image, boundaries, limit, order = GridSearchOrder.QUICK_REPAIR,
+                        tripletExpired = { index % 2 == 0 }, steps = steps, detectNormalized = detect)
+                } catch (_: RecoveryCancelledException) { null }
+                if (stopAfter == null) assertEquals(InitialGridEstimator.estimate(image, boundaries, order = GridSearchOrder.QUICK_REPAIR,
+                    tripletExpired = { index % 2 == 0 }, detectNormalized = detect), quick, "case=$index")
+                for (order in listOf(GridSearchOrder.OUTLINES_FIRST, GridSearchOrder.OUTLINES_LAST, GridSearchOrder.CROP)) {
+                    val label = "case=$index order=$order stopAfter=$stopAfter"
+                    val fresh = InitialGridEstimator.estimate(image, boundaries, order = order, detectNormalized = detect)
+                    assertEquals(fresh, InitialGridEstimator.estimate(image, boundaries, order = order, steps = steps, detectNormalized = detect), label)
+                    // Repeating an estimate asks the detector nothing new.
+                    detections = 0
+                    assertEquals(fresh, InitialGridEstimator.estimate(image, boundaries, order = order, steps = steps, detectNormalized = detect), label)
+                    assertEquals(0, detections, label)
+                }
+            }
+        }
+    }
+
+    @Test fun anInterruptedSearchKeepsThePolarityWhosePeriodicityIsKnown() {
+        // Uniform pixels have no window of their own; a symbol without Finders is searched in one.
+        val q = ImageQuad(PointD(50.0, 40.0), PointD(350.0, 50.0), PointD(340.0, 350.0), PointD(60.0, 340.0))
+        for (image in listOf(LumaImage(400, 400, IntArray(160_000) { 225 }), render(2, q, finders = false))) {
+            val steps = GridEstimationSteps()
+            var stopped = false
+            assertFailsWith<RecoveryCancelledException> {
+                InitialGridEstimator.estimate(image, emptyList(), RecoveryCancellation { stopped }, steps = steps,
+                    trace = GridEstimationTrace { stage, detail -> if (stage == "INVERTED_PERIODICITY" && detail == "START") stopped = true })
+            }
+            val events = mutableListOf<String>()
+            val resumed = InitialGridEstimator.estimate(image, emptyList(), steps = steps,
+                trace = GridEstimationTrace { stage, detail -> events += "$stage $detail" })
+            assertEquals(InitialGridEstimator.estimate(image, emptyList()), resumed)
+            val periodicity = events.filter { "_PERIODICITY" in it && "durationMs" !in it }
+            assertEquals(listOf("REUSED step=NORMAL_PERIODICITY", "INVERTED_PERIODICITY START"), periodicity.take(2), events.joinToString("\n"))
+        }
     }
 }

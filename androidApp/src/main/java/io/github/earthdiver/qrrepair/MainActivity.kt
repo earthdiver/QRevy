@@ -56,6 +56,7 @@ import io.github.earthdiver.qrrepair.core.Coord
 import io.github.earthdiver.qrrepair.core.FinderRole
 import io.github.earthdiver.qrrepair.core.ImageQuad
 import io.github.earthdiver.qrrepair.core.FormatSolver
+import io.github.earthdiver.qrrepair.core.GridEstimationMemory
 import io.github.earthdiver.qrrepair.core.GridGeometry
 import io.github.earthdiver.qrrepair.core.GeometryModel
 import io.github.earthdiver.qrrepair.core.MatrixSampler
@@ -155,6 +156,8 @@ class MainActivity : Activity() {
     private var inputProgressDialog: AlertDialog? = null
     private var inputProgressGeneration: Int? = null
     private var pendingInitialAnalysis: Pair<BitmapUtils.Prepared, InitialImageAnalysis>? = null
+    /** Computations of grid estimation on the current image that later estimates need not repeat. */
+    private var gridMemory = GridEstimationMemory()
     private var automaticDiagnostic: AutomaticRepairDiagnosticSession? = null
     private val automaticDiagnosticsEnabled: Boolean
         get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -261,6 +264,7 @@ class MainActivity : Activity() {
             if (field !== value) {
                 savedCorrectionPreview = null
                 pendingInitialAnalysis = null
+                gridMemory = GridEstimationMemory()
                 automaticDiagnostic = null
                 closePreprocessEditor()
             }
@@ -1940,6 +1944,11 @@ class MainActivity : Activity() {
     }
 
     private fun configureNextResultAction() {
+        // The advice names cells of the grid that was tried. Detailed repair of an image replaces quick repair's grid.
+        if (recoveryState.quickAutomatic && preprocessSettings.photographicSource) {
+            guideText.visibility = View.GONE
+            return
+        }
         arrangeResultGuide(beforeImage = true)
         val blocker = recoveryState.searchDiagnostic?.takeIf { it.coverageComplete }?.inputBlocker
         val settings = blocker in setOf(RecoveryInputBlocker.FORMAT_LIMIT, RecoveryInputBlocker.FORMAT_SELECTION)
@@ -2214,7 +2223,8 @@ class MainActivity : Activity() {
             immediateResultShown = false
             prepared = p
             analysisPrepared = adjusted
-            pendingInitialAnalysis = if (result.initialization.initialized) null else p to result.initialization
+            pendingInitialAnalysis = p to result.initialization
+            gridMemory = result.memory
             savedCellEditState = null
             preprocessSettings = result.settings
             workspaceSession.beginNew(p.bitmap) { error ->
@@ -2244,13 +2254,15 @@ class MainActivity : Activity() {
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.PERIODICITY -> ui("周期推定", "periodicity")
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.TWO_FINDER -> ui("2つのFinderから推定", "two-Finder estimate")
                                 io.github.earthdiver.qrrepair.core.InitialGridSource.THREE_FINDER -> ui("3つのFinderから推定", "three-Finder estimate")
+                                io.github.earthdiver.qrrepair.core.InitialGridSource.FINDER_OUTLINE -> ui("Finderの輪郭から推定", "Finder-outline estimate")
                             }
                             (if (result.automaticResult?.reducedGrid != null) ui("; 50%の縮小コピーで修復", "; Repaired from a 50% copy") else "") +
                             (if (contrastGrid != null) ui("; 局所コントラスト補正後に再修復", "; Retried with local contrast") else "") +
                             ui("; 格子推定: $method / V${it.version}", "; Grid estimate: $method / V${it.version}") +
                                 if (it.autoAssignedFinders.isNotEmpty()) ui("; Finder位置・役割を自動設定", "; Finder positions and roles assigned automatically") else ""
                         } ?: ""),
-                    snapshot = RecoverySnapshot(null, null, null, -1, preprocessSettings),
+                    // Quick repair's grid is not a starting point for detailed repair.
+                    snapshot = RecoverySnapshot(null, null, null, -1, result.initialization.settings),
                 ),
             )
             persistSessionAsync()
@@ -2268,10 +2280,8 @@ class MainActivity : Activity() {
             } else {
                 val automatic = result.automaticResult
                 automatic?.let {
-                    automaticDiagnostic = AutomaticRepairDiagnosticSession(adjusted.luma, result.automaticSettings, it.diagnosticReport.orEmpty(),
-                        result.initialization.boundaries,
-                        boundaryDetectionComplete = result.initialization.boundaryDetectionComplete,
-                        boundaryBackend = result.initialization.boundaryBackend)
+                    automaticDiagnostic = AutomaticRepairDiagnosticSession(adjusted.luma, result.settings, it.diagnosticReport.orEmpty(),
+                        result.quickBoundaries, memory = result.memory)
                 }
                 if (automatic != null) retainAutomaticResult(automatic)
                 if (automatic != null && !stop.get()) showAutomaticResult(automatic)
@@ -2312,6 +2322,8 @@ class MainActivity : Activity() {
             // candidates available for inspection even when the automatic trial is unresolved.
             val displayIndex = recovery.entries.indexOfFirst { it.candidate.identity() == selected }.coerceAtLeast(0)
             // Detailed repair starts from the conditions of a selected result, and from its grid and reading for images.
+            // Without a selection, it makes its own estimate when it opens.
+            if (result.selected != null) pendingInitialAnalysis = null
             preprocessSettings.withSelectedReading(result).let {
                 if (it != preprocessSettings) { preprocessSettings = it; savedCellEditState = null }
             }
@@ -2390,11 +2402,10 @@ class MainActivity : Activity() {
                 if (isDestroyed || token != workGeneration.get() || prepared !== inputSource || automaticDiagnostic !== session)
                     return@runOnUiThread
                 val extension = extended.getOrNull()
-                val extensionSettings = extension?.settings?.forDetailedEditor()
+                val extensionSettings = extension?.settings
                 if (extensionSettings != null && preprocessSettings != extensionSettings) {
                     preprocessSettings = extensionSettings
                     savedCellEditState = null
-                    pendingInitialAnalysis = null
                     recordPreprocessHistory(preprocessSettings, ui("延長時の格子推定", "Grid estimated during extended repair"))
                     persistSessionAsync()
                 }
@@ -2644,15 +2655,19 @@ class MainActivity : Activity() {
             statusText.text = ui("先に画像を選択してください。", "Select an image first.")
             return
         }
-        if (pendingInitialAnalysis == null && immediateResultShown && preprocessSettings.photographicSource &&
-            preprocessSettings.manualQuad == null) {
-            val adjusted = analysisPrepared ?: source
-            pendingInitialAnalysis = source to directReadInitialAnalysis(source, adjusted, preprocessSettings)
-        }
+        // An estimate that found nothing is not repeated for the same settings.
+        val estimated = pendingInitialAnalysis?.second?.takeIf { it.initialized && it.settings == preprocessSettings }
+        val awaitsGrid = if (immediateResultShown) preprocessSettings.photographicSource && preprocessSettings.manualQuad == null
+            else sessionHistory.awaitsDetailedGrid()
+        if (restoredDraft == null && pendingInitialAnalysis?.second?.initialized != false && estimated == null && awaitsGrid)
+            pendingInitialAnalysis = source to detailedInitialAnalysis(source, analysisPrepared ?: source, preprocessSettings, gridMemory)
         pendingInitialAnalysis?.takeIf { it.first === source && !it.second.initialized }?.let { (_, initialization) ->
-            val token = beginInputImport(ui("処理中", "Processing"))
+            val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+            val token = beginInputImport(ui("処理中", "Processing"), onStop = { stop.set(true) })
             executor.execute {
-                initialization.initialize(RecoveryCancellation { token != workGeneration.get() || Thread.currentThread().isInterrupted })
+                initialization.initialize(RecoveryCancellation {
+                    stop.get() || token != workGeneration.get() || Thread.currentThread().isInterrupted
+                })
                 runOnUiThread {
                     if (token != workGeneration.get() || isDestroyed) return@runOnUiThread
                     finishInputImport(token)
@@ -2675,6 +2690,7 @@ class MainActivity : Activity() {
             savedCellEditState = savedCellEditState,
             restoredDraft = restoredDraft,
             savedCorrection = savedCorrectionPreview,
+            gridMemory = gridMemory,
             executor = executor,
             finderSearchGeneration = finderSearchGeneration,
             recoveryEngine = recoveryEngine,

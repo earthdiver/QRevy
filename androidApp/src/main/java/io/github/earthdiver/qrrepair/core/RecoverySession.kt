@@ -144,6 +144,24 @@ class RecoverySessionHistory(private val maxEntries: Int = 40) {
         return removed
     }
 
+    /**
+     * Whether the active entry has no grid of detailed repair yet: the image was only imported, or quick
+     * repair ended without a selected result and its grid serves only to repeat the attempt. Opening
+     * detailed repair records its settings, so an attempt that follows them is not quick repair's. A
+     * selected result assigns the orientation without measured Finders. Without the import, older entries
+     * were dropped, possibly those settings too.
+     */
+    fun awaitsDetailedGrid(): Boolean {
+        val settings = current?.snapshot?.preprocessSettings?.takeIf { it.photographicSource } ?: return false
+        val before = items.subList(0, cursor + 1).map { it.kind }
+        return when {
+            before.first() != HistoryEventKind.IMPORT -> false
+            before.any { it != HistoryEventKind.IMPORT && it != HistoryEventKind.AUTO_RECOVERY && it != HistoryEventKind.CANDIDATE } -> false
+            before.last() == HistoryEventKind.IMPORT -> settings.manualQuad == null
+            else -> !(settings.logicalGridAssigned && settings.manualFinders.isEmpty())
+        }
+    }
+
     fun undo(): RecoveryHistoryEntry? {
         if (!canUndo) return null
         cursor--

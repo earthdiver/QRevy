@@ -59,7 +59,8 @@ for(const language of ['ja','en'])test(`the Finder outline option below grid det
  const before=await page.evaluate(()=>(window.detections||[]).length);
  await button.click();await expect.poll(()=>page.evaluate(()=>window.detections.length)).toBe(before+1);await expect(page.locator('#recover')).toBeEnabled();
  await option.uncheck();await button.click();await expect.poll(()=>page.evaluate(()=>window.detections.length)).toBe(before+2);await expect(page.locator('#recover')).toBeEnabled();
- expect(await page.evaluate(()=>window.detections.slice(-2))).toEqual([true,false]);expect(await page.evaluate(()=>window.detections.slice(0,-2).some(Boolean))).toBe(false);
+ // The estimate that opened detailed repair always prefers outlines.
+ expect(await page.evaluate(()=>window.detections)).toEqual([true,true,false]);
 });
 
 for(const language of ['ja','en'])test(`basic settings order and mobile controls in ${language}`,async({page},info)=>{

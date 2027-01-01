@@ -8,6 +8,7 @@ import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -80,7 +81,6 @@ class ContourGridSearchTest {
             val pitch = 7.0; val scene = scene(version, pitch, bend, inverted = inverted, turns = turns)
             val grid = assertNotNull(find(scene.image), label)
             assertEquals(version, grid.version, label)
-            assertEquals(GridValidation.UNVERIFIED, grid.validation, label)
             assertEquals(if (inverted) FinderPolarity.INVERTED else FinderPolarity.NORMAL, grid.confirmedPolarity, label)
             val far = 13.0 + 4 * version
             for ((role, x, y) in listOf(Triple(FinderRole.TOP_LEFT, 3.0, 3.0), Triple(FinderRole.TOP_RIGHT, far, 3.0), Triple(FinderRole.BOTTOM_LEFT, 3.0, far)))
@@ -144,15 +144,14 @@ class ContourGridSearchTest {
 
     @Test fun outlinesPrecedeOtherRoutesOnlyOnRequest() {
         val scene = scene(3, 6.0)
-        fun estimate(fallback: Boolean, first: Boolean) = InitialGridEstimator.estimate(scene.image, emptyList(),
-            unverifiedFallback = fallback, outlinesFirst = first)
-        val ordinary = assertNotNull(estimate(fallback = true, first = false))
-        assertTrue(!ordinary.isUnverified, "The flat symbol is verified by another route")
-        val outlines = assertNotNull(estimate(fallback = true, first = true))
-        assertTrue(outlines.isUnverified)
+        fun estimate(order: GridSearchOrder) = InitialGridEstimator.estimate(scene.image, emptyList(), order = order)
+        val ordinary = assertNotNull(estimate(GridSearchOrder.OUTLINES_LAST))
+        val outlines = assertNotNull(estimate(GridSearchOrder.OUTLINES_FIRST))
+        assertEquals(find(scene.image), outlines)
+        assertNotEquals(ordinary, outlines, "Another method finds the flat symbol first")
         assertEquals(ordinary.version, outlines.version)
         assertTrue(ordinary.moduleCenterQuad.asList().zip(outlines.moduleCenterQuad.asList()).all { (a, b) -> a.distanceTo(b) < 3 })
-        assertEquals(ordinary, estimate(fallback = false, first = true), "Unverified grids need the caller's consent")
+        assertEquals(ordinary, estimate(GridSearchOrder.CROP), "A crop frame does without the outlines")
     }
 
     @Test fun cancellationStopsTheSearch() {
@@ -272,9 +271,9 @@ class ContourGridSearchTest {
     }
 
     @Test fun imagesTooSmallForASymbolGiveNoGrid() {
-        for ((w, h) in listOf(1 to 1, 1 to 100, 100 to 1, 2 to 100, 20 to 200)) for (first in listOf(false, true)) {
+        for ((w, h) in listOf(1 to 1, 1 to 100, 100 to 1, 2 to 100, 20 to 200)) for (order in GridSearchOrder.entries) {
             val image = LumaImage(w, h, IntArray(w * h) { 128 })
-            assertNull(InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true, outlinesFirst = first), "$w x $h")
+            assertNull(InitialGridEstimator.estimate(image, emptyList(), order = order), "$w x $h")
         }
         val scene = scene(3, 6.0)
         assertNull(ContourGridSearch(LumaImage(1, 100, IntArray(100) { 128 }), false) { false }.finderCorners(base(3, 6.0, quad(scene, 3))))
@@ -300,16 +299,15 @@ class ContourGridSearchTest {
             val x = i % (2 * scene.image.width); if (x < scene.image.width) scene.image.luma(x, i / (2 * scene.image.width)) else 225 })
         val elsewhere = scene.image.width.toDouble().let { ImageQuad(PointD(it + 40, 40.0), PointD(it + 180, 40.0), PointD(it + 180, 180.0), PointD(it + 40, 180.0)) }
         // In the unbounded search without the preference, another method finds this grid first.
-        for ((first, bounded) in listOf(true to false, true to true, false to true)) {
+        for (order in listOf(GridSearchOrder.OUTLINES_FIRST, GridSearchOrder.QUICK_REPAIR)) {
             fun estimate(boundaries: List<ImageQuad>): Pair<InitialGridEstimate?, List<String>> {
                 val rejected = mutableListOf<String>()
-                val grid = InitialGridEstimator.estimate(image, emptyList(), unverifiedFallback = true, outlinesFirst = first,
-                    tripletExpired = if (bounded) ({ false }) else null,
+                val grid = InitialGridEstimator.estimate(image, emptyList(), order = order, tripletExpired = { false },
                     trace = { stage, detail -> if (stage == "CONTOUR_GRID" && "ADJUSTED" in detail) rejected += detail }) { _, _ ->
                     GridBoundaries(boundaries, GridDetectionBackend.entries.first()) }
                 return grid to rejected
             }
-            val label = "first=$first bounded=$bounded"
+            val label = "$order"
             val (grid, none) = estimate(emptyList())
             assertEquals(3, grid?.version, label); assertEquals(FinderPolarity.NORMAL, grid?.confirmedPolarity, label); assertTrue(none.isEmpty(), label)
             val (other, rejected) = estimate(listOf(quad(scene, 3), elsewhere))

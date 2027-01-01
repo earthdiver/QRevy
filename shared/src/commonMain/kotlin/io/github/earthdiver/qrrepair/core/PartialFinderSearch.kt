@@ -245,7 +245,6 @@ internal class PartialFinderSearch(image: LumaImage, private val cancellation: R
         val quad = fit?.let { align(it) }
         trace?.record("PARTIAL_FINDER_CHECK", "rings=${rings.size} version=${fit?.version} accepted=${quad != null}")
         return if (fit == null || quad == null) null else InitialGridEstimate(fit.version, quad,
-            InitialGridSource.PARTIAL_FINDER, validation = GridValidation.UNVERIFIED,
-            backend = GridDetectionBackend.INTERNAL)
+            InitialGridSource.PARTIAL_FINDER, backend = GridDetectionBackend.INTERNAL)
     }
 }

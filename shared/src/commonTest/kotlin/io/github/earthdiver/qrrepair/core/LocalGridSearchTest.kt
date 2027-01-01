@@ -36,7 +36,6 @@ class LocalGridSearchTest {
         val grid = assertNotNull(PartialFinderSearch(input, RecoveryCancellation.NONE).estimate(null))
         assertEquals(4, grid.version)
         assertEquals(InitialGridSource.PARTIAL_FINDER, grid.source)
-        assertEquals(GridValidation.UNVERIFIED, grid.validation)
         assertEquals(GridDetectionBackend.INTERNAL, grid.backend)
         assertTrue(grid.moduleCenterQuad.topLeft.distanceTo(PointD(35.5, 35.5)) < 4)
         assertTrue(grid.autoAssignedFinders.isEmpty())
@@ -44,16 +43,14 @@ class LocalGridSearchTest {
         assertNull(PartialFinderSearch(image(false), RecoveryCancellation.NONE).estimate(null))
     }
 
-    @Test fun partialProposalRequiresOptInAndKeepsItsOrigin() {
+    @Test fun aCropNeverUsesAPartialProposal() {
         val input = image()
-        val strict = InitialGridEstimator.estimate(input, emptyList(), unverifiedFallback = false)
-        val editable = InitialGridEstimator.estimate(input, emptyList(), unverifiedFallback = true)
+        val strict = InitialGridEstimator.estimate(input, emptyList(), order = GridSearchOrder.CROP)
+        val editable = InitialGridEstimator.estimate(input, emptyList(), order = GridSearchOrder.OUTLINES_LAST)
         if (strict != null) {
-            assertFalse(strict.isUnverified)
             assertEquals(strict, editable)
         } else {
             assertEquals(InitialGridSource.PARTIAL_FINDER, assertNotNull(editable).source)
-            assertTrue(editable.isUnverified)
         }
     }
 
@@ -73,7 +70,7 @@ class LocalGridSearchTest {
             // Periodicity can propose a grid on regular textures; partial matching must not add
             // a detection or promote that existing geometry merely because proposals are allowed.
             assertEquals(InitialGridEstimator.estimate(input, emptyList()),
-                InitialGridEstimator.estimate(input, emptyList(), unverifiedFallback = true), "texture=$index")
+                InitialGridEstimator.estimate(input, emptyList(), order = GridSearchOrder.OUTLINES_LAST), "texture=$index")
         }
     }
 
@@ -96,7 +93,8 @@ class LocalGridSearchTest {
     @Test fun cancellationDuringNormalizationNeverStartsTheDetector() {
         var checks = 0
         assertFailsWith<RecoveryCancelledException> {
-            LocalGridSearch.estimate(image(), RecoveryCancellation { ++checks >= 8 }, null) { _, _ -> error("expired budget") }
+            LocalGridSearch.estimate(image(), RecoveryCancellation { ++checks >= 8 }, null) { _, adjusted ->
+                adjusted.value; error("expired budget") }
         }
         assertEquals(8, checks)
     }
@@ -106,11 +104,10 @@ class LocalGridSearchTest {
         for (backend in listOf(GridDetectionBackend.ZXING_CPP, GridDetectionBackend.ZXING_JAVA)) {
             val result = assertNotNull(LocalGridSearch.estimate(image(), RecoveryCancellation.NONE, null) { _, _ ->
                 GridBoundaries(listOf(q), backend)
-            })
+            }.grid)
             assertEquals(InitialGridSource.LOCAL_CONTRAST, result.source)
             assertEquals(backend, result.backend)
             assertTrue(result.preprocessing != GridPreprocessing.ORIGINAL)
-            assertEquals(GridValidation.VERIFIED, result.validation)
             assertTrue(result.autoAssignedFinders.isEmpty())
         }
     }
@@ -119,14 +116,13 @@ class LocalGridSearchTest {
         val input = image()
         val q = ImageQuad(PointD(32.0,32.0), PointD(296.0,32.0), PointD(296.0,296.0), PointD(32.0,296.0))
         var calls = 0
-        var multiple = false
-        assertNull(LocalGridSearch.estimate(input, RecoveryCancellation.NONE, null,
-            onBoundaries = { if (it.size > 1) multiple = true }) { _, _ ->
+        val outcome = LocalGridSearch.estimate(input, RecoveryCancellation.NONE, null) { _, _ ->
             calls++
             GridBoundaries(listOf(q, q), GridDetectionBackend.ZXING_JAVA)
-        })
+        }
+        assertNull(outcome.grid)
         assertEquals(1, calls)
-        assertTrue(multiple)
+        assertEquals(listOf(listOf(q, q)), outcome.boundaries)
         assertFailsWith<RecoveryCancelledException> {
             LocalGridSearch.estimate(input, RecoveryCancellation { true }, null) { _, _ -> error("cancelled") }
         }

@@ -1,4 +1,4 @@
-import {changeRecoverySetting,clickWorkspaceAction,continueAfterOrdinaryReading,runRecovery,selectFinderRole,setAutomaticRepair} from './input-helpers.js';
+import {changeRecoverySetting,clickWorkspaceAction,continueAfterOrdinaryReading,openAppMenu,runRecovery,selectFinderRole,setAutomaticRepair} from './input-helpers.js';
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
@@ -87,11 +87,11 @@ async function observeRequests(page){
     window.recoveryRequests=[];
     const OriginalWorker=window.Worker;
     window.Worker=class extends OriginalWorker{
-      postMessage(data,...rest){const r=data.request;if(r)window.recoveryRequests.push({action:r.action,settings:structuredClone(r.settings),matrix:structuredClone(r.matrix),automaticScanAssumption:r.automaticScanAssumption,automaticScanListExtension:r.automaticScanListExtension,timeLimitMillis:r.timeLimitMillis,unlimited:r.unlimited,unverifiedGrid:r.unverifiedGrid});return super.postMessage(data,...rest);}
+      postMessage(data,...rest){const r=data.request;if(r)window.recoveryRequests.push({action:r.action,settings:structuredClone(r.settings),matrix:structuredClone(r.matrix),automaticScanAssumption:r.automaticScanAssumption,automaticScanListExtension:r.automaticScanListExtension,timeLimitMillis:r.timeLimitMillis,unlimited:r.unlimited,outlinesFirst:r.outlinesFirst});return super.postMessage(data,...rest);}
     };
   });
 }
-async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',extension=2,holdUntilStopped=false,unverifiedInitialGrid=false,correctedRetryTimedOut=false}={}){
+async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',extension=2,holdUntilStopped=false,correctedRetryTimedOut=false}={}){
   // Preserve real engine candidates; control completion to exercise otherwise
   // machine-speed-dependent timeout and retained-candidate UI paths.
   await page.route('**/worker.js',route=>route.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`
@@ -104,7 +104,7 @@ async function controlledAutomatic(page,{failureReason=null,assumption='UTF8',ex
         const n=r.matrix.text.split('\\n').length,last=35.5+(n-1)*8,quad=[35.5,35.5,last,35.5,last,last,35.5,last],settings={...r.settings,quad,assigned:true};
         result.candidates=result.candidates.map(c=>({...c,input:r.matrix,settings,quad,automaticScanAssumption:${JSON.stringify(assumption)},automaticScanListExtension:${extension},samplingInverted:false}));
         result.input=r.matrix;result.settings=settings;
-        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,unverifiedInitialGrid:${unverifiedInitialGrid},correctedRetryTimedOut:${correctedRetryTimedOut},nextRetry:r.unlimited?null:(${JSON.stringify(failureReason)}==='TIME_LIMIT'||${correctedRetryTimedOut})?(r.retry?'UNLIMITED':'EXTENDED'):null};
+        result.automatic={selectedIndex:${failureReason?'(-1)':'0'},failureReason:${JSON.stringify(failureReason)},report:'controlled automatic trial',timeLimitsEnabled:!r.unlimited,correctedRetryTimedOut:${correctedRetryTimedOut},nextRetry:r.unlimited?null:(${JSON.stringify(failureReason)}==='TIME_LIMIT'||${correctedRetryTimedOut})?(r.retry?'UNLIMITED':'EXTENDED'):null};
       }
       self.postMessage({id:data.id,result});
     };self.postMessage({ready:true});`}));
@@ -130,7 +130,6 @@ test('automatic timeout retries use the same input at twenty seconds then unlimi
   expect(requests).toHaveLength(3);expect(requests[0].timeLimitMillis).toBeUndefined();
   expect(requests[1].timeLimitMillis).toBe(20000);expect(requests[2].unlimited).toBe(true);
   expect(requests[1].matrix).toEqual(requests[0].matrix);expect(requests[2].matrix).toEqual(requests[0].matrix);
-  expect(requests.map(r=>r.unverifiedGrid)).toEqual([false,false,false]);
   expect({...requests[1].settings,quad:null}).toEqual(requests[0].settings);expect(requests[1].settings.quad).not.toBeNull();expect(requests[2].settings).toEqual(requests[1].settings);
   await page.locator('[data-tab="results"]').click();await expect(page.locator('#payload')).toHaveValue('Automatic history 0702933');
   await expect(page.locator('#automaticStatus')).toContainText(/制限時間|time limit/);
@@ -150,18 +149,6 @@ test('a timed-out corrected retry is followed by both retries',async({page})=>{
   await page.locator('#automaticRetry').click();await expect(page.locator('#automaticRetry')).toBeHidden();
   const requests=await page.evaluate(()=>window.recoveryRequests.filter(r=>r.action==='quickRecover'));
   expect(requests).toHaveLength(3);expect(requests[1].timeLimitMillis).toBe(20000);expect(requests[2].unlimited).toBe(true);
-});
-});
-
-test.describe(() => {
- // Request-routing fixtures must bypass the offline cache.
- test.use({serviceWorkers:'block'});
-test('retries that reuse an unverified initial grid keep reporting it as unverified',async({page})=>{
-  await observeRequests(page);await controlledAutomatic(page,{failureReason:'TIME_LIMIT',unverifiedInitialGrid:true});await ready(page);await automaticSample(page);
-  await page.locator('#automaticRetry').click();await expect(page.locator('#automaticRetry')).toContainText(/時間制限なし|without time limits/);
-  await page.locator('#automaticRetry').click();await expect(page.locator('#automaticRetry')).toBeHidden();
-  const requests=await page.evaluate(()=>window.recoveryRequests.filter(r=>r.action==='quickRecover'));
-  expect(requests.map(r=>r.unverifiedGrid)).toEqual([false,true,true]);
 });
 });
 
@@ -225,6 +212,32 @@ test('image imports run automatic repair and retain the image and selected conte
   await expect(page.locator('#executedSettings')).toContainText(/uniform|連続領域/i);
 });
 
+test('a failed quick repair leaves detailed repair its own estimate, made once in the same history entry',async({page})=>{
+  await observeRequests(page);await ready(page);
+  // A checkerboard has no Finders, so quick repair fails while detailed repair can still open.
+  const data=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=232;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,232,232);x.fillStyle='black';for(let j=0;j<21;j++)for(let i=0;i<21;i++)if((i+j)%2)x.fillRect(32+i*8,32+j*8,8,8);return c.toDataURL().split(',')[1];});
+  await page.locator('#imageFile').setInputFiles({name:'checkerboard.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
+  await page.locator('#cropApply').click();await expect(page.locator('#automaticDialog')).toBeVisible({timeout:60000});
+  const detects=()=>page.evaluate(()=>window.recoveryRequests.filter(r=>r.action==='detect').map(r=>r.outlinesFirst));
+  expect(await detects()).toEqual([]);
+  // The pending estimate survives closing the page before detailed repair opens.
+  await page.reload();await openAppMenu(page);await page.locator('#sessionsButton').click();await page.locator('#sessionList .session-item button').first().click();
+  await expect(page.locator('#sessionsDialog')).not.toBeVisible();await expect(page.locator('#progress')).toBeHidden();
+  // On a slow device quick repair can run out of time before it tries a grid. Without an attempt to show,
+  // the work reopens in the input editor, which estimates at once; otherwise the estimate still waits.
+  const reopened=(await savedWork(page)).session.history.at(-1),attempted=reopened.automaticScanAssumption!=null;
+  await expect(page.locator('body')).toHaveAttribute('data-active-tab',attempted?'results':'input');
+  expect(reopened.automatic.gridPending).toBe(attempted);expect(await detects()).toEqual(attempted?[]:[true]);
+  await page.locator('.steps [data-tab="input"]').click();
+  await expect(page.locator('body')).toHaveAttribute('data-active-tab','input');
+  await expect.poll(detects).toEqual([true]);
+  const saved=await savedWork(page),entry=saved.session.history[saved.session.cursor];
+  expect(saved.session.history).toHaveLength(1);expect(entry.automatic.gridPending).toBe(false);
+  expect(entry.settings.assigned&&!entry.settings.initialGrid).toBe(false);
+  for(const tab of ['edit','input'])await page.locator(`.steps [data-tab="${tab}"]`).click();
+  expect(await detects()).toEqual([true]);
+});
+
 test('failed automatic image repair leaves uniform regions OFF and a saved ON choice is restored',async({page})=>{
   await ready(page);
   const data=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=120;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,120,120);return c.toDataURL().split(',')[1];});
@@ -239,4 +252,21 @@ test('failed automatic image repair leaves uniform regions OFF and a saved ON ch
   await page.locator('#sessionFile').setInputFiles({name:'uniform-choice.qrpwa',mimeType:'application/json',buffer:enabled.bytes});
   await expect(page.locator('#uniformUnknown')).toBeChecked();
   const restored=await savedWork(page);expect(restored.session.history[restored.session.cursor].settings.uniformUnknown).toBe(true);
+});
+
+for(const input of ['upright','turned','settings'])test(`quick repair of text advises only what fits the editor: ${input}`,async({page})=>{
+  const {readFileSync}=await import('node:fs');
+  const rows=readFileSync('tests/fixtures/priority-before.txt','utf8').trim().split(/\s+/);
+  const erased=rows.map((row,y)=>[...row].map((c,x)=>x>8&&(x*7+y*5)%3<2?'?':c).join(''));
+  const turned=erased.map((_,y)=>erased.map((_,x)=>erased[erased.length-1-x][y]).join(''));
+  const text=input==='settings'?readFileSync('tests/fixtures/invalid-format.txt','utf8'):(input==='upright'?erased:turned).join('\n');
+  await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();
+  await page.locator('#textFile').setInputFiles({name:'quick.txt',mimeType:'text/plain',buffer:Buffer.from(text)});
+  await expect(page.locator('#automaticDialog')).toBeVisible({timeout:60000});await page.locator('#automaticClose').click();
+  await expect(page.locator('#resultCount')).toHaveText('0');
+  const guide=page.locator('#nextResultGuide');
+  if(input==='upright')await expect(guide).toContainText('セル (');
+  // Quick repair turned this matrix before reading it, so its cells have other positions in the editor.
+  else if(input==='turned')await expect(guide).toBeHidden();
+  else await expect(guide).toContainText('ECC・マスク');
 });

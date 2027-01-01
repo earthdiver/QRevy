@@ -15,39 +15,39 @@ object LocalGridSearch {
         return side >= 21 && max(image.width, image.height) <= side * 4 && image.pixels.size <= 8_000_000
     }
 
-    fun estimate(image: LumaImage, cancellation: RecoveryCancellation, trace: GridEstimationTrace?,
-        unverified: ((InitialGridEstimate) -> Unit)? = null,
-        onBoundaries: ((List<ImageQuad>) -> Unit)? = null,
-        detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): InitialGridEstimate? {
+    /** [boundaries] are those found on each adjusted copy; [proposal] is a grid whose timing fits poorly. */
+    class Outcome(val grid: InitialGridEstimate?, val proposal: InitialGridEstimate?, val boundaries: List<List<ImageQuad>>)
+
+    /** [detect] receives whether the copy is binary; it need not create the copy when its boundaries are known. */
+    fun estimate(image: LumaImage, cancellation: RecoveryCancellation, trace: GridEstimationTrace?, proposing: Boolean = false,
+        detect: (binary: Boolean, adjusted: Lazy<LumaImage>) -> GridBoundaries): Outcome {
         cancellation.check()
-        if (!supports(image)) return null
+        val found = mutableListOf<List<ImageQuad>>()
+        if (!supports(image)) return Outcome(null, null, found)
         val pending = mutableListOf<InitialGridEstimate>()
         for (binary in listOf(false, true)) {
             cancellation.check()
-            val adjusted = normalize(image, binary, cancellation)
-            cancellation.check()
-            val detected = detect(adjusted, cancellation)
+            val adjusted = lazy { normalize(image, binary, cancellation).also { cancellation.check() } }
+            val detected = detect(binary, adjusted)
             val boundaries = detected.boundaries
             cancellation.check()
-            onBoundaries?.invoke(boundaries)
+            found += boundaries
             fun origin(grid: InitialGridEstimate) = grid.copy(source = InitialGridSource.LOCAL_CONTRAST,
                 backend = detected.backend,
                 preprocessing = if (binary) GridPreprocessing.ADAPTIVE_BINARY else GridPreprocessing.LOCAL_CONTRAST,
                 autoAssignedFinders = emptyMap(), confirmedPolarity = FinderPolarity.UNKNOWN)
             val grid = boundaries.singleOrNull()?.let {
-                InitialGridEstimator.fromBoundary(adjusted, it, cancellation,
-                    unverified = unverified?.let { { candidate, _ -> pending += origin(candidate) } })
+                InitialGridEstimator.fromBoundary(adjusted.value, it, cancellation,
+                    proposals = if (proposing) ({ candidate, _ -> pending += origin(candidate) }) else null)
             }
             trace?.record("LOCAL_CONTRAST", "binary=$binary backend=${detected.backend} boundaries=${boundaries.size} version=${grid?.version}")
-            if (boundaries.size > 1) return null
+            if (boundaries.size > 1) return Outcome(null, null, found)
             // A polarity or role confirmed on a transformed image is not a manual constraint.
-            if (grid != null) return origin(grid)
+            if (grid != null) return Outcome(origin(grid), null, found)
         }
         // Scores measured on different corrected pixels are not directly comparable.
-        // Retain an uncontested proposal only after both corrected passes have failed verification.
-        pending.firstOrNull()?.takeIf { first -> pending.all { UnverifiedGrids.sameGrid(first, it) } }
-            ?.let { unverified?.invoke(it) }
-        return null
+        // Retain an uncontested proposal only after neither corrected pass has given a grid.
+        return Outcome(null, pending.firstOrNull()?.takeIf { first -> pending.all { GridProposals.sameGrid(first, it) } }, found)
     }
 
     fun argbPixels(image: LumaImage, cancellation: RecoveryCancellation): IntArray {

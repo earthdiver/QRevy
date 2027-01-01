@@ -6,7 +6,7 @@ import org.junit.Test
 class QuickAutoCompletionPolicyTest {
     private fun result(reason: QuickAutoFailureReason? = null) = QuickAutoRecoveryResult(
         AutoRecoveryResult(emptyList(), emptyList()), failureReason = reason,
-        diagnosticReport = "original report", unverifiedInitialGrid = true, correctedRetryTimedOut = true)
+        diagnosticReport = "original report", correctedRetryTimedOut = true)
 
     @Test fun ordinaryTimeoutsOfferOneBoundedAndOneUnlimitedRetry() {
         var next: QuickAutoRetryMode? = QuickAutoRetryMode.EXTENDED
@@ -41,7 +41,6 @@ class QuickAutoCompletionPolicyTest {
                 val completed = QuickAutoCompletionPolicy.completePreparation(original, false, budget)
                 assertEquals(QuickAutoFailureReason.TIME_LIMIT, completed.failureReason)
                 assertSame(original.recovery, completed.recovery)
-                assertTrue(completed.unverifiedInitialGrid)
                 assertTrue(completed.correctedRetryTimedOut)
                 if (tracing) assertTrue(completed.diagnosticReport!!.contains("IMPORT_FINISH: failure=TIME_LIMIT stage=INITIAL_GRID"))
                 else assertNull(completed.diagnosticReport)

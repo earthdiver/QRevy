@@ -213,13 +213,13 @@ class BlurAwareReadoutTest {
     }
 
     @Test
-    fun aBlurredBoundaryWithFailingTimingIsOfferedAsAnUnverifiedGrid() {
+    fun aBlurredBoundaryWithFailingTimingIsProposedAsAGrid() {
         val pitch = trueQuad.topLeft.distanceTo(trueQuad.topRight) / (dimension - 1)
         val choice = InitialGridEstimator.BlurChoice(2, trueQuad, .12, .4)
         val blurred = assertNotNull(InitialGridEstimator.blurredBoundaryGrid(render(.55 * pitch), listOf(choice), RecoveryCancellation.NONE))
         assertEquals(2, blurred.version)
         assertEquals(trueQuad, blurred.moduleCenterQuad)
-        assertEquals(.4, blurred.unverifiedTimingMismatch)
+        assertEquals(.4, blurred.timingMismatch)
         // A sharp image does not show blur, so its failing timing is not excused.
         assertEquals(null, InitialGridEstimator.blurredBoundaryGrid(render(0.0), listOf(choice), RecoveryCancellation.NONE))
         // Near ties between choices stay ambiguous, as for other boundary grids.
@@ -246,11 +246,11 @@ class BlurAwareReadoutTest {
                             continued = true
                             throw RecoveryCancelledException()
                         }
-                    }, unverifiedFallback = true)
+                    }, order = GridSearchOrder.OUTLINES_LAST)
             } catch (_: RecoveryCancelledException) { }
             if (blurred) {
                 offered++
-                assertTrue(continued, "A blurred boundary must not bypass the remaining verified routes")
+                assertTrue(continued, "A blurred boundary must not bypass the remaining methods")
             }
         }
         assertTrue(offered > 0, "The synthetic fixture must offer at least one blurred boundary")

@@ -108,7 +108,7 @@ class QuickAutoCheckLimitTest {
         val missing = QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()),
             failureReason = QuickAutoFailureReason.NO_CANDIDATE)
         val detect = { _: LumaImage, _: RecoveryCancellation -> GridBoundaries(emptyList(), GridDetectionBackend.ZXING_JAVA) }
-        val contrast = engine.retryLocalContrast(missing, image, settings, budget({ 0L }), detect)
+        val contrast = engine.retryLocalContrast(missing, image, settings, budget({ 0L }), detect = detect)
         assertEquals(QuickAutoFailureReason.NO_CANDIDATE, contrast.failureReason)
         assertTrue(contrast.correctedRetryTimedOut)
         val reduced = engine.retryReducedCopy(missing, image, settings, budget({ 0L }), { copy, stop ->

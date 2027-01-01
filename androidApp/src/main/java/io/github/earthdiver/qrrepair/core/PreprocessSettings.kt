@@ -118,11 +118,6 @@ data class PreprocessSettings(
     val visibleFinderRole: FinderRole? = null,
     val assumeUtf8ByteSegments: Boolean = false,
     val photographicSource: Boolean = false,
-    /**
-     * Set by [withInitialGrid] for a provisional grid without verified roles. Quick automatic
-     * repair reports it with its result; it is not stored in sessions and never relaxes selection.
-     */
-    val unverifiedInitialGrid: Boolean = false,
     /** Original image estimate, retained separately from the current editable geometry. */
     val initialGridEstimate: InitialGridEstimate? = null,
 ) {
@@ -149,24 +144,10 @@ data class PreprocessSettings(
         manualFinders = estimate?.autoAssignedFinders.orEmpty(),
         logicalGridAssigned = estimate?.autoAssignedFinders?.isNotEmpty() == true,
         confirmedFinderPolarity = estimate?.confirmedPolarity ?: FinderPolarity.UNKNOWN,
-        unverifiedInitialGrid = estimate?.isUnverified == true,
         initialGridEstimate = estimate,
     )
 
-    /** Editing a version or a corner invalidates verification without rewriting the origin. */
-    val initialGridValidation: GridValidation? get() = initialGridEstimate?.let {
-        if (version != it.version || manualQuad != it.moduleCenterQuad) GridValidation.MODIFIED else it.validation
-    } ?: if (unverifiedInitialGrid) GridValidation.UNVERIFIED else null
-
-    val startsFromUnverifiedGrid: Boolean get() = initialGridValidation == GridValidation.UNVERIFIED
-
     val logicalQuad: ImageQuad? get() = manualQuad.takeIf { logicalGridAssigned }
-
-    /** Retain provisional geometry for manual adjustment, without committing to orientation. */
-    fun forDetailedEditor(): PreprocessSettings = if (!startsFromUnverifiedGrid) this else copy(
-        logicalGridAssigned = false, manualFinders = emptyMap(),
-        confirmedFinderPolarity = FinderPolarity.UNKNOWN,
-    )
 
     /** Detach collection inputs before submitting work to a background executor. */
     fun recoverySnapshot(): PreprocessSettings = copy(

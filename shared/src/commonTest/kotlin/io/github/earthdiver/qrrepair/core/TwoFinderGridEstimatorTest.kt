@@ -106,13 +106,13 @@ class TwoFinderGridEstimatorTest {
 
     @Test fun damagedTimingCanOfferAPairWithoutAssigningRoles() {
         val image = fixture(4, largeOcclusion = false, timing = "damaged").image
-        val proposals = UnverifiedGrids()
-        TwoFinderGridEstimator.estimate(image, unverified = proposals)
+        val proposals = GridProposals()
+        TwoFinderGridEstimator.estimate(image, proposals = proposals)
         val estimate = assertNotNull(proposals.resolve().first).estimate
         assertEquals(4, estimate.version)
         assertEquals(InitialGridSource.TWO_FINDER, estimate.source)
         assertTrue(estimate.autoAssignedFinders.isEmpty())
-        assertTrue(assertNotNull(estimate.unverifiedTimingMismatch) in 0.1..0.35)
+        assertTrue(assertNotNull(estimate.timingMismatch) in 0.1..0.35)
         val conflict = estimate.copy(version = 5)
         proposals.offer(conflict, proposals.resolve().first!!.score)
         assertNull(proposals.resolve().first)

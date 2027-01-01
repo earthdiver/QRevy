@@ -96,8 +96,6 @@ data class QuickAutoRecoveryResult(
     val failureReason: QuickAutoFailureReason? = null,
     /** Sampling origin for the selected candidate, separate from the original editor image. */
     val contrastGrid: InitialGridEstimate? = null,
-    /** The repaired grid started from an unverified initial grid; selection was not relaxed. */
-    val unverifiedInitialGrid: Boolean = false,
     /**
      * The retry on locally contrast-adjusted pixels reached a time or work limit. [failureReason] still
      * describes the original attempt; the 20-second retry may finish it.
@@ -142,7 +140,7 @@ internal fun PreprocessSettings.withSelectedReading(result: QuickAutoRecoveryRes
         confirmedFinderPolarity = if (profile.inverted) FinderPolarity.INVERTED else FinderPolarity.NORMAL,
         lmGeometry = null, previewGeometry = geometry.takeIf { curved },
         distortionCorrection = distortionCorrection || curved,
-        unverifiedInitialGrid = false, initialGridEstimate = reading.initialGridEstimate ?: initialGridEstimate,
+        initialGridEstimate = reading.initialGridEstimate ?: initialGridEstimate,
         useUniformRegionUnknowns = useUniformRegionUnknowns || reading.useUniformRegionUnknowns,
         decideShiftSensitiveCells = decideShiftSensitiveCells || reading.decideShiftSensitiveCells,
         localContrastSampling = localContrastSampling || reading.localContrastSampling,
@@ -212,9 +210,9 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             onPartialResult = onPartialResult, blurImage = blurImage)
 
     /** A fresh import may spend unused repair time on corrected pixels. Never replace evidence
-     * from the original pass or apply corrected thresholds to the editable image. */
+     * from the original pass or apply corrected thresholds to the editable image. [steps] are those of [image]. */
     internal fun retryLocalContrast(original: QuickAutoRecoveryResult, image: LumaImage,
-        settings: PreprocessSettings, budget: AutomaticScanBudget,
+        settings: PreprocessSettings, budget: AutomaticScanBudget, steps: GridEstimationSteps = GridEstimationSteps(),
         detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): QuickAutoRecoveryResult {
         if (original.selected != null ||
             original.failureReason == QuickAutoFailureReason.INTERNAL_ERROR ||
@@ -235,12 +233,14 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         try {
             val corrected = LocalGridSearch.normalize(image, false, stop)
             stop.check()
-            val detected = detect(corrected, stop)
+            val own = steps.ofCopy(GridImageCopy.LOCAL_CONTRAST)
+            val detected = own.once(GridEstimationStep.BOUNDARIES, stop) { detect(corrected, stop) }
             stop.check()
             // Multiple corrected detections require the shared single-symbol grouping gate.
             // Never accept a periodicity fallback over ungrouped corrected boundaries.
-            val grid = InitialGridEstimator.estimate(corrected, detected.boundaries, stop, trace?.gridObserver(),
-                unverifiedFallback = detected.boundaries.size <= 1) ?: return keepOriginal()
+            val order = if (detected.boundaries.size <= 1) GridSearchOrder.OUTLINES_LAST else GridSearchOrder.CROP
+            val grid = InitialGridEstimator.estimate(corrected, detected.boundaries, stop, trace?.gridObserver(), order, steps = own)
+                ?: return keepOriginal()
             if (detected.boundaries.size > 1 && grid.source != InitialGridSource.ZXING_CPP) return keepOriginal()
             val histogram = IntArray(256)
             for (y in 0 until corrected.height) {
@@ -291,10 +291,12 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
     /**
      * After an unsuccessful pass, repeats grid estimation and repair on a half-size copy. Selection
      * rules are unchanged, and a selected result is returned in the original image's coordinates.
+     * [steps] are those of [image].
      */
     internal fun retryReducedCopy(original: QuickAutoRecoveryResult, image: LumaImage, settings: PreprocessSettings,
         budget: AutomaticScanBudget, prepare: (LumaImage, RecoveryCancellation) -> PreprocessSettings?,
-        detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): QuickAutoRecoveryResult {
+        detect: (LumaImage, RecoveryCancellation) -> GridBoundaries,
+        steps: GridEstimationSteps = GridEstimationSteps()): QuickAutoRecoveryResult {
         if (original.selected != null || original.failureReason == QuickAutoFailureReason.INTERNAL_ERROR ||
             original.failureReason == QuickAutoFailureReason.INTERRUPTED || !EnhancedReadingCopies.supportsHalfSize(image) ||
             settings.preRecoveryEdits.isNotEmpty() || settings.preRecoveryPrioritySearch.isNotEmpty()) return original
@@ -309,7 +311,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             val trial = prepare(copy, stop)
             if (trial != null) {
                 val first = run(copy, trial, budget)
-                val result = retryLocalContrast(first, copy, trial, budget, detect)
+                val result = retryLocalContrast(first, copy, trial, budget, steps.ofCopy(GridImageCopy.HALF_SIZE), detect)
                 if (result.selected != null) {
                     val map = ReducedCopyMap(image, copy)
                     trace?.event("REDUCED_COPY", "END selected=true")
@@ -369,10 +371,8 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         trace?.event("INPUT", "size=${image.width}x${image.height} version=${settings.version} " +
             "logicalAssigned=${settings.logicalGridAssigned} polarity=${settings.confirmedFinderPolarity} " +
             "quad=${settings.manualQuad} uniformRegions=${settings.useUniformRegionUnknowns} timeLimits=${budget.timeLimitsEnabled}")
-        val unverifiedGrid = startsFromUnverifiedGrid(settings, textMatrix)
-        if (unverifiedGrid) {
-            val reason = settings.initialGridEstimate?.takeIf { it.unverifiedTimingMismatch == null }?.method ?: "TIMING_PATTERN"
-            trace?.event("INITIAL_GRID", "UNVERIFIED reason=$reason")
+        settings.initialGridEstimate?.takeIf { !textMatrix }?.let {
+            trace?.event("INITIAL_GRID", "method=${it.method} backend=${it.backend} preprocessing=${it.preprocessing} timing=${it.timingMismatch}")
         }
         val memory = RecoveryMemoryPolicy.current()
         val retention = RecoveryRetentionBudget(minOf(memory.retainedBytes, 8L * 1024 * 1024),
@@ -416,8 +416,7 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 settings.manualQuad != null, budget.stopReason(), timeLimited, internalError)
             trace?.event("FINISH", "reason=$end repairMs=${trace.elapsedMillis - repairStarted} discovered=$count attempts=${retained.attemptedGeometries} " +
                 "incomplete=${retained.searchDiagnostic?.incompleteReasons} failure=$failureReason")
-            return QuickAutoRecoveryResult(recovery, selected?.candidate, assumption, trace?.report(), failureReason,
-                unverifiedInitialGrid = unverifiedGrid)
+            return QuickAutoRecoveryResult(recovery, selected?.candidate, assumption, trace?.report(), failureReason)
         }
 
         /** One decoding of [sample]; the candidate is set only when it alone is reportable and the trial was not stopped. */
@@ -859,10 +858,6 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
     }
 
     companion object {
-        /** Image repair from these settings starts from an unverified initial grid; every result reports it. */
-        fun startsFromUnverifiedGrid(settings: PreprocessSettings, textMatrix: Boolean = false): Boolean =
-            !textMatrix && settings.startsFromUnverifiedGrid && settings.manualQuad != null
-
         private val payloadAssumptions = listOf(AutomaticScanAssumption.NONE, AutomaticScanAssumption.UTF8,
             AutomaticScanAssumption.SINGLE_SEGMENT, AutomaticScanAssumption.UTF8_SINGLE_SEGMENT)
 

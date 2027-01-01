@@ -32,7 +32,7 @@ test('bundled native reader provides geometry to the browser estimator',async()=
  assert.equal(scan.decoded.text,'NATIVE BOUNDARY');
  assert.equal(quads.length,8);assert.deepEqual(quads,[32,32,(n+4)*8,32,(n+4)*8,(n+4)*8,32,(n+4)*8]);
  let calls=0;globalThis.qrevyNativeScan=(...args)=>{calls++;return detect(...args);};
- try{const result=JSON.parse(execute({action:'detect',width,height:width,pixels}));assert.equal(result.error,undefined);assert.equal(result.assigned,true);assert.equal(calls,1);assert.equal(result.backend,'ZXING_CPP');assert.equal(result.method,'BOUNDARY');assert.equal(result.validation,'VERIFIED');assert.equal(result.unverifiedInitialGrid,false);assert.equal(result.initialGrid.source,result.source);
+ try{const result=JSON.parse(execute({action:'detect',width,height:width,pixels}));assert.equal(result.error,undefined);assert.equal(result.assigned,true);assert.equal(calls,1);assert.equal(result.backend,'ZXING_CPP');assert.equal(result.method,'BOUNDARY');assert.equal(result.initialGrid.source,result.source);
  const ordinary=JSON.parse(execute({action:'quickRecoverImage',width,height:width,pixels,settings:{version:1},tryOrdinary:true}));
  assert.equal(ordinary.ordinary.text,'NATIVE BOUNDARY');assert.equal(ordinary.ordinary.reader,'ZXing-C++');assert.deepEqual(ordinary.ordinary.payloadBytes,Array.from(new TextEncoder().encode('NATIVE BOUNDARY')));assert.equal(ordinary.ordinary.dataCodewords,undefined);assert.equal(ordinary.automatic,undefined);assert.equal(calls,2);}
  finally{delete globalThis.qrevyNativeScan;}

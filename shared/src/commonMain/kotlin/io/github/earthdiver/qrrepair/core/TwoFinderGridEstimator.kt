@@ -13,7 +13,7 @@ internal object TwoFinderGridEstimator {
      */
     fun estimate(image: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE,
         detected: List<FinderCandidate>? = null, diagnose: ((String) -> Unit)? = null,
-        unverified: UnverifiedGrids? = null): InitialGridEstimate? {
+        proposals: GridProposals? = null): InitialGridEstimate? {
         // A Finder seen only around its core (for example with part of its ring torn away) can be the
         // second of a pair; scan direction alone can move a damaged Finder between the two evidence kinds.
         val candidates = detected ?: FinderDetector(image, cancellation = cancellation).detect(6)
@@ -101,16 +101,16 @@ internal object TwoFinderGridEstimator {
         }
         // A damaged pair can seed repair without confirming the missing corner or polarity.
         // Keep all credible competitors so the outer search can reject ambiguous roles and versions.
-        if (unverified != null) for (choice in choices) {
+        if (proposals != null) for (choice in choices) {
             val timing = choice.timing.error
-            if (timing > InitialGridEstimator.UNVERIFIED_TIMING_LIMIT || choice.error > .55 ||
+            if (timing > InitialGridEstimator.PROPOSAL_TIMING_LIMIT || choice.error > .55 ||
                 (!choice.separatorsValid && choice.error > .25)) continue
             val geometry = choice.fit.geometry
             val quad = geometry.moduleCenterQuad()
             if (quad.asList().any { !image.inBounds(it.x, it.y) }) continue
             val score = timing + .4 * choice.error + if (choice.separatorsValid) 0.0 else .1
-            unverified.offer(InitialGridEstimate(geometry.version, quad, InitialGridSource.TWO_FINDER,
-                unverifiedTimingMismatch = timing), score)
+            proposals.offer(InitialGridEstimate(geometry.version, quad, InitialGridSource.TWO_FINDER,
+                timingMismatch = timing), score)
         }
         // Compare all Finder-verified hypotheses, including ones failing the timing/coverage gate.
         // Otherwise rejecting the runner-up could make an ambiguous role appear certain.

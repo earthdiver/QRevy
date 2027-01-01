@@ -11,8 +11,8 @@ class AutomaticRepairDiagnosticSessionTest {
             val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline",
                 detectFallback = { _, cancellation -> calls++; cancellation.check(); detected })
             repeat(2) {
-                session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation.NONE) { _, boundaries, _, _ ->
-                    assertEquals(detected, boundaries)
+                session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation.NONE) { _, observed, _, _ ->
+                    assertEquals(GridBoundaries(detected, GridDetectionBackend.ZXING_JAVA), observed)
                     null
                 }
             }
@@ -34,8 +34,8 @@ class AutomaticRepairDiagnosticSessionTest {
             session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation { stop })
         }
         stop = false
-        session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation { stop }) { _, boundaries, _, _ ->
-            assertEquals(listOf(quad), boundaries)
+        session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation { stop }) { _, observed, _, _ ->
+            assertEquals(listOf(quad), observed.boundaries)
             estimate
         }
         assertEquals(2, calls)
@@ -45,12 +45,12 @@ class AutomaticRepairDiagnosticSessionTest {
         var now = 0L
         var estimates = 0
         val original = PreprocessSettings(lmCorrectionEnabled = false, blackMax = 20, whiteMin = 220)
-        val session = AutomaticRepairDiagnosticSession(image, original, "baseline", listOf(quad))
+        val session = AutomaticRepairDiagnosticSession(image, original, "baseline", found)
         repeat(2) { pass ->
             val extended = session.extend(AutomaticScanTrace { now }, { false }, { now },
-                estimateGrid = { _, boundaries, _, _ ->
+                estimateGrid = { _, observed, _, _ ->
                     estimates++
-                    assertEquals(listOf(quad), boundaries)
+                    assertEquals(found, observed)
                     now += 4000
                     estimate
                 }, recover = { input, saved, budget ->
@@ -84,7 +84,7 @@ class AutomaticRepairDiagnosticSessionTest {
     }
 
     @Test fun theBoundedRetryEndsWithAReducedCopyAndTheUnlimitedRetryEndsWithLocalContrast() {
-        val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline", listOf(quad))
+        val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline", found)
         val retried = mutableListOf<QuickAutoRecoveryResult>()
         val reduced = mutableListOf<QuickAutoRecoveryResult>()
         val order = mutableListOf<String>()
@@ -109,7 +109,7 @@ class AutomaticRepairDiagnosticSessionTest {
     }
 
     @Test fun aTimedOutCorrectedRetryMeritsEitherRetry() {
-        val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline", listOf(quad))
+        val session = AutomaticRepairDiagnosticSession(image, PreprocessSettings(), "baseline", found)
         val unresolved = QuickAutoFailureReason.UNRESOLVED
         assertEquals(QuickAutoRetryMode.EXTENDED, session.offeredRetry(unresolved, correctedRetryTimedOut = true))
         assertNull(session.offeredRetry(unresolved, correctedRetryTimedOut = false))
@@ -161,19 +161,18 @@ class AutomaticRepairDiagnosticSessionTest {
     private val image = LumaImage(200, 200, IntArray(40000) { 255 })
     private val quad = ImageQuad(PointD(10.0, 10.0), PointD(190.0, 10.0),
         PointD(190.0, 190.0), PointD(10.0, 190.0))
+    private val found = GridBoundaries(listOf(quad), GridDetectionBackend.ZXING_CPP)
     private val estimate = InitialGridEstimate(3, quad, InitialGridSource.PERIODICITY)
 
     @Test fun missingGridRetriesOriginalBoundariesWithoutReplacingBaselineSettings() {
         val original = PreprocessSettings(lmCorrectionEnabled = false, blackMax = 20, whiteMin = 220)
-        val boundaries = mutableListOf(quad)
-        val session = AutomaticRepairDiagnosticSession(image, original, "baseline", boundaries)
-        boundaries.clear()
+        val session = AutomaticRepairDiagnosticSession(image, original, "baseline", found)
         var calls = 0
         val trace = AutomaticScanTrace()
         val retry = session.settingsForRetry(trace, RecoveryCancellation.NONE) { input, observed, cancellation, observer ->
             calls++
             assertSame(image, input)
-            assertEquals(listOf(quad), observed)
+            assertEquals(found, observed)
             assertFalse(cancellation.isCancelled())
             assertNotNull(observer)
             estimate
@@ -190,20 +189,16 @@ class AutomaticRepairDiagnosticSessionTest {
         assertTrue(trace.report().contains("INITIAL_GRID:"))
     }
 
-    @Test fun cancelledRetryFromAnUnverifiedGridStillReportsIt() {
-        val unverified = PreprocessSettings().withInitialGrid(estimate.copy(unverifiedTimingMismatch = .3, validation = io.github.earthdiver.qrrepair.core.GridValidation.UNVERIFIED))
-        for (settings in listOf(unverified, PreprocessSettings().withInitialGrid(estimate))) {
-            val session = AutomaticRepairDiagnosticSession(image, settings, "baseline")
-            val result = session.extend(AutomaticScanTrace(), { true },
-                estimateGrid = { _, _, _, _ -> error("Completed initial geometry must be reused") },
-                recover = { _, _, _ -> throw RecoveryCancelledException() })
-            assertEquals(QuickAutoFailureReason.INTERRUPTED, result.result.failureReason)
-            assertEquals(settings.unverifiedInitialGrid, result.result.unverifiedInitialGrid)
-            val editor = result.settings.forDetailedEditor()
-            assertEquals(settings.manualQuad, editor.manualQuad)
-            assertEquals(settings.version, editor.version)
-            if (settings.unverifiedInitialGrid) assertTrue(editor.manualFinders.isEmpty())
-        }
+    @Test fun cancelledRetryKeepsTheGridAndRolesOfItsSettings() {
+        val settings = PreprocessSettings().withInitialGrid(estimate.copy(timingMismatch = .3))
+        val session = AutomaticRepairDiagnosticSession(image, settings, "baseline")
+        val result = session.extend(AutomaticScanTrace(), { true },
+            estimateGrid = { _, _, _, _ -> error("Completed initial geometry must be reused") },
+            recover = { _, _, _ -> throw RecoveryCancelledException() })
+        assertEquals(QuickAutoFailureReason.INTERRUPTED, result.result.failureReason)
+        assertEquals(settings.manualQuad, result.settings.manualQuad)
+        assertEquals(settings.version, result.settings.version)
+        assertEquals(settings.manualFinders, result.settings.manualFinders)
     }
 
     @Test fun existingGridIsReusedWithoutEstimation() {

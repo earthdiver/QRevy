@@ -181,6 +181,23 @@ test('native single-segment retry prompt accepts once and ordinary repair clears
  await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();await page.locator('#textFile').setInputFiles('tests/fixtures/retry-single.txt');await expect(page.locator('#recover')).toBeEnabled();await changeRecoverySetting(page,'#ecc','selectOption','L');await changeRecoverySetting(page,'#mask','selectOption','0');await changeRecoverySetting(page,'#list','selectOption','0');await changeRecoverySetting(page,'#dataLimitMode','selectOption','MANUAL');await changeRecoverySetting(page,'#dataLimit','fill','1');await page.locator('#dataLimit').dispatchEvent('change');await runRecovery(page);await expect(page.locator('#singleRetryDialog')).toBeVisible();await expect(page.locator('#resultCount')).toHaveText('0');await page.locator('#acceptSingleRetry').click();await expect(page.locator('#payload')).toHaveValue('qrevy-a');await runRecovery(page);await expect(page.locator('#resultCount')).toHaveText('0');await expect(page.locator('#singleRetryDialog')).not.toBeVisible();await expect(page.locator('#single')).not.toBeChecked();
 });
 
+test('the single-segment retry is offered only for the input and settings that were checked',async({page})=>{
+ await page.addInitScript(()=>{const Original=Worker;window.requests=[];window.Worker=class extends Original{postMessage(data,...rest){const r=data?.request;if(r)window.requests.push(structuredClone({action:r.action,matrix:r.matrix,settings:r.settings}));return super.postMessage(data,...rest);}};});
+ await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();await page.locator('#textFile').setInputFiles('tests/fixtures/retry-single.txt');await expect(page.locator('#recover')).toBeEnabled();await changeRecoverySetting(page,'#ecc','selectOption','L');await changeRecoverySetting(page,'#mask','selectOption','0');await changeRecoverySetting(page,'#list','selectOption','0');await changeRecoverySetting(page,'#dataLimitMode','selectOption','MANUAL');await changeRecoverySetting(page,'#dataLimit','fill','1');await page.locator('#dataLimit').dispatchEvent('change');
+ await runRecovery(page);await page.locator('#declineSingleRetry').click();await expect(page.locator('#retrySingle')).toBeVisible();
+ for(const [mask,offered] of [['1',false],['0',true]]){
+  await page.locator('.steps [data-tab="input"]').click();await changeRecoverySetting(page,'#mask','selectOption',mask);
+  await page.locator('.steps [data-tab="results"]').click();await expect(page.locator('#retrySingle')).toBeVisible({visible:offered});
+ }
+ const before=await page.evaluate(()=>window.requests.length);
+ await page.locator('#retrySingle').click();await expect(page.locator('#payload')).toHaveValue('qrevy-a');
+ // The retry repeats the checked repair and adds only the assumption, without another grid or reading.
+ const requests=await page.evaluate(()=>window.requests),checked=requests.findLast((r,i)=>i<before&&r.action==='recover'),later=requests.slice(before);
+ expect(later.filter(r=>['detect','sample','recoverImage'].includes(r.action))).toEqual([]);
+ const retry=later.find(r=>r.action==='recover');
+ expect(retry.matrix).toEqual(checked.matrix);expect(retry.settings).toEqual({...checked.settings,single:true});
+});
+
 test('declining native single-segment retry keeps the failure and does not repeat the prompt for unchanged input',async({page})=>{
  await page.goto('/');await expect(page.locator('#textImport')).toBeEnabled();await page.locator('#textFile').setInputFiles('tests/fixtures/retry-single.txt');await expect(page.locator('#recover')).toBeEnabled();await changeRecoverySetting(page,'#ecc','selectOption','L');await changeRecoverySetting(page,'#mask','selectOption','0');await changeRecoverySetting(page,'#list','selectOption','0');await changeRecoverySetting(page,'#dataLimitMode','selectOption','MANUAL');await changeRecoverySetting(page,'#dataLimit','fill','1');await page.locator('#dataLimit').dispatchEvent('change');await runRecovery(page);await expect(page.locator('#singleRetryDialog')).toBeVisible();await page.locator('#declineSingleRetry').click();await expect(page.locator('#resultCount')).toHaveText('0');await runRecovery(page);await expect(page.locator('#recover')).toBeEnabled();await expect(page.locator('#singleRetryDialog')).not.toBeVisible();await expect(page.locator('#single')).not.toBeChecked();
 });

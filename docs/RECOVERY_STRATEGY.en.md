@@ -66,43 +66,145 @@ For a manually edited cell, the entered `0 / 1 / ?` replaces the value sampled f
 
 ### Initial grid estimation and sampling refinements
 
-Initial estimation uses the QR detection library ZXing-C++ to detect the QR code's outer boundary in the image. The app builds a grid from that boundary and checks whether Finders and other patterns can be read at their expected positions and with their expected shapes. The grid is verified when the Finder and timing-pattern mismatches are both at most 25%, and the separator, the white border around each Finder, is also required to have at most 50% mismatch for every Finder. A wrong version can match the Finders and a short timing pattern on average while its module centers fall on the Finder rings, which makes its separators read dark. Grids built from three Finders test many version and orientation hypotheses, so their limit is 20%.
+The **initial grid** is the grid from which repair starts. The app estimates it from the image and determines:
 
-If that grid cannot be accepted, the app estimates a grid from the repeating cell spacing, then considers estimates using three or two Finders found in the image if necessary. It may decline an estimate when, for example, boundaries of different QR codes are detected or normal and inverted readings give conflicting estimates. Text decoded by the detection library is not used as the recovery result.
+- **the version and the four corners**
+- **the orientation**: which corner is the top left, and the polarity. It stays open when the image does not show it.
+- **the estimation method** that found the grid, which is kept in the diagnostic record.
 
-A **separator** is the white border around a Finder. A **timing pattern** alternates black and white to indicate cell spacing. The **quiet zone** is the white margin surrounding the entire QR code.
+This section uses the following terms. The QR Code standard fixes where each of these patterns and margins lies.
 
-When normal and inverted periodicity estimates conflict, the app checks each proposed grid against three Finders, their separators, and the timing patterns. It can retain the one structurally verified grid when an inverted quiet zone has produced a false larger grid. If both grids pass or neither passes, the conflict remains unresolved. This check preserves the selected periodicity corners and does not automatically assign Finder roles. An uncontested periodicity estimate can still be used when Finders are damaged or missing.
+| Term | Meaning |
+| --- | --- |
+| Separator | The white border around a Finder |
+| Timing pattern | Alternating black and white cells that indicate the cell spacing |
+| Alignment pattern | A small pattern of 5 by 5 cells, at the lower right and elsewhere, from version 2 |
+| Quiet zone | The white margin around the entire QR code |
 
-For nearly frontal symbols of version 2 or higher, missing dark cells along an outer edge need not prevent initial estimation. If the repeated spacing and boundary phase are clear but the grid cannot fit within the observed dark extent, a surviving Finder can anchor an extension. Its shape and separator must agree with the grid, at least one timing axis must provide sufficient known evidence, and known timing cells must not contradict it. Gray unknown cells provide no positive evidence. The grid must contain the observed dark extent and keep every outer module center inside the image; distinct supported grids remain ambiguous. This geometry fallback is shared by quick automatic repair and detailed analysis. It does not alter sampling thresholds or automatically assign Finder roles.
+#### Estimation methods
 
-Three Finders can form a grid even when one of them is partly covered, for example by a label across its ring. At least two must be complete. The grid must pass the same Finder, separator, timing-pattern, and ambiguity checks as a boundary from the detection library; proposals with different versions or corners remain ambiguous. When strong perspective keeps the grid through the three Finder centers from passing, the outer corners of each Finder square are measured in the image, and a grid from a projective fit to those twelve points goes through the same checks.
+Each method uses different evidence and has its own condition for accepting a grid.
 
-With only two Finders, the app compares grids for each version, side, and logical orientation. When the two Finders are diagonal, sufficient timing evidence on both axes and intact Finders and separators can establish both observed roles. When they are adjacent, the timing pattern between them and the one leading toward the missing Finder must both be consistent and clearly better than every alternative; this rejects the mirrored side even when the alignment pattern is lost. A partly damaged Finder ring is judged only at its fitted position, and one of the two Finders may be detected only around its core when the other is complete. Such a grid does not assign Finder roles, so its logical orientation still needs confirmation. Otherwise, an intact alignment pattern can support a provisional grid.
+| Estimation method | Condition | Orientation |
+| --- | --- | --- |
+| Outer boundary | Mismatch of at most 25% on average for the Finders, 25% for the timing patterns, and 50% for the separator of every Finder | Established if the patterns match almost perfectly |
+| Three Finders | As for the boundary, but at most 20% for the Finders and the timing patterns | Established if the patterns match almost perfectly |
+| Cell period | Cell borders lie at a regular spacing, and the outer edge shows both black and white cells. Finders are normally not compared, so that the method also works without them | Open |
+| Two Finders | The timing patterns or the alignment pattern match clearly better than for every other candidate | Established for two intact diagonal Finders |
+| Finder outlines | Patterns such as the timing patterns match when they are read along a **bent grid** through three outlines | Established |
+| Parts of Finder rings | The remaining parts of the rings and the lower-right alignment pattern match | Open |
+| Grids that fail only on the timing patterns | Mismatch of at most 35%, or 45% if strong blur explains it | Open |
 
-Quick automatic repair, detailed analysis and **Estimate grid automatically** look for a grid in this order:
+- "Almost perfectly" means a mismatch of at most 2 of the 49 cells in every Finder, 5% in the timing patterns, and 1 of the 15 cells in every separator, with a sufficient lead over the next candidate. Cells must be at least 2 pixels wide, and the Finders must still match when the reading positions move by 0.25 cells.
+- A grid found on a brightness-corrected image leaves the orientation open.
+- With an established orientation, quick automatic repair tries that orientation first, and detailed analysis can run LM and curvature correction at once.
+- With an open one, quick automatic repair tries all orientations in the order in which they fit the patterns. In detailed analysis, confirm the orientation before repairing.
 
-1. **Boundaries**: ZXing-C++ boundaries first, then ZXing Java geometry if none are found. A single structurally verified boundary supplies corners for the original image.
-2. **Repeated boundaries**: ZXing-C++ can report one symbol several times. When Finder evidence cannot group several boundaries, they are still treated as one symbol if every boundary is a convex quadrilateral with its corners in order, which rules out self-intersecting shapes, and every pair has similar sizes (within 1.25 times) and centers within a quarter side. A verified grid among them is used if the verified grids agree on version and polarity and place each Finder corner within one module of the same corner of the others; the lower-right corner, which has no Finder, may differ, as on curved or blurred prints. With no verified grid, the search continues as for a single boundary.
-3. **No boundary**: quick repair spends up to about 120 ms checking for a verified three-Finder grid on the original image, then tries local brightness correction and adaptive binarization. The longer Finder search remains available if the fast checks fail.
-4. **Partial Finder rings**: if these fail, intact sections of three Finder rings can suggest a grid when the lower-right alignment pattern agrees. This proposal is unverified and cannot set the automatic crop.
+#### Order of the estimation methods
 
-Quick repair tries these routes before the more expensive search for a symbol window. Independent editor and crop estimates try the original spacing and Finder routes first.
+The methods are always the same. Only their order depends on the purpose. As a rule, the search ends with the first grid that meets the condition of its method.
 
-Without a verified grid, the app also builds one from the **Finder outlines**. This helps with photos of curved or strongly tilted codes, where no flat grid passes the timing-pattern check.
+![Quick automatic repair tries Finder outlines after the outer boundary. Opening detailed analysis and Estimate grid automatically try them first. With Prefer Finder outlines off, they come after the boundary, the cell period, and the Finders](diagrams/initial-grid-order.svg)
 
-1. Search for nested dark/light/dark squares under several binarizations, and measure their outer corners again on the original image.
-2. For each arrangement of three squares, build a curved grid through their twelve corners and read the timing patterns along it. Only arrangements in which black and white clearly alternate are used. From version 7, two agreeing version information blocks are also sufficient evidence.
-3. If no arrangement is reliable, assume that blur has shifted the outlines: fit the brightness of a blurred Finder to the image and solve for its position, shape and blur together. If this confirms only two Finders, search again for the third among rounder outlines.
+| Purpose | Reason for the order |
+| --- | --- |
+| **Quick automatic repair** | Fast methods come first. Slow searches such as the cell period come later. |
+| **Opening detailed analysis** | Finder outlines come first, because they follow bent symbols and show the orientation. This equals **Estimate grid automatically** in the settings while **Prefer Finder outlines** is ON, its default. |
+| **Estimate grid automatically with that option OFF** | Grids from the boundary, the cell period, and the Finders come first. Use it as an alternative when the grid of detailed analysis does not fit. |
+
+Some details of the order:
+
+- Only when no boundary is found does the app also look for one on locally brightness-corrected and binarized copies. Parts of Finder rings are also tried only in this case.
+- When quick automatic repair finds no boundary, it first examines three Finders in the original image for about 120 ms. If the time runs out, a later search examines them again.
+- The cell-period and Finder searches use the whole image and also a window around its dark content.
+- With the option OFF and one boundary found, a grid that fails only on the timing patterns is used before the outlines.
+
+With any method, the app may decline a grid, for example when it finds the boundary of another QR code or when normal and inverted readings give conflicting estimates.
+
+The automatic crop frame uses only the first four methods in the list. No repair confirms a crop frame, so grids from outlines or from weaker evidence are left out.
+
+#### The grid that opens detailed analysis
+
+Detailed analysis starts from a grid that depends on what came before.
+
+| Before | Starting grid |
+| --- | --- |
+| Quick automatic repair confirmed a single candidate | The grid and the reading conditions of that success carry over |
+| Quick automatic repair confirmed none, or you switched during it | Estimated anew; the settings of quick automatic repair do not carry over |
+| Ordinary reading succeeded | Estimated anew |
+| Quick automatic repair is turned off | Estimated anew |
+
+The estimate runs once, when detailed analysis first opens. If it finds no grid, you can place the four corners by hand.
+
+The app does not repeat the same computation on the same image. Boundary detection, the searches for outlines and for the cell period, the estimated thresholds, and other work that quick automatic repair has finished are reused, including the result that nothing was found. A retry with more time also reuses the computations on the corrected and reduced copies that quick automatic repair makes of the image. Only results of computations are reused: the order and the accepted grid are the same as when everything is computed from scratch. The app computes again:
+
+- what was stopped before it finished, although the search for the cell period reuses each finished part: one per image area and polarity
+- after the image was changed, for example rotated or brightened
+- after the app was closed or saved work was reopened
+
+#### Grids from the outer boundary
+
+The QR detection library ZXing-C++ looks for the outer boundary; if it finds none, ZXing Java does. Text decoded by a detection library is not used as the repair result.
+
+The app builds grids for every version and four orientations from the boundary and checks them with the limits in the table above. Separators are included to exclude wrong versions. A wrong version can match the Finders and a short timing pattern on average, but its cell centers fall on the Finder rings, so its separators read black.
+
+ZXing-C++ can report one symbol several times. The app first uses the Finders in the image to group several boundaries into one symbol. If that fails, they still count as one symbol when both conditions hold:
+
+- Every boundary is a convex quadrilateral with its corners in order, which rules out self-intersecting shapes.
+- Every pair has similar sizes (within 1.25 times) and centers within a quarter side.
+
+A grid among them that meets the limits is used if all such grids agree on version and polarity and place the three corners that have Finders within one cell of each other. The lower-right corner, which has no Finder, may differ, as on curved or blurred prints. Without such a grid, the search continues as for a single boundary.
+
+#### Grids from the cell period
+
+This method uses the regular spacing of the cell borders and estimates the grid from their spacing, slope, and extent. It does not need Finders, so it also works when they are missing. It does not establish the orientation.
+
+- **Uniform outer edge**: the grid may include the margin, so the timing patterns must support it.
+- **Conflict between normal and inverted readings**: each grid is checked against three Finders, their separators, and the timing patterns, and is used if it alone passes. This helps when an inverted quiet zone was mistaken for a larger grid. If both or neither pass, no grid is used.
+- **Missing dark cells along an outer edge**: for nearly frontal symbols from version 2, a remaining Finder can anchor the missing part. That Finder and its separator must match, and at least one timing pattern needs enough known cells without contradictions. Gray unknown cells do not count as evidence. The grid must contain all of the dark area and keep the centers of all outer cells inside the image. If different grids are supported, none is used.
+
+#### Grids from three Finders
+
+The grid is built from the centers of three Finders. Part of the ring of one of them may be covered, for example by a label, but two must be complete. Because this method tries many versions and orientations, its mismatch limit is 20%, stricter than for the boundary.
+
+If strong perspective makes the grid fail, the outer corners of each Finder are measured in the image, and a grid from a projective transform fitted to those twelve points goes through the same checks. If candidates with different versions or corners pass, none is used.
+
+#### Grids from two Finders
+
+Two Finders do not determine a single grid, so the app builds and compares candidates for each version, side, and orientation. This applies from version 2.
+
+| Position of the two | Condition | Orientation |
+| --- | --- | --- |
+| Diagonal | Sufficient evidence in both timing patterns, with intact Finders and separators | Established |
+| Adjacent | The timing pattern between them and the one toward the missing Finder both match, clearly better than for every other candidate | Not established |
+| Neither of the above | Intact Finders and a matching lower-right alignment pattern | Not established |
+
+In the adjacent case, the mirrored side can be excluded even when the alignment pattern is lost. If one Finder is complete, the ring of the other may be partly damaged, or only its core may be detected.
+
+#### Bent grids from Finder outlines
+
+This helps with photos of curved or strongly tilted codes, where the patterns match no flat grid.
+
+1. Search for nested black, white, and black squares under several binarizations, and measure their outer corners again on the original image.
+2. For each arrangement of three squares, build a bent grid through their twelve corners and read the timing patterns along it. Only arrangements in which black and white clearly alternate are used. From version 7, two agreeing version information blocks are also sufficient evidence.
+3. If no arrangement is reliable, assume that blur has shifted the outlines: fit the brightness of a blurred Finder to the image and solve for its position, shape, and blur together. If this confirms only two Finders, search for the third among rounder outlines as well.
 4. Use the alignment patterns, when found, to settle the four corners.
 
-This grid is unverified, but the arrangement of the three outlines shows its orientation, so it carries the Finder roles and the polarity. It is not used when a different grid scores similarly, or when the outlines of another symbol, including one with inverted colors, or a detected boundary lie elsewhere, and it never sets the automatic crop. Boundaries are also looked for on locally adjusted luminance. Quick repair tries it before the symbol-window search and before the partial Finder rings of step 4. In the settings, **Estimate grid automatically** uses it before every other method while **Prefer Finder outlines** is ON, which is the default.
+The grid is not used when a different grid scores similarly, or when the outlines or the boundary of another QR code, including one with inverted colors, lie elsewhere. Boundaries are also looked for on locally brightness-corrected images.
 
-Initial sampling uses the original image. If a fresh quick import or a retry selects no candidate, it can spend the remaining repair time (unlimited in the retry without time limits) estimating a grid and sampling cells on a locally contrast-adjusted image. See [Image correction and trial order](#image-correction-and-trial-order) for the procedure and selection checks. It cannot change the editable image or consume a separate extension. A manual extension starts from the original image and its saved settings. The recorded origin distinguishes the grid method, reader and preprocessing. Editing corners or changing version invalidates the original verification.
+#### Grids from weaker evidence
 
-If verified routes fail, quick automatic repair and detailed analysis can both use an **unverified grid** as a starting point. A boundary or three Finders can supply a grid with up to 35% timing mismatch. If none is available, two Finders with supporting timing and alignment or separator evidence can also supply a proposal. Near ties between different grids and multiple ungrouped boundaries prevent selection. When the only ZXing-C++ boundary passes the Finder and separator checks but its timing pattern does not (up to 45% mismatch), and strong blur explains its Finder, separator and timing patterns (a Gaussian blur of at least σ 0.4 modules or a shake of at least 1.0 module, with a residual ratio below 0.75; see [Blur correction](#blur-correction)), it is retained as a last-resort unverified grid. The remaining verified routes still run; the blur proposal is used only when no ordinary proposal remains and does not resolve ambiguity between other grids. Blur turns alternating timing modules gray. Unverified proposals, except those from Finder outlines, do not assign Finder roles or polarity, never set the automatic crop, and do not relax any repair checks. Detailed analysis retains the proposed version and adjustable corners, including after a quick repair or retry. Confirm the orientation before repairing.
+These are used when the other methods settle no grid.
 
-Ordinary grid candidates use a projective transformation to map the four corners to cell positions in the image. This models a flat surface viewed at an angle. The optional distortion candidates described below add non-rigid displacement for curved surfaces.
+- **Parts of Finder rings**: a grid that matches the remaining parts of three Finder rings and the lower-right alignment pattern.
+- **Grids that fail only on the timing patterns**: a boundary or three-Finder grid with a mismatch of at most 35%. If there is none, a two-Finder grid supported by its timing patterns and by the alignment pattern or the separators is considered. None is used when different grids score similarly or when several boundaries cannot be grouped into one symbol.
+- **Grids explained by strong blur**: the last resort when there is exactly one ZXing-C++ boundary and only its timing patterns fail (mismatch of at most 45%), because blur turns alternating cells gray. The blur must be Gaussian with σ of at least 0.4 cells or a shake of at least 1.0 cell, and must explain the appearance of the Finders, separators, and timing patterns well (residual ratio below 0.75; see [Blur correction](#blur-correction)). This grid is used only when there is no other candidate, and does not resolve ambiguity between candidates.
+
+#### After estimation
+
+- A projective transform from the four corners gives the position of each cell. It models a flat surface viewed at an angle. With curvature correction, candidates with additional local displacement for curved surfaces are also tried.
+- The first cell reading uses the original image. If quick automatic repair confirms no single candidate, it spends the remaining time (unlimited in the retry without time limits) estimating a grid and reading cells again on a locally contrast-corrected image (see [Image correction and trial order](#image-correction-and-trial-order)). This does not change the editable image or use a separate extension. A manual extension starts from the original image and the saved settings.
+- The record distinguishes the estimation method, the library that detected the boundary, and the image correction.
 
 ### Selecting a corrected grid before repair
 
@@ -719,7 +821,7 @@ During the retry on a locally contrast-adjusted copy, blur is estimated and read
 
 Stage 5 helps when a grid is found faster on a reduced image, as in blurred photographs with large cells. Selection checks are unchanged. Detailed analysis does not use the reduced copy; it reads the original image.
 
-When exactly one candidate is confirmed, detailed analysis takes over the search conditions of the successful trial: the error limits for format information and for data/ECC, the additional search beyond ordinary RS, and the character-encoding and single-segment assumptions. For example, the data/ECC error limit is that of the trial (7% or 0 bits) instead of the detailed-analysis default (5%). For images, it also takes over the corners, version, orientation and polarity of the decoded grid and the way its cells were read, including the thresholds. Without a confirmed candidate, no settings are carried over; only the initially estimated grid, thresholds and Finder roles are reused. For blur-corrected readings, detailed analysis estimates the blur again, so its result can differ even at the same corners.
+When exactly one candidate is confirmed, detailed analysis takes over the search conditions of the successful trial: the error limits for format information and for data/ECC, the additional search beyond ordinary RS, and the character-encoding and single-segment assumptions. For example, the data/ECC error limit is that of the trial (7% or 0 bits) instead of the detailed-analysis default (5%). For images, it also takes over the corners, version, orientation and polarity of the decoded grid and the way its cells were read, including the thresholds. Without a confirmed candidate, neither the settings nor the grid are carried over; detailed analysis [estimates the grid again](#the-grid-that-opens-detailed-analysis) when it opens. For blur-corrected readings, detailed analysis estimates the blur again, so its result can differ even at the same corners.
 
 The local contrast correction in stage 4 normalizes each pixel by the brightness around it, within a square whose radius is 1/18 of the shorter image side. On the corrected image, cells whose reading changes under small sampling shifts are estimated from their center brightness. Selection checks are unchanged. The result replaces the original only when it confirms a candidate; otherwise the original candidates are kept. When it confirms a candidate, detailed analysis opens with **Read cells from a locally contrast-adjusted image** and **Estimate cells that change with position as 0/1 from their center brightness** ON so that it can reproduce the same reading. The editable image is unchanged.
 
@@ -746,9 +848,9 @@ The main thresholds, with the range over which success counts and decoded text d
 
 | Threshold | Value | Range without change | Notes |
 | --- | --- | --- | --- |
-| Structural mismatch limit (Finder, timing) | 25% for boundaries, 20% for three Finders | 25% only for boundaries | 20% for boundaries loses one image; 30% loses another. At 25%, three Finders accept a wrong-version grid as verified on a synthetic image. |
+| Structural mismatch limit (Finder, timing) | 25% for boundaries, 20% for three Finders | 25% only for boundaries | 20% for boundaries loses one image; 30% loses another. At 25%, three Finders accept a wrong-version grid on a synthetic image. |
 | Separator mismatch limit (each Finder) | 50% | Not measured | 90% of the grids accepted on the evaluation images were at most 6.7%. |
-| Unverified-grid timing mismatch limit | 35% | 30–60% | At 45% and above, failing runs take longer. |
+| Mismatch limit for grids that fail only on the timing patterns | 35% | 30–60% | At 45% and above, failing runs take longer. |
 | Grid-candidate ambiguity margin | 0.03 | 0–0.06 | |
 | Advance check of three Finders | about 120 ms | 5–3,000 ms | Removing the cutoff loses one image. |
 | Data/ECC error limit | 7% | 7% (5–6% loses one image; 3–4% loses more) | 2,400 synthetic symbols showed no misreads up to 12%. |

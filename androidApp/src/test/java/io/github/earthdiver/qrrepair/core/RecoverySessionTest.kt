@@ -95,4 +95,26 @@ class RecoverySessionTest {
         assertThrows(IllegalArgumentException::class.java) { RecoverySelectionIdentity(0, 0, 2, ByteArray(26)) }
     }
 
+
+    @Test fun onlyWorkWithoutADetailedGridAwaitsOne() {
+        val quad = ImageQuad(PointD(10.0, 10.0), PointD(90.0, 10.0), PointD(90.0, 90.0), PointD(10.0, 90.0))
+        val image = PreprocessSettings(photographicSource = true, logicalGridAssigned = false)
+        val tried = image.withInitialGrid(InitialGridEstimate(1, quad, InitialGridSource.PERIODICITY))
+        val selected = image.copy(manualQuad = quad, logicalGridAssigned = true, manualFinders = emptyMap())
+        fun awaits(vararg entries: Pair<HistoryEventKind, PreprocessSettings>) = RecoverySessionHistory().apply {
+            entries.forEach { (kind, settings) ->
+                record(RecoveryHistoryEntry(kind = kind, label = "", snapshot = RecoverySnapshot(null, null, null, -1, settings)))
+            }
+        }.awaitsDetailedGrid()
+        val import = HistoryEventKind.IMPORT to image
+        assertTrue(awaits(import))
+        assertFalse(awaits(HistoryEventKind.IMPORT to tried))
+        assertFalse(awaits(HistoryEventKind.IMPORT to PreprocessSettings(photographicSource = false)))
+        assertTrue("Quick repair without a result", awaits(import, HistoryEventKind.AUTO_RECOVERY to tried))
+        assertTrue(awaits(import, HistoryEventKind.AUTO_RECOVERY to tried, HistoryEventKind.CANDIDATE to tried))
+        assertFalse("A selected result", awaits(import, HistoryEventKind.AUTO_RECOVERY to selected))
+        assertFalse("Detailed repair was opened", awaits(import, HistoryEventKind.AUTO_RECOVERY to tried, HistoryEventKind.SETTINGS to tried))
+        assertFalse("Older entries were dropped", awaits(HistoryEventKind.AUTO_RECOVERY to tried))
+        assertFalse("An attempt of detailed repair", awaits(import, HistoryEventKind.SETTINGS to tried, HistoryEventKind.AUTO_RECOVERY to tried))
+    }
 }

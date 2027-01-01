@@ -7,6 +7,9 @@ import io.github.earthdiver.qrrepair.core.*
 import kotlin.test.*
 
 class BrowserInitialGridEstimatorTest {
+    private fun estimate(image: LumaImage, cancellation: RecoveryCancellation = RecoveryCancellation.NONE) =
+        BrowserInitialGridEstimator.estimate(image, GridBoundaries(emptyList(), GridDetectionBackend.UNKNOWN), cancellation, GridSearchOrder.CROP, detectNormalized = null)
+
     private fun damaged(inverted: Boolean = false, rotation: Int = 0, finder: Boolean = true, timing: Boolean = true): LumaImage {
         val qr = Encoder.encode("STRUCTURE 42", ErrorCorrectionLevel.Q, mapOf(EncodeHintType.QR_VERSION to 2)).matrix
         val size = 264
@@ -35,7 +38,7 @@ class BrowserInitialGridEstimatorTest {
             val resolved = PeriodicityStructure.resolveQuietZoneAlias(image, inverse,
                 assertNotNull(GridPeriodicityEstimator.estimate(image), label),
                 assertNotNull(GridPeriodicityEstimator.estimate(inverse), label))
-            for (estimate in listOf(resolved, BrowserInitialGridEstimator.estimate(image, emptyList()))) {
+            for (estimate in listOf(resolved, estimate(image))) {
                 assertNotNull(estimate, label)
                 assertEquals(2, estimate.version)
                 for ((point, expected) in estimate.moduleCenterQuad.asList().zip(listOf(
@@ -46,7 +49,7 @@ class BrowserInitialGridEstimatorTest {
                 assertEquals(FinderPolarity.UNKNOWN, estimate.confirmedPolarity)
             }
             assertEquals(InitialGridEstimator.estimate(image, emptyList()),
-                BrowserInitialGridEstimator.estimate(image, emptyList()), label)
+                estimate(image), label)
         }
     }
 
@@ -62,12 +65,12 @@ class BrowserInitialGridEstimatorTest {
         }
         assertNull(PeriodicityStructure.resolveQuietZoneAlias(image, inverse, normal, inverted.copy(version = 5)))
         assertNull(PeriodicityStructure.resolveQuietZoneAlias(image, inverse, normal, inverted.copy(modulePitch = 12.0)))
-        assertNull(BrowserInitialGridEstimator.estimate(LumaImage(264, 264, IntArray(264 * 264) { 128 }), emptyList()))
+        assertNull(estimate(LumaImage(264, 264, IntArray(264 * 264) { 128 })))
     }
 
     @Test fun cancellationPropagates() {
         assertFailsWith<RecoveryCancelledException> {
-            BrowserInitialGridEstimator.estimate(damaged(), emptyList(), RecoveryCancellation { true })
+            estimate(damaged(), RecoveryCancellation { true })
         }
     }
 }

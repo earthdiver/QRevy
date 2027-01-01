@@ -1,6 +1,10 @@
 package io.github.earthdiver.qrrepair
 
+import io.github.earthdiver.qrrepair.core.GridBoundaries
 import io.github.earthdiver.qrrepair.core.GridDetectionBackend
+import io.github.earthdiver.qrrepair.core.GridEstimationMemory
+import io.github.earthdiver.qrrepair.core.GridImageCopy
+import io.github.earthdiver.qrrepair.core.GridSearchOrder
 import io.github.earthdiver.qrrepair.core.LumaImage
 import io.github.earthdiver.qrrepair.core.PreprocessSettings
 import io.github.earthdiver.qrrepair.core.AutomaticScanTrace
@@ -22,15 +26,14 @@ internal class AutomaticRepairDiagnosticSession(
     val image: LumaImage,
     settings: PreprocessSettings,
     val baselineReport: String,
-    boundaries: List<ImageQuad> = emptyList(),
+    /** Null when the detection of boundaries is not complete. */
+    private var boundaries: GridBoundaries? = null,
     val textMatrix: Boolean = false,
-    boundaryDetectionComplete: Boolean = boundaries.isNotEmpty(),
-    private var boundaryBackend: GridDetectionBackend = GridDetectionBackend.UNKNOWN,
+    private val memory: GridEstimationMemory = GridEstimationMemory(),
     private val detectFallback: (LumaImage, RecoveryCancellation) -> List<ImageQuad> =
         io.github.earthdiver.qrrepair.core.ZxingJavaGridDetector::detect,
 ) {
     val settings = settings.recoverySnapshot()
-    private var boundaries = boundaries.takeIf { boundaryDetectionComplete || it.isNotEmpty() }?.toList()
     var extendedReport: String? = null
     var unlimitedRepairReport: String? = null
     @Volatile var nextRetry: QuickAutoRetryMode? = QuickAutoRetryMode.EXTENDED
@@ -47,7 +50,7 @@ internal class AutomaticRepairDiagnosticSession(
     /** One bounded attempt, then one unlimited attempt; both reuse completed geometry. */
     fun extend(trace: AutomaticScanTrace, stopped: () -> Boolean,
         clockMillis: () -> Long = { System.nanoTime() / 1_000_000 },
-        estimateGrid: (LumaImage, List<ImageQuad>, RecoveryCancellation, GridEstimationTrace?) -> InitialGridEstimate? =
+        estimateGrid: (LumaImage, GridBoundaries, RecoveryCancellation, GridEstimationTrace?) -> InitialGridEstimate? =
             ::estimateForRepair,
         recover: (LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult = { input, saved, budget ->
             if (textMatrix) QuickAutoRecovery().runTextMatrix(input, saved, budget)
@@ -55,13 +58,15 @@ internal class AutomaticRepairDiagnosticSession(
         },
         retryContrast: (QuickAutoRecoveryResult, LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult =
             { original, input, saved, budget ->
-                QuickAutoRecovery().retryLocalContrast(original, input, saved, budget, InitialGridDetection::normalizedBoundaries)
+                QuickAutoRecovery().retryLocalContrast(original, input, saved, budget, memory.of(input),
+                    InitialGridDetection::normalizedBoundaries)
             },
         retryReduced: (QuickAutoRecoveryResult, LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult =
             { original, input, saved, budget ->
+                val steps = memory.of(input)
                 QuickAutoRecovery().retryReducedCopy(original, input, saved, budget, { copy, stop ->
-                    InitialGridDetection.reducedCopySettings(copy, saved, stop, trace.gridObserver())
-                }, InitialGridDetection::normalizedBoundaries)
+                    InitialGridDetection.reducedCopySettings(copy, saved, stop, trace.gridObserver(), steps.ofCopy(GridImageCopy.HALF_SIZE))
+                }, InitialGridDetection::normalizedBoundaries, steps)
             }): Extension {
         val mode = checkNotNull(nextRetry) { "Automatic retry sequence is complete" }
         nextRetry = mode.next
@@ -83,8 +88,7 @@ internal class AutomaticRepairDiagnosticSession(
             }
         } catch (_: RecoveryCancelledException) {
             QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), diagnosticReport = trace.report(),
-                failureReason = if (stopped()) QuickAutoFailureReason.INTERRUPTED else QuickAutoFailureReason.TIME_LIMIT,
-                unverifiedInitialGrid = QuickAutoRecovery.startsFromUnverifiedGrid(extendedSettings, textMatrix))
+                failureReason = if (stopped()) QuickAutoFailureReason.INTERRUPTED else QuickAutoFailureReason.TIME_LIMIT)
         }
         trace.event("EXTENDED_RETRY", "END failure=${result.failureReason} selected=${result.selected != null}")
         val report = trace.report()
@@ -95,7 +99,7 @@ internal class AutomaticRepairDiagnosticSession(
     /** A missing grid is retried on the original input, without altering either editor or baseline. */
     fun settingsForRetry(trace: AutomaticScanTrace, cancellation: RecoveryCancellation,
         timeLimitsEnabled: Boolean = false,
-        estimateGrid: (LumaImage, List<ImageQuad>, RecoveryCancellation, GridEstimationTrace?) -> InitialGridEstimate? =
+        estimateGrid: (LumaImage, GridBoundaries, RecoveryCancellation, GridEstimationTrace?) -> InitialGridEstimate? =
             ::estimateForRepair): PreprocessSettings {
         if (settings.manualQuad != null) {
             trace.event("INITIAL_GRID_RETRY", "REUSED")
@@ -105,10 +109,9 @@ internal class AutomaticRepairDiagnosticSession(
         val start = trace.elapsedMillis
         return try {
             cancellation.check()
-            val detected = boundaries ?: detectFallback(image, cancellation).also {
+            val detected = boundaries ?: GridBoundaries(detectFallback(image, cancellation), GridDetectionBackend.ZXING_JAVA).also {
                 cancellation.check()
-                boundaries = it.toList()
-                boundaryBackend = GridDetectionBackend.ZXING_JAVA
+                boundaries = it
             }
             val grid = estimateGrid(image, detected, cancellation, trace.gridObserver())
             cancellation.check()
@@ -123,10 +126,10 @@ internal class AutomaticRepairDiagnosticSession(
         }
     }
 
-    /** Retries serve quick automatic repair, which may start from an unverified grid. */
-    private fun estimateForRepair(image: LumaImage, boundaries: List<ImageQuad>, cancellation: RecoveryCancellation,
+    /** A retry keeps the order of quick repair and repeats only what the first attempt did not finish. */
+    private fun estimateForRepair(image: LumaImage, boundaries: GridBoundaries, cancellation: RecoveryCancellation,
         trace: GridEstimationTrace?): InitialGridEstimate? =
-        InitialGridDetection.estimate(image, boundaries, cancellation, trace, unverifiedFallback = true, backend = boundaryBackend, boundedImport = true)
+        InitialGridDetection.estimate(image, boundaries, cancellation, GridSearchOrder.QUICK_REPAIR, trace, memory.of(image))
 
     fun report(): String = "QRevy automatic repair diagnostic v1\n\n=== NORMAL LIMITS ===\n" + baselineReport +
         (extendedReport?.let { "\n\n=== EXTENDED RETRY (20 seconds) ===\n$it" } ?: "") +

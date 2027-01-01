@@ -417,8 +417,8 @@ class ContourGridSearch private constructor(private val image: LumaImage, privat
             if (other != null) { trace?.record("CONTOUR_GRID", "rejected=ANOTHER_SYMBOL inverted=${other.inverted}"); return null }
             val grid = search.aligned(best) { trace?.record("CONTOUR_ALIGNMENT", "patterns=$it") }
             cancellation.check()
-            return InitialGridEstimate(grid.geometry.version, grid.geometry.imageQuad!!, InitialGridSource.THREE_FINDER, grid.finders(),
-                if (search.inverted) FinderPolarity.INVERTED else FinderPolarity.NORMAL, validation = GridValidation.UNVERIFIED)
+            return InitialGridEstimate(grid.geometry.version, grid.geometry.imageQuad!!, InitialGridSource.FINDER_OUTLINE, grid.finders(),
+                if (search.inverted) FinderPolarity.INVERTED else FinderPolarity.NORMAL)
         }
 
         private fun interpolated(image: LumaImage, x: Double, y: Double): Double? {

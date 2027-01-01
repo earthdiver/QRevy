@@ -22,16 +22,15 @@ class ImageImportControllerTest {
     @Test fun completedEmptyImportDetectionIsReusedByAutomaticRetry() {
         val source = BitmapUtils.prepare(bitmap())
         try {
-            val initialization = InitialImageAnalysis(source, source, PreprocessSettings(), emptyList())
+            val initialization = InitialImageAnalysis(source, source, PreprocessSettings(), GridSearchOrder.QUICK_REPAIR, nativeBoundaries = emptyList())
             initialization.initialize()
-            assertTrue(initialization.boundaryDetectionComplete)
-            assertTrue(initialization.boundaries.isEmpty())
+            assertEquals(GridBoundaries(emptyList(), GridDetectionBackend.ZXING_JAVA), initialization.boundaries)
             assertNull(initialization.initialGrid)
             val session = AutomaticRepairDiagnosticSession(source.luma, initialization.settings, "",
-                initialization.boundaries, boundaryDetectionComplete = initialization.boundaryDetectionComplete,
+                initialization.boundaries,
                 detectFallback = { _, _ -> error("Completed import detection must not run again") })
-            session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation.NONE) { _, boundaries, _, _ ->
-                assertTrue(boundaries.isEmpty())
+            session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation.NONE) { _, detected, _, _ ->
+                assertTrue(detected.boundaries.isEmpty())
                 null
             }
         } finally { source.bitmap.recycle() }
@@ -40,12 +39,12 @@ class ImageImportControllerTest {
     @Test fun interruptedImportDetectionIsRunByAutomaticRetry() {
         val source = BitmapUtils.prepare(bitmap())
         try {
-            val initialization = InitialImageAnalysis(source, source, PreprocessSettings(), emptyList())
+            val initialization = InitialImageAnalysis(source, source, PreprocessSettings(), GridSearchOrder.QUICK_REPAIR, nativeBoundaries = emptyList())
             initialization.initialize(RecoveryCancellation { true })
-            assertFalse(initialization.boundaryDetectionComplete)
+            assertNull(initialization.boundaries)
             var calls = 0
             val session = AutomaticRepairDiagnosticSession(source.luma, initialization.settings, "",
-                initialization.boundaries, boundaryDetectionComplete = initialization.boundaryDetectionComplete,
+                initialization.boundaries,
                 detectFallback = { _, _ -> calls++; emptyList() })
             repeat(2) {
                 session.settingsForRetry(AutomaticScanTrace(), RecoveryCancellation.NONE) { _, _, _, _ -> null }
@@ -129,8 +128,9 @@ class ImageImportControllerTest {
         assertEquals(1, repairCalls)
         val result = requireNotNull(delivered)
         assertSame(grid, result.initialGrid)
-        result.initialization.initialize()
-        assertSame(grid, result.initialization.initialGrid)
+        // Detailed repair makes its own estimate, but only when it opens.
+        assertFalse(result.initialization.initialized)
+        assertEquals(GridSearchOrder.OUTLINES_FIRST, result.initialization.order)
         result.source.bitmap.recycle()
     }
 
@@ -163,7 +163,8 @@ class ImageImportControllerTest {
         assertEquals(2, reads)
         assertEquals(1, estimates)
         assertNull(result.automaticResult)
-        assertTrue(result.initialization.unverifiedFallback)
+        assertEquals(GridSearchOrder.OUTLINES_FIRST, result.initialization.order)
+        assertSame(result.settings, result.initialization.settings)
         assertFalse(result.settings.useUniformRegionUnknowns)
         assertTrue(result.initialization.initialized)
         assertFalse(result.source.bitmap.isRecycled)
@@ -208,8 +209,7 @@ class ImageImportControllerTest {
         assertSame(nativeResult, result.standardResult)
         assertEquals(0, estimates)
         assertFalse(result.initialization.initialized)
-        // Detailed analysis after a direct read never starts from an unverified grid.
-        assertFalse(result.initialization.unverifiedFallback)
+        assertEquals(GridSearchOrder.OUTLINES_FIRST, result.initialization.order)
         result.initialization.initialize()
         result.initialization.initialize()
         assertEquals(1, estimates)
@@ -217,7 +217,7 @@ class ImageImportControllerTest {
         result.source.bitmap.recycle()
     }
 
-    @Test fun failedScanReusesTheInitialGridAndDoesNotSaveAutomaticOverrides() {
+    @Test fun failedScanLeavesDetailedRepairItsOwnEstimateAndDoesNotSaveAutomaticOverrides() {
         val callbacks = ArrayDeque<() -> Unit>()
         var imported: PreparedImageImport? = null
         var estimates = 0
@@ -237,13 +237,14 @@ class ImageImportControllerTest {
         controller.prepare(1, bitmap(), null, ImageAdjustment()) { imported = it }
         while (callbacks.isNotEmpty()) callbacks.removeFirst().invoke()
         val result = requireNotNull(imported)
-        result.initialization.initialize()
         assertEquals(1, estimates)
         assertEquals(1, calls)
         assertSame(grid, result.initialGrid)
-        assertTrue(result.initialization.unverifiedFallback)
-        assertSame(result.settings, result.initialization.settings)
-        assertSame(result.settings, result.automaticSettings)
+        assertEquals(grid.moduleCenterQuad, result.settings.manualQuad)
+        // Nothing of quick repair's settings is passed on.
+        assertNull(result.initialization.settings.manualQuad)
+        result.initialization.initialize()
+        assertEquals(2, estimates)
         // Automatic repair turns this on for its own trials only.
         assertFalse(result.settings.useUniformRegionUnknowns)
         assertFalse(result.settings.distortionCorrection)
@@ -251,44 +252,33 @@ class ImageImportControllerTest {
         result.source.bitmap.recycle()
     }
 
-    @Test fun failedRepairKeepsUnassignedCornersForRetriesAndDetailedAnalysis() {
-        val callbacks = ArrayDeque<() -> Unit>()
-        var imported: PreparedImageImport? = null
-        val quad = ImageQuad(PointD(1.0, 1.0), PointD(30.0, 1.0), PointD(30.0, 30.0), PointD(1.0, 30.0))
-        val grid = InitialGridEstimate(2, quad, InitialGridSource.ZXING_CPP, unverifiedTimingMismatch = .3)
-        val controller = ImageImportController(RuntimeEnvironment.getApplication().contentResolver,
-            Executor { it.run() }, { callbacks.addLast(it) }, { 1 }, { false }, {}, { throw AssertionError(it) },
-            nativeScan = { ZxingCppGridDetector.Scan(emptyList()) }, enhancedScan = { _, _ -> null },
-            estimateGrid = { _, _, _ -> grid },
-            automaticScan = { _, saved, _ ->
-                assertEquals(quad, saved.manualQuad)
-                assertTrue(saved.unverifiedInitialGrid)
-                QuickAutoRecoveryResult(AutoRecoveryResult(emptyList(), emptyList()), unverifiedInitialGrid = true)
-            })
-        controller.prepare(1, bitmap(), null, ImageAdjustment()) { imported = it }
-        while (callbacks.isNotEmpty()) callbacks.removeFirst().invoke()
-        val result = requireNotNull(imported)
-        assertEquals(quad, result.automaticSettings.manualQuad)
-        assertTrue(result.automaticSettings.unverifiedInitialGrid)
-        assertEquals(grid, result.initialGrid)
-        assertEquals(quad, result.settings.manualQuad)
-        assertTrue(result.settings.unverifiedInitialGrid)
-        assertFalse(result.settings.logicalGridAssigned)
-        assertEquals(2, result.settings.version)
-        // Automatic repair turns this on for its own trials only.
-        assertFalse(result.settings.useUniformRegionUnknowns)
-        assertEquals(result.automaticSettings.lmCorrectionEnabled, result.settings.lmCorrectionEnabled)
-        result.source.bitmap.recycle()
+    @Test fun detailedRepairRepeatsNoFinishedComputationOfQuickRepair() {
+        val source = BitmapUtils.prepare(bitmap())
+        try {
+            fun analysis(memory: GridEstimationMemory, order: GridSearchOrder, boundaries: List<ImageQuad>?) =
+                InitialImageAnalysis(source, source, PreprocessSettings(), order, memory, boundaries).apply { initialize() }
+            val shared = GridEstimationMemory()
+            analysis(shared, GridSearchOrder.QUICK_REPAIR, emptyList())
+            val steps = shared.of(source.displayedLuma)
+            val fail = { error("A finished computation must not run again") }
+            steps.once(GridEstimationStep.THRESHOLDS, RecoveryCancellation.NONE) { fail() }
+            steps.once(GridEstimationStep.COLORS, RecoveryCancellation.NONE) { null }
+            assertTrue(steps.once<GridBoundaries>(GridEstimationStep.BOUNDARIES, RecoveryCancellation.NONE) { fail() }.boundaries.isEmpty())
+            val reused = analysis(shared, GridSearchOrder.OUTLINES_FIRST, null)
+            val fresh = analysis(GridEstimationMemory(), GridSearchOrder.OUTLINES_FIRST, emptyList())
+            assertEquals(fresh.initialGrid, reused.initialGrid)
+            assertEquals(fresh.settings, reused.settings)
+        } finally { source.bitmap.recycle() }
     }
 
     @Test fun stoppedInitializationStillHandsOffLiveSourceWithoutRepeatingEstimation() {
         val source = BitmapUtils.prepare(bitmap())
         var calls = 0
-        val initialization = InitialImageAnalysis(source, source, PreprocessSettings(), emptyList()) { _, _, cancellation ->
+        val initialization = InitialImageAnalysis(source, source, PreprocessSettings(), GridSearchOrder.QUICK_REPAIR, nativeBoundaries = emptyList(), estimateGrid = { _, _, cancellation ->
             calls++
             cancellation.check()
             null
-        }
+        })
         initialization.initialize(RecoveryCancellation { true })
         initialization.initialize()
         assertEquals(0, calls)
@@ -356,17 +346,6 @@ class ImageImportControllerTest {
 
     private fun bitmap() = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
         eraseColor(Color.WHITE)
-    }
-
-    @Test fun detailedAnalysisReopenedAfterADirectReadNeverRequestsAnUnverifiedGrid() {
-        val prepared = BitmapUtils.prepare(bitmap())
-        val requested = mutableListOf<Boolean>()
-        val initialization = directReadInitialAnalysis(prepared, prepared, PreprocessSettings(photographicSource = true)) { _, _, _, unverified ->
-            requested += unverified; null
-        }
-        assertFalse(initialization.unverifiedFallback)
-        initialization.initialize()
-        assertEquals(listOf(false), requested)
     }
 
     @Test fun enhancedReadingCopiesAreTriedForElongatedImages() {

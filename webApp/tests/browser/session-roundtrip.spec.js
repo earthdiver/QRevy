@@ -105,13 +105,13 @@ test('grid re-detection keeps a fixed edit on its physical module and remains un
  await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy repaired.');
 });
 
-test('force-stopping the first automatic image repair produces reopenable history and backup',async({page})=>{
+test('force-stopping the first automatic image repair leaves detailed repair its own grid with reopenable history and backup',async({page})=>{
  // Hold the initial automatic operation; an explicit detection later uses the real engine.
  await page.route('**/worker.js',r=>r.fulfill({contentType:'text/javascript',headers:{'Cross-Origin-Embedder-Policy':'require-corp'},body:`import {execute} from './engine/js/engine.js';import {loadNativeScanner} from './native-boundaries.js';const nativeReady=loadNativeScanner().then(scan=>{globalThis.qrevyNativeScan=scan;});self.onmessage=async({data})=>{await nativeReady;if(data.request.action==='quickRecoverImage')return;self.postMessage({id:data.id,result:JSON.parse(execute(data.request))});};self.postMessage({ready:true});`}));
  await start(page,true);await page.locator('#imageFile').setInputFiles('tests/fixtures/clean.png');await page.locator('#cropApply').click();await expect(page.locator('#progress')).toBeVisible();await page.locator('#cancel').click();
  if(await page.evaluate(()=>typeof SharedArrayBuffer!=='undefined'&&crossOriginIsolated))await page.locator('#cancel').click();
- await expect.poll(async()=>(await latest(page))?.history.at(-1)?.label).toBe('簡易自動修復');await expect(page.locator('#progress')).toBeHidden();await expect(page.locator('#recover')).toBeDisabled();
+ await expect.poll(async()=>(await latest(page))?.history.at(-1)?.label).toBe('簡易自動修復');await expect(page.locator('body')).toHaveAttribute('data-active-tab','input');await expect(page.locator('#progress')).toBeHidden();await expect(page.locator('#recover')).toBeEnabled();
  const validation=await page.evaluate(async()=>{const {listSessions,validateSession,exportWorkspace,importWorkspace}=await import('/storage.js');const s=(await listSessions())[0];try{validateSession(s);await importWorkspace(await exportWorkspace(s));return null;}catch(e){return e.message;}});
- expect(validation).toBeNull();const saved=await latest(page);expect(current(saved).settings.assigned).toBe(false);await reopen(page,false);expect(current(await latest(page)).matrix).toEqual(current(saved).matrix);
+ expect(validation).toBeNull();const saved=await latest(page);expect(current(saved).settings.initialGrid.source).toBe('FINDER_OUTLINE');expect(current(saved).automatic.gridPending).toBe(false);await reopen(page,false);expect(current(await latest(page)).matrix).toEqual(current(saved).matrix);
  await page.locator('#detect').evaluate(el=>el.onclick());await ready(page);await runRecovery(page);await expect(page.locator('#payload')).toHaveValue('QRevy repaired.');
 });

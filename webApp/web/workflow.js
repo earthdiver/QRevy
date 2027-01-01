@@ -1,7 +1,7 @@
 import {getLanguage,translate,t} from './i18n.js';
 const $=id=>document.getElementById(id);
 // Move the original controls, preserving their handlers, values and accessible labels.
-export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
+export function setupWorkflow({navigate,openTab,showResult,defaults,finish,resume}){
  const input=document.querySelector('[data-panel="input"]'),quick=$('imageQuickTools');
  const make=(tag,id,ja,en)=>{const e=document.createElement(tag);if(id)e.id=id;if(ja){e.dataset.userContent='';e.dataset.ja=ja;e.dataset.en=en;e.textContent=getLanguage()==='ja'?ja:en;}return e;};
  const section=(id,ja,en)=>{const e=make('details',id);e.append(make('summary','',ja,en));return e;};
@@ -123,7 +123,7 @@ export function setupWorkflow({navigate,showResult,defaults,finish,resume}){
  for(const [id,ja,en] of [['browseCandidates','候補一覧','Candidates']]){const el=$(id);el.dataset.userContent='';Object.assign(el.dataset,{ja,en});}
  const executed=make('p','executedSettings');executed.dataset.userContent='';executed.className='hint';report.append(executed);
  const jump=make('button','diagnosticSettings','関連する修復設定を開く','Open recovery settings');jump.onclick=()=>focus('formatLimitMode');$('diagnostic').after(jump);
- function focus(id){work.close();navigate(id==='cellTool'?'edit':'input');const el=$(id);for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;requestAnimationFrame(()=>{el.scrollIntoView({block:'center'});el.focus({preventScroll:true});});}
+ function focus(id){work.close();openTab(id==='cellTool'?'edit':'input',()=>{const el=$(id);for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;requestAnimationFrame(()=>{el.scrollIntoView({block:'center'});el.focus({preventScroll:true});});});}
  let scrolls={};window.addEventListener('scroll',()=>{if(lastTab)scrolls[lastTab]=window.scrollY;},{passive:true});
  const details=[...document.querySelectorAll('details')],views=new Map();let activeId=null,lastTab=null,activeState=null;
  const fields=['ecc','mask','lockManual','single','utf8','formatLimitMode','formatLimit','dataLimitMode','dataLimit','partial','known','list','priorityLimit','neighborhood','uniformUnknown','shiftSensitiveCells','localContrast','blurCorrection'];

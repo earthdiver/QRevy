@@ -45,16 +45,12 @@ internal object QuickRecovery {
             s=s.copy(decideShiftSensitiveCells=false,localContrastSampling=false)
             img=image(o)
             if(s.manualQuad==null){
-                s=prepareImageSettings(s,RecoveryCancellation{budget.stopped()},retry=o.bool("retry"),
-                    thresholds={InitialThresholdEstimator.estimate(adjustedBitmap(o))},
-                    colors={InitialThresholdEstimator.estimate(android.graphics.Bitmap(img.width,img.height,requireNotNull(img.rgbPixels)))},
-                    estimateGrid={cancellation->
-                        val detected=ImageRecovery.boundaryDetection(o,img,cancellation)
-                        BrowserInitialGridEstimator.estimate(img,detected,cancellation,trace?.gridObserver(),unverifiedFallback=true,boundedImport=true,
-                        detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)})
-            }else if(o.bool("retry")&&o.bool("unverifiedGrid")){
-                // A retry reuses the earlier grid from its settings; keep reporting that it was unverified.
-                s=s.copy(unverifiedInitialGrid=true)
+                val steps=gridMemory.of(img);val stop=RecoveryCancellation{budget.stopped()}
+                s=prepareImageSettings(s,stop,retry=o.bool("retry"),
+                    thresholds={BrowserInitialGridEstimator.thresholds(o,stop,steps)},
+                    colors={BrowserInitialGridEstimator.colors(img,stop,steps)},
+                    estimateGrid={cancellation->BrowserInitialGridEstimator.estimate(o,img,cancellation,
+                        GridSearchOrder.QUICK_REPAIR,trace?.gridObserver(),steps)})
             }
             initial=s.manualQuad?.takeUnless{budget.stopped()}?.let{io.github.earthdiver.qrrepair.PreRecoveryPreviewSampler().sample(img,geometry(s),SamplingProfile(s,samplingInverted(s)),s.logicalGridAssigned).first}?:QrMatrix(17+4*s.version)
         }
@@ -65,13 +61,12 @@ internal object QuickRecovery {
                 checkpoints.publish(recovery.entries.map{it.candidate}){include->
                     ResultInspection.clear()
                     ImageRecovery.formatResult(recovery,initial,s,o,
-                        QuickAutoRecoveryResult(recovery,failureReason=QuickAutoFailureReason.INTERRUPTED,
-                            unverifiedInitialGrid=QuickAutoRecovery.startsFromUnverifiedGrid(s,text)),include,checkpoint=true)
+                        QuickAutoRecoveryResult(recovery,failureReason=QuickAutoFailureReason.INTERRUPTED),include,checkpoint=true)
                 }
             } finally { presentationMillis+=System.nanoTime()/1_000_000-started }
         })else null
         val result=if(text)QuickAutoRecovery().runTextMatrix(img,s,budget,partial)
-            else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial,extendedRetry=!unlimited&&o.num("timeLimitMillis")>0)
+            else runPreparedImage(img,s,budget,separateRepairBudget=!unlimited&&o.num("timeLimitMillis")<=0,onPartialResult=partial,extendedRetry=!unlimited&&o.num("timeLimitMillis")>0,steps=gridMemory.of(img))
         ResultInspection.clear()
         return ImageRecovery.formatResult(result.recovery,initial,result.reducedGrid?.let{s.withInitialGrid(it)}?:s,o,result)
     }
@@ -100,30 +95,33 @@ internal object QuickRecovery {
 
     /** Preserve a missing grid's preparation timeout when repair receives a fresh allowance. */
     internal fun runPreparedImage(image:LumaImage,settings:PreprocessSettings,
-        preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean,onPartialResult:((AutoRecoveryResult)->Unit)?=null,extendedRetry:Boolean=false):QuickAutoRecoveryResult {
+        preparationBudget:AutomaticScanBudget,separateRepairBudget:Boolean,onPartialResult:((AutoRecoveryResult)->Unit)?=null,extendedRetry:Boolean=false,
+        steps:GridEstimationSteps=GridEstimationSteps()):QuickAutoRecoveryResult {
         val repairBudget=if(separateRepairBudget)preparationBudget.repairAfterPreparation()else preparationBudget
         val engine=QuickAutoRecovery()
         val reduced={before:QuickAutoRecoveryResult->engine.retryReducedCopy(before,image,settings,
             if(separateRepairBudget)repairBudget.reducedCopyAfterImport()else repairBudget,
-            {copy,stop->reducedSettings(copy,settings,stop,repairBudget.trace)},BrowserInitialGridEstimator::normalizedBoundaries)}
+            {copy,stop->reducedSettings(copy,settings,stop,repairBudget.trace,steps.ofCopy(GridImageCopy.HALF_SIZE))},
+            BrowserInitialGridEstimator::normalizedBoundaries,steps)}
         val original={engine.run(image,settings,repairBudget,onPartialResult)}
         val contrast={before:QuickAutoRecoveryResult->QuickAutoCompletionPolicy.completePreparation(
-            engine.retryLocalContrast(before,image,settings,repairBudget,BrowserInitialGridEstimator::normalizedBoundaries),
+            engine.retryLocalContrast(before,image,settings,repairBudget,steps,BrowserInitialGridEstimator::normalizedBoundaries),
             settings.manualQuad!=null,preparationBudget)}
         return if(!separateRepairBudget&&!extendedRetry)engine.runCopyFirst(reduced,original,contrast)
             else reduced(contrast(original()))
     }
 
     /** Fresh tones and grid for the reduced copy, as for a new import of it; null without a grid. */
-    private fun reducedSettings(copy:LumaImage,settings:PreprocessSettings,stop:RecoveryCancellation,trace:AutomaticScanTrace?):PreprocessSettings? {
+    private fun reducedSettings(copy:LumaImage,settings:PreprocessSettings,stop:RecoveryCancellation,trace:AutomaticScanTrace?,
+        steps:GridEstimationSteps):PreprocessSettings? {
         val gray=LocalGridSearch.argbPixels(copy,stop)
         val prepared=prepareImageSettings(settings.withInitialGrid(null),stop,
             thresholds={InitialThresholdEstimator.estimate(android.graphics.Bitmap(copy.width,copy.height,gray))},
             colors={copy.rgbPixels?.let{InitialThresholdEstimator.estimate(android.graphics.Bitmap(copy.width,copy.height,it))}},
             estimateGrid={cancellation->
                 // The luminance carries brightness, contrast and inversion; the colors are those of the source.
-                BrowserInitialGridEstimator.estimate(copy,BrowserInitialGridEstimator.normalizedBoundaries(copy,cancellation),cancellation,trace?.gridObserver(),
-                    unverifiedFallback=true,boundedImport=true,detectNormalized=BrowserInitialGridEstimator::normalizedBoundaries)})
+                val detected=steps.once(GridEstimationStep.BOUNDARIES,cancellation){BrowserInitialGridEstimator.normalizedBoundaries(copy,cancellation)}
+                BrowserInitialGridEstimator.estimate(copy,detected,cancellation,GridSearchOrder.QUICK_REPAIR,trace?.gridObserver(),steps)})
         return prepared.takeIf{it.manualQuad!=null}
     }
 

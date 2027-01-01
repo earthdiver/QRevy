@@ -7,10 +7,16 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.google.zxing.Result
+import io.github.earthdiver.qrrepair.core.GridBoundaries
 import io.github.earthdiver.qrrepair.core.GridDetectionBackend
+import io.github.earthdiver.qrrepair.core.GridEstimationMemory
+import io.github.earthdiver.qrrepair.core.GridImageCopy
+import io.github.earthdiver.qrrepair.core.GridEstimationStep
+import io.github.earthdiver.qrrepair.core.GridSearchOrder
 import io.github.earthdiver.qrrepair.core.ImageAdjustment
 import io.github.earthdiver.qrrepair.core.InitialGridEstimate
 import io.github.earthdiver.qrrepair.core.ZxingCppGridDetector
+import io.github.earthdiver.qrrepair.core.ZxingJavaGridDetector
 import io.github.earthdiver.qrrepair.core.InitialThresholdEstimator
 import io.github.earthdiver.qrrepair.core.PreprocessSettings
 import io.github.earthdiver.qrrepair.core.StandardQrDecoder
@@ -35,73 +41,73 @@ import java.util.concurrent.Executor
 internal data class PreparedImageImport(
     val source: BitmapUtils.Prepared,
     val adjusted: BitmapUtils.Prepared,
+    /** The settings of quick repair and its retries, or else those with which detailed repair opens. */
     val settings: PreprocessSettings,
     val initialGrid: InitialGridEstimate?,
     val standardResult: Result?,
+    /** Detailed repair's own estimate; it waits until detailed repair opens when something else came first. */
     val initialization: InitialImageAnalysis,
     val automaticResult: QuickAutoRecoveryResult? = null,
-    /** Settings for quick-repair retries; [settings] and [initialGrid] serve detailed analysis. */
-    val automaticSettings: PreprocessSettings = settings,
+    /** Where quick repair looked for its grid; null when that search did not run or was interrupted. */
+    val quickBoundaries: GridBoundaries? = null,
+    val memory: GridEstimationMemory = GridEstimationMemory(),
 )
 
 /**
- * Initial analysis for detailed analysis after a successful direct read. Ordinary reading already
- * produced the content, so the grid starts only from verified routes, never from an unverified grid.
+ * The estimate with which detailed repair opens an image, however the image got there. It equals the
+ * button that estimates the grid with Finder outlines first, and repeats no computation in [memory].
  */
-internal fun directReadInitialAnalysis(source: BitmapUtils.Prepared, adjusted: BitmapUtils.Prepared,
-    settings: PreprocessSettings,
-    estimate: (android.graphics.Bitmap, LumaImage, RecoveryCancellation, Boolean) -> InitialGridEstimate? =
-        { bitmap, image, cancellation, unverified -> InitialGridDetection.estimate(bitmap, image, cancellation, unverifiedFallback = unverified) },
-): InitialImageAnalysis = InitialImageAnalysis(source, adjusted, settings, emptyList(), unverifiedFallback = false) { image, _, cancellation ->
-    estimate(adjusted.bitmap, image, cancellation, false)
-}
+internal fun detailedInitialAnalysis(source: BitmapUtils.Prepared, adjusted: BitmapUtils.Prepared, settings: PreprocessSettings,
+    memory: GridEstimationMemory, nativeBoundaries: List<ImageQuad>? = null, trace: AutomaticScanTrace? = null,
+    estimateGrid: ((LumaImage, List<ImageQuad>, RecoveryCancellation) -> InitialGridEstimate?)? = null) =
+    InitialImageAnalysis(source, adjusted, settings, GridSearchOrder.OUTLINES_FIRST, memory, nativeBoundaries, trace, estimateGrid)
 
-/** A null estimate is cached too. Ordinary scans defer this work until detailed analysis is opened. */
+/** Estimates tones and grid of one image once; a missing grid is a result too. */
 internal class InitialImageAnalysis(
     private val source: BitmapUtils.Prepared,
     private val adjusted: BitmapUtils.Prepared,
     initialSettings: PreprocessSettings,
-    boundaries: List<ImageQuad>,
+    val order: GridSearchOrder,
+    private val memory: GridEstimationMemory = GridEstimationMemory(),
+    /** Boundaries of a native scan that already ran on [adjusted]. */
+    private val nativeBoundaries: List<ImageQuad>? = null,
     private val trace: AutomaticScanTrace? = null,
-    /** When ordinary reading fails, allow an adjustable grid without assigning Finder roles. */
-    val unverifiedFallback: Boolean = false,
     private val estimateGrid: ((LumaImage, List<ImageQuad>, RecoveryCancellation) -> InitialGridEstimate?)? = null,
 ) {
-    var boundaries = boundaries.toList()
-        private set
-    var boundaryDetectionComplete = boundaries.isNotEmpty()
+    /** Null until the detection of boundaries is complete. */
+    var boundaries = nativeBoundaries?.takeIf { it.isNotEmpty() }?.let { GridBoundaries(it.toList(), GridDetectionBackend.ZXING_CPP) }
         private set
     var initialized = false
         private set
     var settings = initialSettings
         private set
-    var boundaryBackend = GridDetectionBackend.ZXING_CPP
-        private set
     var initialGrid: InitialGridEstimate? = null
         private set
 
-    fun initialize(cancellation: RecoveryCancellation = RecoveryCancellation.NONE, boundedImport: Boolean = false) {
+    fun initialize(cancellation: RecoveryCancellation = RecoveryCancellation.NONE) {
         if (initialized) return
         try {
             cancellation.check()
-            fun estimateThresholds(bitmap: Bitmap) = if (trace == null) InitialThresholdEstimator.estimate(bitmap)
+            val image = adjusted.displayedLuma
+            val steps = memory.of(image)
+            fun estimateThresholds(step: GridEstimationStep, bitmap: Bitmap) = steps.once(step, cancellation) {
+                if (trace == null) InitialThresholdEstimator.estimate(bitmap)
                 else trace.measure("INITIAL_THRESHOLDS") { InitialThresholdEstimator.estimate(bitmap) }
-            val thresholds = estimateThresholds(adjusted.bitmap)
-            val original = if (adjusted === source) thresholds else estimateThresholds(source.bitmap)
+            }
+            val thresholds = estimateThresholds(GridEstimationStep.THRESHOLDS, adjusted.bitmap)
+            val original = if (adjusted === source) thresholds else estimateThresholds(GridEstimationStep.COLORS, source.bitmap)
             settings = settings.copy(blackMax = thresholds?.blackMax ?: 96, whiteMin = thresholds?.whiteMin ?: 160,
                 provisionalBlackMax = thresholds?.blackMax ?: 96, provisionalWhiteMin = thresholds?.whiteMin ?: 160,
                 unknownColorClusters = original?.unknownColorClusters.orEmpty())
-            if (estimateGrid == null && boundaries.isEmpty()) {
-                val detected = io.github.earthdiver.qrrepair.core.ZxingJavaGridDetector.detect(adjusted.luma, cancellation)
+            initialGrid = if (estimateGrid != null) estimateGrid.invoke(image, nativeBoundaries.orEmpty(), cancellation) else {
+                val detected = steps.once(GridEstimationStep.BOUNDARIES, cancellation) {
+                    boundaries ?: if (nativeBoundaries == null) ZxingCppGridDetector.detectWithBackend(adjusted.bitmap, image, cancellation)
+                        else GridBoundaries(ZxingJavaGridDetector.detect(image, cancellation), GridDetectionBackend.ZXING_JAVA)
+                }
                 cancellation.check()
                 boundaries = detected
-                boundaryBackend = GridDetectionBackend.ZXING_JAVA
-                boundaryDetectionComplete = true
+                InitialGridDetection.estimate(image, detected, cancellation, order, trace?.gridObserver(), steps)
             }
-            initialGrid = if (estimateGrid != null) estimateGrid.invoke(adjusted.luma, boundaries, cancellation)
-                else InitialGridDetection.estimate(adjusted.luma,
-                    boundaries,
-                    cancellation, trace?.gridObserver(), unverifiedFallback, boundaryBackend, boundedImport)
         } catch (_: RecoveryCancelledException) {
             // No completed grid is available; the detailed editor remains usable without it.
         }
@@ -206,20 +212,26 @@ internal class ImageImportController(
                 val standardResult = native.decoded ?: (if (!automaticRepair || !budget.stopped())
                     enhancedScan(adjusted.luma) { !automaticRepair || !budget.stopped() } else null)
                 trace?.event("STANDARD_SCAN", "durationMs=${trace.elapsedMillis - standardStarted} decoded=${standardResult != null}")
-                val initialization = InitialImageAnalysis(p, adjusted, PreprocessSettings(
+                val memory = GridEstimationMemory()
+                val initialSettings = PreprocessSettings(
                     photographicSource = true,
                     imageAdjustment = imageAdjustment,
                     distortionCorrection = distortionCorrection,
                     automaticThresholds = true,
                     lockCorners = true,
                     logicalGridAssigned = false,
-                ).withInitialErrorLimits(), native.boundaries, trace, unverifiedFallback = standardResult == null, estimateGrid = estimateGrid)
+                ).withInitialErrorLimits()
+                val detailed = detailedInitialAnalysis(p, adjusted, initialSettings, memory, native.boundaries, estimateGrid = estimateGrid)
+                // Quick repair has its own order of methods; detailed repair takes over only the results of equal computations.
+                val quick = if (standardResult == null && automaticRepair) InitialImageAnalysis(p, adjusted, initialSettings,
+                    GridSearchOrder.QUICK_REPAIR, memory, native.boundaries, trace, estimateGrid) else null
+                val initialization = quick ?: detailed
                 val automatic = if (standardResult == null) {
                     val gridStarted = trace?.elapsedMillis ?: 0L
                     initialization.initialize(RecoveryCancellation {
                         token != currentGeneration() || Thread.currentThread().isInterrupted ||
                             (automaticRepair && budget.stopped())
-                    }, boundedImport = automaticRepair)
+                    })
                     trace?.event("INITIAL_GRID", "durationMs=${trace.elapsedMillis - gridStarted} result=${initialization.initialGrid} stop=${budget.stopReason() ?: "NONE"}")
                     trace?.event("PREPARATION", "END")
                     if (automaticRepair && !stopped()) {
@@ -227,7 +239,7 @@ internal class ImageImportController(
                         val original = automaticScan(adjusted.luma, initialization.settings, repair)
                         if (estimateGrid == null)
                             QuickAutoRecovery().retryLocalContrast(original, adjusted.luma, initialization.settings,
-                                repair, InitialGridDetection::normalizedBoundaries)
+                                repair, memory.of(adjusted.luma), InitialGridDetection::normalizedBoundaries)
                         else original
                     } else null
                 } else null
@@ -235,13 +247,13 @@ internal class ImageImportController(
                     val first = QuickAutoCompletionPolicy.completePreparation(it, initialization.initialGrid != null, budget)
                     if (estimateGrid == null) QuickAutoRecovery().retryReducedCopy(first, adjusted.luma, initialization.settings,
                         budget.reducedCopyAfterImport(), { copy, stop ->
-                            InitialGridDetection.reducedCopySettings(copy, initialization.settings, stop, trace?.gridObserver())
-                        }, InitialGridDetection::normalizedBoundaries)
+                            InitialGridDetection.reducedCopySettings(copy, initialization.settings, stop, trace?.gridObserver(),
+                                memory.of(adjusted.luma).ofCopy(GridImageCopy.HALF_SIZE))
+                        }, InitialGridDetection::normalizedBoundaries, memory.of(adjusted.luma))
                     else first
                 }
-                val result = PreparedImageImport(p, adjusted, initialization.settings.forDetailedEditor(),
-                    initialization.initialGrid,
-                    standardResult, initialization, completed, automaticSettings = initialization.settings)
+                val result = PreparedImageImport(p, adjusted, initialization.settings, initialization.initialGrid,
+                    standardResult, detailed, completed, quick?.boundaries, memory)
                 if (token != currentGeneration()) {
                     p.bitmap.recycle()
                     if (adjusted !== p) adjusted.bitmap.recycle()

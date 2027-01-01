@@ -4,28 +4,28 @@ import android.graphics.Bitmap
 import io.github.earthdiver.qrrepair.core.*
 
 /**
- * Automatic corners for opening the detailed editor, grid re-estimation and the automatic crop
- * frame, matching image import: native boundaries first, verified Java geometry when the native
- * reader finds none, then the shared estimator with its periodicity and Finder fallbacks.
+ * Automatic corners for quick repair, the detailed editor and the automatic crop frame. All of them
+ * use the same boundaries, the native reader's or else those of ZXing Java, and the shared estimator;
+ * only the [GridSearchOrder] differs.
  */
 internal object InitialGridDetection {
     /** [bitmap] and [image] are the same adjusted pixels. */
     fun estimate(bitmap: Bitmap, image: LumaImage, cancellation: RecoveryCancellation,
-        trace: GridEstimationTrace? = null, unverifiedFallback: Boolean = false, outlinesFirst: Boolean = false): InitialGridEstimate? {
-        val detected = ZxingCppGridDetector.detectWithBackend(bitmap, image, cancellation)
-        return estimate(image, detected.boundaries, cancellation, trace, unverifiedFallback, detected.backend, outlinesFirst = outlinesFirst)
+        order: GridSearchOrder, trace: GridEstimationTrace? = null, steps: GridEstimationSteps = GridEstimationSteps()): InitialGridEstimate? {
+        val detected = steps.once(GridEstimationStep.BOUNDARIES, cancellation) {
+            ZxingCppGridDetector.detectWithBackend(bitmap, image, cancellation)
+        }
+        return estimate(image, detected, cancellation, order, trace, steps)
     }
 
-    fun estimate(image: LumaImage, boundaries: List<ImageQuad>,
-        cancellation: RecoveryCancellation, trace: GridEstimationTrace?, unverifiedFallback: Boolean = false,
-        backend: GridDetectionBackend = GridDetectionBackend.UNKNOWN, boundedImport: Boolean = false,
-        outlinesFirst: Boolean = false): InitialGridEstimate? =
-        InitialGridEstimator.estimate(image, boundaries, cancellation, trace, unverifiedFallback,
-            if (boundedImport) InitialGridEstimator.importTripletDeadline() else null, outlinesFirst, ::normalizedBoundaries)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = backend) else it }
+    fun estimate(image: LumaImage, detected: GridBoundaries, cancellation: RecoveryCancellation, order: GridSearchOrder,
+        trace: GridEstimationTrace? = null, steps: GridEstimationSteps = GridEstimationSteps()): InitialGridEstimate? =
+        InitialGridEstimator.estimate(image, detected.boundaries, cancellation, trace, order, steps = steps,
+            detectNormalized = ::normalizedBoundaries)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = detected.backend) else it }
 
-    /** Fresh tones and grid for a reduced copy, as for a new import of it; null without a grid. */
+    /** Fresh tones and grid for a reduced copy, as for a new import of it; null without a grid. [steps] are those of [copy]. */
     fun reducedCopySettings(copy: LumaImage, settings: PreprocessSettings, stop: RecoveryCancellation,
-        trace: GridEstimationTrace?): PreprocessSettings? {
+        trace: GridEstimationTrace?, steps: GridEstimationSteps = GridEstimationSteps()): PreprocessSettings? {
         fun <T> bitmap(pixels: IntArray, use: (Bitmap) -> T): T {
             val created = Bitmap.createBitmap(pixels, copy.width, copy.height, Bitmap.Config.ARGB_8888)
             return try { use(created) } finally { created.recycle() }
@@ -36,9 +36,8 @@ internal object InitialGridDetection {
         val colors = copy.rgbPixels?.let { rgb ->
             bitmap(IntArray(rgb.size) { rgb[it] or (255 shl 24) }) { InitialThresholdEstimator.estimate(it) }
         } ?: tones
-        val detected = normalizedBoundaries(copy, stop)
-        val grid = estimate(copy, detected.boundaries, stop, trace, unverifiedFallback = true, backend = detected.backend,
-            boundedImport = true) ?: return null
+        val detected = steps.once(GridEstimationStep.BOUNDARIES, stop) { normalizedBoundaries(copy, stop) }
+        val grid = estimate(copy, detected, stop, GridSearchOrder.QUICK_REPAIR, trace, steps) ?: return null
         return settings.withInitialGrid(grid).copy(
             blackMax = tones?.blackMax ?: 96, whiteMin = tones?.whiteMin ?: 160,
             provisionalBlackMax = tones?.blackMax ?: 96, provisionalWhiteMin = tones?.whiteMin ?: 160,
@@ -59,9 +58,9 @@ internal object InitialGridDetection {
 
     /**
      * Crop frame around the detected symbol as fractions [left, top, right, bottom] of [image], or
-     * null when no single symbol is found. A validated native boundary ends the search early; the
-     * estimator's fallbacks run only when it is missing or rejected, so the frame changes once.
+     * null when no single symbol is found. A detected boundary that fits the QR patterns ends the search
+     * early; the other methods run only without one, so the frame changes once.
      */
     fun cropFrame(bitmap: Bitmap, image: LumaImage, cancellation: RecoveryCancellation): DoubleArray? =
-        estimate(bitmap, image, cancellation, unverifiedFallback = false)?.let { SymbolExtent.gridCrop(it, image.width, image.height) }
+        estimate(bitmap, image, cancellation, GridSearchOrder.CROP)?.let { SymbolExtent.gridCrop(it, image.width, image.height) }
 }

@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
 import {execute} from '../web/engine/js/engine.js';
 import {packQrr,unpackQrr} from '../web/qrr.js';
@@ -398,12 +399,39 @@ test('manual Finder alignment moves its grid center while preserving unassigned 
 });
 test('grid detection prefers Finder outlines only when asked',()=>{
  const {request}=auditImage('OUTLINES FIRST');
- const ordinary=run({action:'detect',...request});assert.equal(ordinary.unverifiedInitialGrid,false);
+ const ordinary=run({action:'detect',...request});assert.notEqual(ordinary.source,'FINDER_OUTLINE');
  const outlines=run({action:'detect',...request,outlinesFirst:true});
- assert.equal(outlines.source,'THREE_FINDER');assert.equal(outlines.unverifiedInitialGrid,true);
+ assert.equal(outlines.source,'FINDER_OUTLINE');
  // The outlines show the orientation, so the grid is ready for LM and curved correction.
  assert.equal(outlines.assigned,true);assert.equal(outlines.autoAssignedFinders.length,9);assert.equal(outlines.confirmedPolarity,'NORMAL');
  assert.equal(outlines.version,ordinary.version);
+});
+test('grid estimates share finished computations without changing each other',()=>{
+ const target=auditImage('SHARED STEPS').request,other=auditImage('ANOTHER IMAGE').request;
+ const orders=[false,true],detect=outlinesFirst=>run({action:'detect',...target,outlinesFirst});
+ // Another image between two estimates discards what is shared, so these start from scratch.
+ const fresh=orders.map(order=>{run({action:'detect',...other});return detect(order);});
+ run({action:'detect',...other});
+ run({action:'quickRecoverImage',...target,settings:{assigned:false},firstRun:true,timeLimitMillis:10000});
+ assert.deepEqual(orders.map(detect),fresh);assert.deepEqual([...orders].reverse().map(detect).reverse(),fresh);
+});
+test('only detailed repair offers the one-time single-segment retry, and on the same image it succeeds',()=>{
+ const matrix=run({action:'parse',text:readFileSync(new URL('./fixtures/retry-single.txt',import.meta.url),'utf8')});
+ const rows=matrix.text.split('\n'),n=rows.length,pitch=10,margin=40,width=n*pitch+2*margin,pixels=new Uint32Array(width*width).fill(0xffffff);
+ for(let y=0;y<n*pitch;y++)for(let x=0;x<n*pitch;x++){const cell=rows[Math.floor(y/pitch)][Math.floor(x/pitch)];pixels[(margin+y)*width+margin+x]=cell==='1'?0:cell==='0'?0xffffff:0x808080;}
+ const a=margin+pitch/2,b=margin+(n-1)*pitch+pitch/2,common={version:(n-17)/4,list:0,ecc:'L',mask:0,dataLimitMode:'MANUAL',dataLimit:1};
+ const request={action:'recoverImage',width,height:width,pixels,matrix,settings:{...common,quad:[a,a,b,a,b,b,a,b],assigned:true,confirmedPolarity:'NORMAL',black:60,white:200}};
+ const checked=run(request);assert.equal(checked.retryAvailable,true);assert.equal(checked.candidates.length,0);
+ assert.deepEqual(run({...request,settings:{...request.settings,single:true}}).candidates.map(c=>c.text),['qrevy-a']);
+ for(const quick of [{action:'quickRecover',matrix},{action:'quickRecoverImage',width,height:width,pixels}])
+  assert.equal(run({...quick,settings:common,unlimited:true}).retryAvailable,false);
+});
+test('settings saved with a grid classification still open',()=>{
+ const {request}=auditImage('OLD SESSION'),detected=run({action:'detect',...request});
+ const settings={version:detected.version,quad:detected.quad,assigned:detected.assigned,initialGrid:detected.initialGrid};
+ const expected=run({action:'sample',...request,settings});
+ for(const validation of ['VERIFIED','UNVERIFIED','MODIFIED'])
+  assert.deepEqual(run({action:'sample',...request,settings:{...settings,unverifiedInitialGrid:validation==='UNVERIFIED',initialGrid:{...detected.initialGrid,validation}}}),expected);
 });
 test('quick image color clusters use original RGB after tone adjustments',()=>{
  const {request}=auditImage('COLOR',{color:true});

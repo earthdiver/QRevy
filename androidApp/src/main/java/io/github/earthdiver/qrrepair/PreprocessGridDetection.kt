@@ -14,16 +14,20 @@ internal object PreprocessGridDetection {
 
     fun detect(image: LumaImage, bitmap: Bitmap, previous: PreprocessSettings,
                cancellation: RecoveryCancellation, outlinesFirst: Boolean = false,
+               steps: GridEstimationSteps = GridEstimationSteps(),
                estimate: (LumaImage, RecoveryCancellation) -> InitialGridEstimate? = { input, stop ->
-                   InitialGridDetection.estimate(bitmap, input, stop, unverifiedFallback = true, outlinesFirst = outlinesFirst)
+                   InitialGridDetection.estimate(bitmap, input, stop,
+                       if (outlinesFirst) GridSearchOrder.OUTLINES_FIRST else GridSearchOrder.OUTLINES_LAST, steps = steps)
                }): Result? {
         val grid = estimate(image, cancellation)
         cancellation.check()
         if (grid == null) return null
-        val thresholds = InitialThresholdEstimator.estimate(bitmap)
+        val thresholds = steps.once(GridEstimationStep.THRESHOLDS, cancellation) { InitialThresholdEstimator.estimate(bitmap) }
         val original = image.rgbPixels?.let { pixels ->
-            val colors = Bitmap.createBitmap(pixels, image.width, image.height, Bitmap.Config.ARGB_8888)
-            try { InitialThresholdEstimator.estimate(colors) } finally { colors.recycle() }
+            steps.once(GridEstimationStep.COLORS, cancellation) {
+                val colors = Bitmap.createBitmap(pixels, image.width, image.height, Bitmap.Config.ARGB_8888)
+                try { InitialThresholdEstimator.estimate(colors) } finally { colors.recycle() }
+            }
         } ?: thresholds
         var settings = previous.copy(
             manualFinders = emptyMap(), visibleFinderRole = null, lmGeometry = null, previewGeometry = null,

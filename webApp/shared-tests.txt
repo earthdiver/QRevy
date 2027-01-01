@@ -80,7 +80,8 @@ shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/SymbolExtentTest
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ThinPlateWarpInverseTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ThinPlateWarpTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/TwoFinderGridEstimatorTest.kt
-shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/UnverifiedGridSelectionTest.kt
+shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/GridEstimationStepsTest.kt
+shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/GridProposalsTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/UniformRegionDetectorTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/WuDecoderTest.kt
 shared/src/commonTest/kotlin/io/github/earthdiver/qrrepair/core/ImageResamplingTest.kt

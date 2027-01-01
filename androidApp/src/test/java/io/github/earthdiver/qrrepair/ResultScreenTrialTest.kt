@@ -399,6 +399,29 @@ class ResultScreenTrialTest {
         }
     }
 
+    @Test fun adviceAboutCellsIsNotShownForTheGridOfQuickRepair() {
+        val (matrix, _) = candidate("ABC-123")
+        for (style in AppStyle.entries) withActivity(style, AppLanguage.JAPANESE) { activity ->
+            val settings = MainActivity::class.java.getDeclaredField("preprocessSettings").apply { isAccessible = true }
+            val original = settings.get(activity) as PreprocessSettings
+            for ((quick, photo) in listOf(true to true, false to true, true to false)) {
+                settings.set(activity, original.copy(photographicSource = photo))
+                val state = field<RecoveryUiState>(activity, "recoveryState")
+                state.quickAutomatic = quick
+                state.failure = RecoveryFailure(ErrorCorrectionLevel.M, 0, 0, 0, 0, RecoveryFailureStage.REED_SOLOMON)
+                state.sourceMatrix = matrix.copy()
+                state.workingMatrix = matrix.copy()
+                state.geometry = GridGeometry((matrix.dimension - 17) / 4, FinderRole.TOP_LEFT, 10.0, 10.0, 2.0, 0.0)
+                state.recoveries = emptyList()
+                refresh(activity)
+                // Detailed repair of an image estimates its own grid, so cells of this one would be misleading.
+                val expected = if (quick && photo) View.GONE else View.VISIBLE
+                assertEquals("quick=$quick photo=$photo", expected, field<View>(activity, "guideText").visibility)
+                assertEquals("quick=$quick photo=$photo", expected, field<View>(activity, "resultNextAction").visibility)
+            }
+        }
+    }
+
     @Test fun earlyStopShowsActionAndClearingAnAttemptHidesOldControls() {
         val (matrix, result) = candidate("ABC-123")
         for (style in AppStyle.entries) withActivity(style, AppLanguage.JAPANESE) { activity ->
