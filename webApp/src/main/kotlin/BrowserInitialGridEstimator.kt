@@ -9,6 +9,8 @@ internal object BrowserInitialGridEstimator {
         detectNormalized: ((LumaImage, RecoveryCancellation) -> GridBoundaries)? = ::normalizedBoundaries): InitialGridEstimate? =
         InitialGridEstimator.estimate(image, detected.boundaries, cancellation, trace, order, steps = steps,
             detectNormalized = detectNormalized)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = detected.backend) else it }
+            .let { if (order.forDetailedRepair && detectNormalized != null)
+                CopyGridEstimator.estimate(it, image, detected.boundaries, cancellation, trace, steps, detectNormalized) else it }
 
     /** Detects the boundaries of [image], the picture of request [o], unless [steps] already holds them. */
     fun estimate(o: JSObject, image: LumaImage, cancellation: RecoveryCancellation, order: GridSearchOrder,

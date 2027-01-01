@@ -79,12 +79,10 @@ class FinderDetector(
             cancellation.check()
             val runs = rowRuns(y)
             for (i in 0..runs.size - 5) {
+                if (runs[i].value != PixelClass.BLACK || runs[i + 1].value != PixelClass.WHITE ||
+                    runs[i + 2].value != PixelClass.BLACK || runs[i + 3].value != PixelClass.WHITE ||
+                    runs[i + 4].value != PixelClass.BLACK) continue
                 val r = runs.subList(i, i + 5)
-                if (r.map { it.value } != listOf(
-                        PixelClass.BLACK, PixelClass.WHITE, PixelClass.BLACK,
-                        PixelClass.WHITE, PixelClass.BLACK,
-                    )
-                ) continue
                 val lengths = IntArray(5) { r[it].length }
                 val ratio = ratioScore(lengths) ?: continue
                 val total = lengths.sum()
@@ -101,8 +99,9 @@ class FinderDetector(
             // surviving white/black/white core still carries a useful 1:3:1 cue. Treat this only
             // as a weak seed; the two-dimensional template refinement below remains the gate.
             for (i in 0..runs.size - 3) {
+                if (runs[i].value != PixelClass.WHITE || runs[i + 1].value != PixelClass.BLACK ||
+                    runs[i + 2].value != PixelClass.WHITE) continue
                 val r = runs.subList(i, i + 3)
-                if (r.map { it.value } != listOf(PixelClass.WHITE, PixelClass.BLACK, PixelClass.WHITE)) continue
                 val partial = partialRatioScore(r[0].length, r[1].length, r[2].length) ?: continue
                 val module = r[1].length / 3.0
                 val cx = r[1].start + (r[1].length - 1) / 2.0
@@ -323,7 +322,7 @@ class FinderDetector(
             var scale = 0.68
             while (scale <= 1.36 + 1e-9) {
                 val pitch = raw.module * scale
-                val score = templateScore(raw.x, raw.y, pitch, angle)
+                val score = templateScore(raw.x, raw.y, pitch, angle, bestScore)
                 val better = score > bestScore + 1e-9
                 val tied = kotlin.math.abs(score - bestScore) <= 1e-9
                 val closerToRunPitch = kotlin.math.abs(pitch - raw.module) < kotlin.math.abs(bestPitch - raw.module)
@@ -350,7 +349,7 @@ class FinderDetector(
                 val y = baseY + oy * basePitch * positionStep
                 val pitch = basePitch * (1.0 + ps * pitchStep)
                 val angle = baseAngle + asign * angleStep * PI / 180.0
-                val score = templateScore(x, y, pitch, angle)
+                val score = templateScore(x, y, pitch, angle, bestScore)
                 if (score > bestScore + 1e-9 ||
                     (abs(score - bestScore) <= 1e-9 && hypot(x - raw.x, y - raw.y) < hypot(bestX - raw.x, bestY - raw.y))
                 ) {
@@ -396,7 +395,7 @@ class FinderDetector(
             val angle = angleDeg * PI / 180.0
             var scale = 0.68
             while (scale <= 1.36 + 1e-9) {
-                best = max(best, templateScore(cx, cy, pitchHint * scale, angle))
+                best = max(best, templateScore(cx, cy, pitchHint * scale, angle, best))
                 scale += 0.04
             }
             angleDeg += 3
@@ -404,12 +403,17 @@ class FinderDetector(
         return best
     }
 
-    private fun templateScore(cx: Double, cy: Double, pitch: Double, angle: Double): Double {
+    /** Returns -1 as soon as the score cannot reach [needed] any more, even if every remaining point matched. */
+    private fun templateScore(cx: Double, cy: Double, pitch: Double, angle: Double, needed: Double = -1.0): Double {
         if (pitch < 0.8) return 0.0
         val c = cos(angle)
         val s = sin(angle)
         var good = 0.0
         var total = 0.0
+        // The pattern has 49 points and the separator 36 of weight .65. A mismatch costs at least its share of
+        // this total; points that cannot be read only raise that share. The margin keeps ties within 1e-9.
+        val allowed = (1.0 - needed + 2e-9) * (49 + 36 * .65)
+        var missed = 0.0
         for (my in -3..3) for (mx in -3..3) {
             val px = cx + c * mx * pitch - s * my * pitch
             val py = cy + s * mx * pitch + c * my * pitch
@@ -419,6 +423,7 @@ class FinderDetector(
             if (actual == PixelClass.UNKNOWN) continue
             total += 1.0
             if ((actual == PixelClass.BLACK) == expectedBlack) good += 1.0
+            else { missed += 1.0; if (missed > allowed) return -1.0 }
         }
         if (total < 30) return 0.0
         // Finder patterns have a white separator outside the 7x7 nested square. Scoring it in
@@ -434,7 +439,7 @@ class FinderDetector(
             val lum = image.sampleMean(px, py, pitch * 0.13) ?: continue
             when (classify(lum)) {
                 PixelClass.WHITE -> { separatorGood += 1.0; separatorTotal += 1.0 }
-                PixelClass.BLACK -> separatorTotal += 1.0
+                PixelClass.BLACK -> { separatorTotal += 1.0; missed += .65; if (missed > allowed) return -1.0 }
                 PixelClass.UNKNOWN -> Unit
             }
         }

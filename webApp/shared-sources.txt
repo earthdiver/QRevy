@@ -100,6 +100,8 @@ shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/ContourGridSearc
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CurvedFinderContours.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/DeformationTracker.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CurvedGridInverse.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CurvedPairSearch.kt
+shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/CopyGridEstimator.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/FinderCornerFit.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/FinderDetector.kt
 shared/src/commonMain/kotlin/io/github/earthdiver/qrrepair/core/GeometryFitter.kt

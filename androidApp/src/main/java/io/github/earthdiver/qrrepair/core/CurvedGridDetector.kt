@@ -31,9 +31,9 @@ internal class CurvedGridDetector(
     private var laterMemoryLimited = false
     val contourMemoryLimited: Boolean get() = contours.memoryLimited || laterMemoryLimited
 
-    fun candidates(base: GridGeometry, maxCandidates: Int = MAX_CANDIDATES): List<GridGeometry> {
-        return detailedCandidates(base, maxCandidates).toList()
-    }
+    /** The grid that the estimate already [followed], if any, and all grids generated from [base]. */
+    fun candidates(base: GridGeometry, maxCandidates: Int = MAX_CANDIDATES, followed: GridGeometry? = null): List<GridGeometry> =
+        (listOfNotNull(followed) + detailedCandidates(base, maxCandidates)).distinct()
 
     /** Same order and cap as detailed candidate collection; consumption may be interleaved with decoding. */
     fun detailedCandidates(base: GridGeometry, maxCandidates: Int = MAX_CANDIDATES): Sequence<GridGeometry> {

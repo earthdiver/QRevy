@@ -312,8 +312,8 @@ object GridPeriodicityEstimator {
         // Isolated dark pixels in a photographed background must not enlarge the QR by several
         // modules. Keep the bulk extent; 0.1% still retains thousands of edge pixels in a normal
         // camera frame and leaves clean, tightly cropped symbols effectively unchanged.
-        val sortedU = uValues.sorted()
-        val sortedV = vValues.sorted()
+        val sortedU = uValues.toDoubleArray().also { it.sort() }
+        val sortedV = vValues.toDoubleArray().also { it.sort() }
         val trim = (uValues.size * .001).toInt().coerceAtMost((uValues.size - 1) / 4)
         minU = sortedU[trim]; maxU = sortedU[sortedU.lastIndex - trim]
         minV = sortedV[trim]; maxV = sortedV[sortedV.lastIndex - trim]

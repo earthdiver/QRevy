@@ -56,6 +56,8 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
     }
 
     var unknownColorClusters = initial.unknownColorClusters
+    /** The estimate shown last. Its bent grid stays available while the corners are unchanged. */
+    var initialGridEstimate = initial.initialGridEstimate
 
     var distortionCorrection = initial.distortionCorrection
     var mirroredInput = initial.mirroredInput
@@ -118,6 +120,7 @@ internal class PreprocessDialogState(private val initial: PreprocessSettings) {
             blurCorrection = controls.blurCorrection,
             quietZoneCorrection = initial.quietZoneCorrection,
             version = controls.version.coerceIn(1, 40),
+            initialGridEstimate = initialGridEstimate,
         )
     }
 

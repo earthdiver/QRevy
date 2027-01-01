@@ -4,7 +4,9 @@ import io.github.earthdiver.qrrepair.core.*
 
 /** UI-thread state; workers only read the current immutable request for cancellation. */
 internal class DistortionPreviewState(private val lmOnly: Boolean = false) {
-    data class Input(val image: LumaImage, val base: GridGeometry, val profile: SamplingProfile, val jointRefinement: Boolean = false)
+    data class Input(val image: LumaImage, val base: GridGeometry, val profile: SamplingProfile, val jointRefinement: Boolean = false,
+        /** The bent grid of the initial estimate, which does not depend on a fit of [base]. */
+        val followed: GridGeometry? = null)
     class Request(val input: Input)
     /** Geometry only: no source image, sampling observations, or worker state. */
     data class Snapshot(val base: GridGeometry, val inverted: Boolean, val jointRefinement: Boolean,
@@ -150,7 +152,7 @@ internal class DistortionPreviewState(private val lmOnly: Boolean = false) {
             val matrix = MatrixSampler(image, profile).sampleObserved(geometry, profile, observations).first
             rankingUnknownCount(matrix, geometry.version)
         }
-        val candidates = detector.candidates(base).distinct().sortedBy { quickGeometryScore(image, it, profile) }
+        val candidates = detector.candidates(base, followed = request.input.followed).sortedBy { quickGeometryScore(image, it, profile) }
             .map { it to unknown(it) }.sortedBy { it.second }.map { it.first }
         if (!request.input.jointRefinement || !isCurrent(request)) return Calculation(candidates, detector.contourMemoryLimited)
         // The best candidate remains first because replacement cannot increase its unknown count.

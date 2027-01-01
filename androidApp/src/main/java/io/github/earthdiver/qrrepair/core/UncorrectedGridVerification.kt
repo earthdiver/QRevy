@@ -46,3 +46,21 @@ internal fun needsUncorrectedGridVerification(image: LumaImage, profile: Samplin
     }
     return matches < 21 && !stopped()
 }
+
+/**
+ * Whether the lower-right alignment pattern lies exactly where [geometry] puts it. The middle of the thresholds
+ * separates black from white, because automatic thresholds can leave almost every cell between them.
+ */
+internal fun showsAlignmentPattern(image: LumaImage, profile: SamplingProfile, geometry: GridGeometry): Boolean {
+    if (geometry.version < 2) return false
+    val center = geometry.dimension - 7.0
+    val middle = (profile.settings.blackMax + profile.settings.whiteMin) / 2.0
+    var matches = 0
+    for (dy in -2..2) for (dx in -2..2) {
+        val point = geometry.moduleToImage(center + dx, center + dy)
+        val luminance = image.sampleMean(point.x, point.y, geometry.localModulePitch(center + dx, center + dy) * .12)
+            ?.let(profile::normalize) ?: continue
+        if ((luminance <= middle) == (max(abs(dx), abs(dy)) != 1)) matches++
+    }
+    return matches >= 24
+}

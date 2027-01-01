@@ -22,6 +22,7 @@ internal object InitialGridDetection {
         trace: GridEstimationTrace? = null, steps: GridEstimationSteps = GridEstimationSteps()): InitialGridEstimate? =
         InitialGridEstimator.estimate(image, detected.boundaries, cancellation, trace, order, steps = steps,
             detectNormalized = ::normalizedBoundaries)?.let { if (it.source == InitialGridSource.ZXING_CPP) it.copy(backend = detected.backend) else it }
+            .let { if (order.forDetailedRepair) CopyGridEstimator.estimate(it, image, detected.boundaries, cancellation, trace, steps, ::normalizedBoundaries) else it }
 
     /** Fresh tones and grid for a reduced copy, as for a new import of it; null without a grid. [steps] are those of [copy]. */
     fun reducedCopySettings(copy: LumaImage, settings: PreprocessSettings, stop: RecoveryCancellation,

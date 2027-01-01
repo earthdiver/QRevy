@@ -969,6 +969,7 @@ internal class PreprocessDialogController(
                         editor.resetDetectedGrid()
                         dialogState.updateProvisionalThresholds(detected.thresholds)
                         dialogState.unknownColorClusters = next.unknownColorClusters
+                        dialogState.initialGridEstimate = next.initialGridEstimate
                         useUnknownColors.isEnabled = next.unknownColorClusters.isNotEmpty()
                         committedVersion = next.version
                         version.progress = next.version - 1

@@ -4,7 +4,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.roundToInt
 
 class LumaImage(
     val width: Int,
@@ -28,11 +27,11 @@ class LumaImage(
     fun colorFraction(cx: Double, cy: Double, radius: Double, matches: (Int) -> Boolean): Double {
         val rgb = rgbPixels ?: return 0.0
         if (!inBounds(cx, cy)) return 0.0
-        val r = max(0, radius.roundToInt())
-        val x0 = max(0, cx.roundToInt() - r)
-        val x1 = min(width - 1, cx.roundToInt() + r)
-        val y0 = max(0, cy.roundToInt() - r)
-        val y1 = min(height - 1, cy.roundToInt() + r)
+        val r = max(0, radius.nearestInt())
+        val x0 = max(0, cx.nearestInt() - r)
+        val x1 = min(width - 1, cx.nearestInt() + r)
+        val y0 = max(0, cy.nearestInt() - r)
+        val y1 = min(height - 1, cy.nearestInt() + r)
         var marked = 0
         var total = 0
         for (y in y0..y1) for (x in x0..x1) {
@@ -44,9 +43,9 @@ class LumaImage(
 
     fun sampleMean(cx: Double, cy: Double, radius: Double): Double? {
         if (!inBounds(cx, cy)) return null
-        val r = max(0, radius.roundToInt())
-        val xCenter = cx.roundToInt()
-        val yCenter = cy.roundToInt()
+        val r = max(0, radius.nearestInt())
+        val xCenter = cx.nearestInt()
+        val yCenter = cy.nearestInt()
         val x0 = max(0, xCenter - r)
         val x1 = min(width - 1, xCenter + r)
         val y0 = max(0, yCenter - r)
@@ -142,4 +141,13 @@ class LumaImage(
         }
         return best
     }
+}
+
+/**
+ * The integer that roundToInt gives for a finite value in the Int range. In the browser, roundToInt goes
+ * through a BigInt, which took a quarter of the time of a grid estimate when used for every sampled point.
+ */
+internal fun Double.nearestInt(): Int {
+    val below = floor(this)
+    return if (this - below >= .5) below.toInt() + 1 else below.toInt()
 }

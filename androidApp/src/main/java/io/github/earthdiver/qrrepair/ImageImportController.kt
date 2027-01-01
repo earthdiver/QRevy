@@ -239,7 +239,7 @@ internal class ImageImportController(
                         val original = automaticScan(adjusted.luma, initialization.settings, repair)
                         if (estimateGrid == null)
                             QuickAutoRecovery().retryLocalContrast(original, adjusted.luma, initialization.settings,
-                                repair, memory.of(adjusted.luma), InitialGridDetection::normalizedBoundaries)
+                                repair, memory.of(adjusted.luma), detect = InitialGridDetection::normalizedBoundaries)
                         else original
                     } else null
                 } else null

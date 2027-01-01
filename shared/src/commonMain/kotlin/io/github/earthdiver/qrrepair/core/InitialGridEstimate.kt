@@ -13,6 +13,8 @@ data class InitialGridEstimate(
     val backend: GridDetectionBackend = if (source == InitialGridSource.ZXING_CPP || source == InitialGridSource.LOCAL_CONTRAST)
         GridDetectionBackend.UNKNOWN else GridDetectionBackend.INTERNAL,
     val preprocessing: GridPreprocessing = GridPreprocessing.ORIGINAL,
+    /** The bent grid behind the corners, when the route followed the cells. Not stored in sessions. */
+    val curvedGrid: GridGeometry? = null,
 ) {
     /** Stable method name independent of the legacy source identifier and actual detector. */
     val method: String get() = if (source == InitialGridSource.ZXING_CPP) "BOUNDARY" else source.name

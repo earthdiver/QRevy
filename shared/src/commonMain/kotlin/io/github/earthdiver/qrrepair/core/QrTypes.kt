@@ -251,6 +251,10 @@ data class GridGeometry(
         warp = null,
     ).reanchored()
 
+    /** The same image positions for a mirrored symbol: module (x, y) becomes (y, x). Requires image corners. */
+    fun transposed(): GridGeometry = copy(role = role.transposed(), imageQuad = requireNotNull(imageQuad).transposed(),
+        warp = warp?.let { w -> ThinPlateWarp(w.landmarks.map { it.copy(position = PointD(it.position.y, it.position.x)) }) }).reanchored()
+
     /** Recompute the legacy anchor fields from the active mapping. */
     fun reanchored(): GridGeometry {
         val fp = finderModulePoint(role)

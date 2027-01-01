@@ -105,7 +105,7 @@ internal object QuickRecovery {
             BrowserInitialGridEstimator::normalizedBoundaries,steps)}
         val original={engine.run(image,settings,repairBudget,onPartialResult)}
         val contrast={before:QuickAutoRecoveryResult->QuickAutoCompletionPolicy.completePreparation(
-            engine.retryLocalContrast(before,image,settings,repairBudget,steps,BrowserInitialGridEstimator::normalizedBoundaries),
+            engine.retryLocalContrast(before,image,settings,repairBudget,steps,detect=BrowserInitialGridEstimator::normalizedBoundaries),
             settings.manualQuad!=null,preparationBudget)}
         return if(!separateRepairBudget&&!extendedRetry)engine.runCopyFirst(reduced,original,contrast)
             else reduced(contrast(original()))

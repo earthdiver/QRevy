@@ -214,7 +214,7 @@ internal class PreprocessEditorModel(
         val normalized = if (profile.settings.automaticThresholds) profile.copy(settings = profile.settings.copy(
             blackMax = profile.provisionalThresholds.blackMax, whiteMin = profile.provisionalThresholds.whiteMin,
         )) else profile
-        val input = DistortionPreviewState.Input(working.luma, geometry, normalized)
+        val input = DistortionPreviewState.Input(working.luma, geometry, normalized, followed = normalized.settings.followedGrid(q))
         if (useLm && lmEnabled && usesCurveSeed) return input.copy(jointRefinement = true)
         return if (useLm && lmEnabled && lm.complete && !lm.failed && lm.matches(input)) input.copy(
             base = lm.selected ?: geometry, jointRefinement = lm.selected != null,

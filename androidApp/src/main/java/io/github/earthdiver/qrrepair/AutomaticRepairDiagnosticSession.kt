@@ -59,7 +59,7 @@ internal class AutomaticRepairDiagnosticSession(
         retryContrast: (QuickAutoRecoveryResult, LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult =
             { original, input, saved, budget ->
                 QuickAutoRecovery().retryLocalContrast(original, input, saved, budget, memory.of(input),
-                    InitialGridDetection::normalizedBoundaries)
+                    detect = InitialGridDetection::normalizedBoundaries)
             },
         retryReduced: (QuickAutoRecoveryResult, LumaImage, PreprocessSettings, AutomaticScanBudget) -> QuickAutoRecoveryResult =
             { original, input, saved, budget ->

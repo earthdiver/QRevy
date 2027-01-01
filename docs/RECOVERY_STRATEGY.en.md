@@ -91,12 +91,12 @@ Each method uses different evidence and has its own condition for accepting a gr
 | Three Finders | As for the boundary, but at most 20% for the Finders and the timing patterns | Established if the patterns match almost perfectly |
 | Cell period | Cell borders lie at a regular spacing, and the outer edge shows both black and white cells. Finders are normally not compared, so that the method also works without them | Open |
 | Two Finders | The timing patterns or the alignment pattern match clearly better than for every other candidate | Established for two intact diagonal Finders |
-| Finder outlines | Patterns such as the timing patterns match when they are read along a **bent grid** through three outlines | Established |
+| Finder outlines | Patterns such as the timing patterns match when they are read along a **bent grid** through three outlines, or through [two](#only-two-outlines) | Established |
 | Parts of Finder rings | The remaining parts of the rings and the lower-right alignment pattern match | Open |
 | Grids that fail only on the timing patterns | Mismatch of at most 35%, or 45% if strong blur explains it | Open |
 
 - "Almost perfectly" means a mismatch of at most 2 of the 49 cells in every Finder, 5% in the timing patterns, and 1 of the 15 cells in every separator, with a sufficient lead over the next candidate. Cells must be at least 2 pixels wide, and the Finders must still match when the reading positions move by 0.25 cells.
-- A grid found on a brightness-corrected image leaves the orientation open.
+- When only the boundary was looked for again on a brightness-corrected image, the orientation stays open. When the original image gave no grid and the whole estimate was repeated on a corrected or reduced image, the orientation is established if the same conditions hold there.
 - With an established orientation, quick automatic repair tries that orientation first, and detailed analysis can run LM and curvature correction at once.
 - With an open one, quick automatic repair tries all orientations in the order in which they fit the patterns. In detailed analysis, confirm the orientation before repairing.
 
@@ -116,6 +116,7 @@ Some details of the order:
 
 - Only when no boundary is found does the app also look for one on locally brightness-corrected and binarized copies. Parts of Finder rings are also tried only in this case.
 - When quick automatic repair finds no boundary, it first examines three Finders in the original image for about 120 ms. If the time runs out, a later search examines them again.
+- A grid from only two outlines is tried after those from three Finders and from parts of Finder rings. It still comes before slow searches such as the cell period, except with the option OFF. In detailed analysis with the option ON, it replaces a grid found earlier whose orientation is still open, provided that it followed the bending.
 - The cell-period and Finder searches use the whole image and also a window around its dark content.
 - With the option OFF and one boundary found, a grid that fails only on the timing patterns is used before the outlines.
 
@@ -134,9 +135,9 @@ Detailed analysis starts from a grid that depends on what came before.
 | Ordinary reading succeeded | Estimated anew |
 | Quick automatic repair is turned off | Estimated anew |
 
-The estimate runs once, when detailed analysis first opens. If it finds no grid, you can place the four corners by hand.
+The estimate runs once, when detailed analysis first opens. If the original image gives no grid, or only one made from the cell period, the grid is searched for again on a locally contrast-adjusted image and then on a 50% copy. Quick automatic repair examines the same images in its retries, so the grids found there are also available without it. Adjustment or reduction can make one of several QR codes disappear, so a grid is accepted only when it contains every boundary detected on the original image. The same applies to the retries of quick automatic repair. The additional images take more time. If no grid is found there either, you can place the four corners by hand.
 
-The app does not repeat the same computation on the same image. Boundary detection, the searches for outlines and for the cell period, the estimated thresholds, and other work that quick automatic repair has finished are reused, including the result that nothing was found. A retry with more time also reuses the computations on the corrected and reduced copies that quick automatic repair makes of the image. Only results of computations are reused: the order and the accepted grid are the same as when everything is computed from scratch. The app computes again:
+The app does not repeat the same computation on the same image. Boundary detection, the searches for outlines and for the cell period, the estimated thresholds, and other work that quick automatic repair has finished are reused, including the result that nothing was found. A retry with more time and the estimate of detailed analysis also reuse the computations on the corrected and reduced copies that quick automatic repair makes of the image. Only results of computations are reused: the order and the accepted grid are the same as when everything is computed from scratch. The app computes again:
 
 - what was stopped before it finished, although the search for the cell period reuses each finished part: one per image area and polarity
 - after the image was changed, for example rotated or brightened
@@ -191,6 +192,18 @@ This helps with photos of curved or strongly tilted codes, where the patterns ma
 4. Use the alignment patterns, when found, to settle the four corners.
 
 The grid is not used when a different grid scores similarly, or when the outlines or the boundary of another QR code, including one with inverted colors, lie elsewhere. Boundaries are also looked for on locally brightness-corrected images.
+
+#### Only two outlines
+
+Even when one Finder is completely hidden, a grid can sometimes follow a bent symbol from version 2.
+
+1. The size and distance of the two outlines suggest versions and arrangements. When the two are adjacent, only candidates whose timing pattern between them clearly alternates between black and white are kept.
+2. For each candidate, cells are [followed one by one](#cell-tracked-grid) from the two Finders into the symbol. The place of the hidden Finder is not used as evidence. The grid is rebuilt from the cells that were reached, and this repeats until it reaches no further.
+3. Both timing patterns and the lower-right alignment pattern are checked along the resulting grid. A wrong version or arrangement can still follow many cells, but hardly ever matches all of these. Without a readable alignment pattern, both timing patterns must match almost perfectly and at least 90% of the cells outside the Finders must have been reached.
+
+The grid is not used when a different candidate scores similarly or another QR code is found elsewhere.
+
+The four corners alone cannot describe the bending, so the bent grid is kept with the estimate. Quick automatic repair reads it first. In detailed analysis, turn on **Correct grid for curved surfaces**, and it is one of the candidates. This does not depend on quick automatic repair: the estimate that opens detailed analysis and **Estimate grid automatically** find the same grid themselves. The bent grid is no longer offered after the corners or the version were changed, and may be missing after saved work was reopened. Estimate the grid again to get it back. Following the cells does not show whether the symbol is mirrored, so quick automatic repair also reads the grid with rows and columns exchanged. In detailed analysis, **Treat input image as mirrored** makes that grid the candidate.
 
 #### Grids from weaker evidence
 
@@ -338,7 +351,7 @@ As with the tracked grid, error-correction results, the payload and manual edits
 
 #### Preview selection and detailed-analysis search
 
-The settings screen computes up to 30 correction candidates from the selected reference grid and prioritizes them by the number of image-derived unknown cells in data/error-correction codewords, timing patterns, and format information. Finder patterns, separators, alignment patterns, version information, and remainder bits are excluded. Manual edits do not affect this count. Timing-pattern agreement and other image checks break ties.
+The settings screen computes up to 30 correction candidates from the selected reference grid and prioritizes them by the number of image-derived unknown cells in data/error-correction codewords, timing patterns, and format information. Finder patterns, separators, alignment patterns, version information, and remainder bits are excluded. Manual edits do not affect this count. Timing-pattern agreement and other image checks break ties. A bent grid [followed from two Finders](#only-two-outlines) is one more candidate and is ranked in the same way.
 
 The reference is the selected LM-corrected grid, or the specified four-corner grid when LM correction is off. Grid lines, cell values, cell selection, and repair share the selected candidate. The corner handles edit the underlying grid before distortion correction; landmarks are measured again when the adjustment finishes. The selected candidate is also saved in the session.
 
@@ -795,7 +808,9 @@ Each promising grid is tried in this order:
 7. On the same grids, add image-derived temporary erasures and list decoding without tentative assignments.
 8. Generate [tracked grids](#tracked-grid) and then [cell-tracked grids](#cell-tracked-grid). Those among the two grids with the fewest unknown cells are decoded without assumptions, then with every cell decided, then with the assumptions of step 6, then as in step 7.
 
-Tracking takes long and hardly helps a grid in a wrong orientation. A grid that gave no correction candidate in step 5 therefore waits with step 8 until all trials of the other grids have ended.
+Tracking takes long and hardly helps a grid in a wrong orientation. A grid that gave no correction candidate in step 5 therefore waits with step 8 until all trials of the other grids have ended. A grid whose Finder roles and polarity the initial estimate established does not wait: a hidden Finder alone is enough to leave step 5 without candidates.
+
+When the initial estimate [followed a bent symbol from two Finders](#only-two-outlines), that bent grid is read before the steps above. It is decoded without assumptions and then read with every cell decided (described below). If this does not confirm a single candidate, the steps above follow. The trials with added assumptions and the extended search also use this grid, before the correction candidates found on the way.
 
 **One reading with every cell decided** is for curved grids that keep too many `?` cells because of pale cells or small uneven shades. The black maximum and white minimum are estimated on the locally contrast-adjusted image, and the brightness midway between them becomes the single threshold that decides each cell as 0 or 1 from its center brightness. Large uniform regions still become `?`. It is decoded once, without assumptions and with the same selection checks. The decided values are estimates, so RS correction alone has to find the wrong ones. Some images, such as those with covered parts, are better read with cells left as `?`, so this reading follows the ordinary decoding. Unless it confirms exactly one candidate, neither the reading nor its candidates enter the result. When it does, detailed analysis opens with **Read cells from a locally contrast-adjusted image** and **Estimate cells that change with position as 0/1 from their center brightness** ON, and with **Set thresholds automatically** OFF and the threshold used, so that it can reproduce the same reading.
 
@@ -819,13 +834,13 @@ Within one run, only an identical grid reuses its blur estimate, orientation com
 
 During the retry on a locally contrast-adjusted copy, blur is estimated and read on the original photograph, and the reading is recorded without local contrast correction. The darkness is classified at three unknown bands, with thresholds 89/166, 64/191 and 38/217. Each band is decoded like any other trial. A candidate is selected when it is the sole reportable candidate of at least one band and no band reports a different candidate. Bands fail in different ways: narrow bands keep a few confidently wrong cells, which breaks calculations that trust every read bit, and wide bands leave too many unknown cells. Detailed analysis then opens with **Read cells from blur-corrected module darkness** ON and the thresholds of a reporting band. The 64/191 band is preferred, which keeps automatic thresholds ON.
 
-Stage 5 helps when a grid is found faster on a reduced image, as in blurred photographs with large cells. Selection checks are unchanged. Detailed analysis does not use the reduced copy; it reads the original image.
+Stage 5 helps when a grid is found faster on a reduced image, as in blurred photographs with large cells. Selection checks are unchanged. Detailed analysis may search the reduced copy for a grid when it finds none, but it reads the cells from the original image.
 
 When exactly one candidate is confirmed, detailed analysis takes over the search conditions of the successful trial: the error limits for format information and for data/ECC, the additional search beyond ordinary RS, and the character-encoding and single-segment assumptions. For example, the data/ECC error limit is that of the trial (7% or 0 bits) instead of the detailed-analysis default (5%). For images, it also takes over the corners, version, orientation and polarity of the decoded grid and the way its cells were read, including the thresholds. Without a confirmed candidate, neither the settings nor the grid are carried over; detailed analysis [estimates the grid again](#the-grid-that-opens-detailed-analysis) when it opens. For blur-corrected readings, detailed analysis estimates the blur again, so its result can differ even at the same corners.
 
 The local contrast correction in stage 4 normalizes each pixel by the brightness around it, within a square whose radius is 1/18 of the shorter image side. On the corrected image, cells whose reading changes under small sampling shifts are estimated from their center brightness. Selection checks are unchanged. The result replaces the original only when it confirms a candidate; otherwise the original candidates are kept. When it confirms a candidate, detailed analysis opens with **Read cells from a locally contrast-adjusted image** and **Estimate cells that change with position as 0/1 from their center brightness** ON so that it can reproduce the same reading. The editable image is unchanged.
 
-In detailed analysis, when at most two Finders can be verified and no alignment pattern is detected, LM-enabled analysis checks the grid before correction in addition to the displayed corrected grid. Both use the same manual edits, fixed cells, and explicit decoding conditions. Finders are counted from image evidence, not manual assignments.
+In detailed analysis, when at most two Finders can be verified and no alignment pattern is detected, LM-enabled analysis checks the grid before correction in addition to the displayed corrected grid. Both use the same manual edits, fixed cells, and explicit decoding conditions. Finders are counted from image evidence, not manual assignments. The grid before correction is not checked when the displayed grid is a curved correction that lies exactly on the lower-right alignment pattern and gives a candidate: reading a bent symbol with a flat grid produces many false candidates.
 
 ### Time and resource limits
 
@@ -849,6 +864,7 @@ The main thresholds, with the range over which success counts and decoded text d
 | Threshold | Value | Range without change | Notes |
 | --- | --- | --- | --- |
 | Structural mismatch limit (Finder, timing) | 25% for boundaries, 20% for three Finders | 25% only for boundaries | 20% for boundaries loses one image; 30% loses another. At 25%, three Finders accept a wrong-version grid on a synthetic image. |
+| Least alignment-pattern agreement of a grid followed from two Finders | 0.7 | Not measured | On bent synthetic images, correct grids reached about 1.0 and wrong ones at most 0.55. |
 | Separator mismatch limit (each Finder) | 50% | Not measured | 90% of the grids accepted on the evaluation images were at most 6.7%. |
 | Mismatch limit for grids that fail only on the timing patterns | 35% | 30–60% | At 45% and above, failing runs take longer. |
 | Grid-candidate ambiguity margin | 0.03 | 0–0.06 | |

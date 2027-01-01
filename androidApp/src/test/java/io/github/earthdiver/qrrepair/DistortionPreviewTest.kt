@@ -51,6 +51,25 @@ class DistortionPreviewTest {
         assertEquals(4, DistortionPreviewState().rankingUnknownCount(matrix, 7))
     }
 
+    @Test fun theBentGridOfTheEstimateIsOfferedWhileItsCornersAreInUse() {
+        val source = image()
+        try {
+            val estimate = InitialGridEstimate(4, quad, InitialGridSource.FINDER_OUTLINE, curvedGrid = geometry())
+            val first = editor(source, settings().copy(initialGridEstimate = estimate))
+            val request = requireNotNull(first.requestCorrection(controls, grid))
+            assertEquals(geometry(), request.input.followed)
+            assertTrue(geometry() in first.correction.calculate(request).candidates)
+            // Repairing and returning to the settings keeps it, and so does a fit of the four corners.
+            assertEquals(estimate, first.captureSettings(controls, grid).initialGridEstimate)
+            val moved = grid.copy(quad = quad.copy(bottomRight = PointD(270.0, 270.0)))
+            assertNull(requireNotNull(first.requestCorrection(controls, moved)).input.followed)
+            // A new estimate replaces it.
+            first.settings.initialGridEstimate = estimate.copy(curvedGrid = null)
+            first.invalidateCorrections()
+            assertNull(requireNotNull(first.requestCorrection(controls, grid)).input.followed)
+        } finally { source.bitmap.recycle() }
+    }
+
     @Test fun enablingLmKeepsTheSelectedCurveAndRejectsOldSelectionResults() {
         val source = image()
         try {

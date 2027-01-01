@@ -68,7 +68,8 @@ class InputImportProgressTest {
             } else {
                 assertNotSame(previous, field(activity, "prepared"))
                 (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-                shadowOf(Looper.getMainLooper()).idle()
+                // Detailed analysis first estimates a grid on the worker, and then opens the editor.
+                drain(activity)
                 assertNotNull(field<Any?>(activity, "preprocessEditor"))
             }
         }

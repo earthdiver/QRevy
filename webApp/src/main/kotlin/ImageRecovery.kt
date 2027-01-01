@@ -78,7 +78,11 @@ internal object ImageRecovery {
             (s.distortionCorrection && o.int("previewGeometryVersion")==1 && quad(o.obj("previewQuad"))!=null)
 
     fun geometryWithWarp(s: PreprocessSettings,o: JSObject): GridGeometry {
-        val w=o.obj("warp");val size=Interop.length(w);val g=geometry(if(hasPreviewGeometry(s,o))quad(o.obj("previewQuad"))?.let { s.copy(manualQuad=it) }?:s else s)
+        val g=geometry(if(hasPreviewGeometry(s,o))quad(o.obj("previewQuad"))?.let { s.copy(manualQuad=it) }?:s else s)
+        return withWarp(g,o.obj("warp"))
+    }
+    fun withWarp(g: GridGeometry,w: JSObject): GridGeometry {
+        val size=Interop.length(w)
         if(size==0)return g
         require(size in 15..320 && size%5==0)
         val landmarks=(0 until size/5).map { i -> WarpLandmark(PointD(Interop.item(w,i*5),Interop.item(w,i*5+1)),PointD(Interop.item(w,i*5+2),Interop.item(w,i*5+3)),Interop.item(w,i*5+4)) }
@@ -106,7 +110,7 @@ internal object ImageRecovery {
         val detector=CurvedGridDetector(img,profile,stopRequested=stopped,maxContourWorkingBytes=16L*1024*1024)
         val counts=mutableMapOf<GridGeometry,Int>()
         fun unknown(g:GridGeometry)=counts.getOrPut(g){geometryRankingUnknownCount(img,g,profile,stopped)}
-        var candidates=detector.candidates(g).distinct().sortedBy { quickGeometryScore(img,it,profile) }
+        var candidates=detector.candidates(g,followed=s.followedGrid()?:s.followedGrid(quad(o.obj("settings").obj("lmBaseQuad")))).sortedBy { quickGeometryScore(img,it,profile) }
             .map { it to unknown(it) }.sortedBy { it.second }.map { it.first }
         if(s.lmCorrectionEnabled)candidates=jointlyRefinedCandidates(candidates,g,::unknown){jointlyRefinedGeometry(img,it,profile,stopped)}
         if(stopped())throw RecoveryCancelledException()
@@ -126,7 +130,7 @@ internal object ImageRecovery {
         val counts=mutableMapOf<GridGeometry,Int>()
         fun unknown(g:GridGeometry)=counts.getOrPut(g){geometryRankingUnknownCount(img,g,p,stopped)}
         val choices=o.obj("candidates");val count=Interop.length(choices)
-        require(count in 0..CurvedGridDetector.MAX_CANDIDATES+2)
+        require(count in 0..CurvedGridDetector.MAX_CANDIDATES+3)
         val selected=o.int("selected")
         require(count==0 || selected in 0 until count)
         val order=(0 until count).map { index ->

@@ -138,6 +138,11 @@ class AutoRecoveryEngine(
         val preview = (settings.previewGeometry ?: settings.lmGeometry)?.takeIf {
             (settings.distortionCorrection || settings.lmGeometry != null) && settings.logicalQuad != null && it.version == settings.version
         }?.let { GeometryHypothesis(emptyList(), it, quickGeometryScore(image, it, profile)) }
+        // On a bent symbol the flat grid misreads most cells and can yield many false candidates. It is not needed
+        // when the selected bent grid lies on the alignment pattern and gives a result. Neither alone is enough: a
+        // wrong grid can touch that pattern, and a right one can still misread cells.
+        val bentGridConfirmed = preview != null && preview.geometry.warp != null && !settings.searchQuadNeighborhood &&
+            settings.lmCorrectionEnabled && showsAlignmentPattern(image, profile, preview.geometry)
         val uncorrected = if (preview != null && settings.lmCorrectionEnabled && maxGeometryAttempts > 1) {
             try {
                 val quad = settings.logicalQuad!!
@@ -147,8 +152,8 @@ class AutoRecoveryEngine(
                 val original = GridGeometry(settings.version, FinderRole.TOP_LEFT, quad.topLeft.x, quad.topLeft.y,
                     pitch, 0.0, quad, GeometryModel.MANUAL_PROJECTIVE).reanchored()
                 val sameGrid = original.moduleCenterQuad() == preview.geometry.moduleCenterQuad() && preview.geometry.warp == null
-                if (!sameGrid && needsUncorrectedGridVerification(image, profile, original,
-                        stopped = { cancellation.check(); stopRequested() }))
+                val stopped = { cancellation.check(); stopRequested() }
+                if (!sameGrid && needsUncorrectedGridVerification(image, profile, original, stopped))
                     GeometryHypothesis(emptyList(), original, quickGeometryScore(image, original, profile))
                 else null
             } catch (_: IllegalArgumentException) {
@@ -215,7 +220,9 @@ class AutoRecoveryEngine(
         val finders = settings.manualFinders.entries.take(maxFinders).map { (_, point) -> confirmedFinderCandidate(settings, point) }
         var completed = 0
         var interrupted = false
+        var bentGridSolved = false
         for ((index, hypothesis) in hypotheses.withIndex()) {
+            if (bentGridSolved && hypothesis === uncorrected) continue
             if (stopRequested()) {
                 resultAccumulator.markIncomplete(SearchIncompleteReason.USER_INTERRUPTED)
                 interrupted = true
@@ -263,6 +270,7 @@ class AutoRecoveryEngine(
                 resultAccumulator.markIncomplete(SearchIncompleteReason.INTERNAL_ERROR)
             }.getOrNull()?.let {
                 completed++
+                if (bentGridConfirmed && hypothesis === preview) bentGridSolved = it.recoveries.any { found -> found.isSelectableRecovery }
                 resultAccumulator.add(it, profile)
             }
             // The trial's own snapshots end with it; present a withheld change from the accumulated results.

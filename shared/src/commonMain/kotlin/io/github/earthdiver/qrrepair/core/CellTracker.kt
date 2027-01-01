@@ -26,9 +26,9 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
      * [start] must fit at the Finders that can be seen. Cells are reached from there only: an area behind a gap has no
      * reliable count of the cells in between, and a hidden Finder shows nothing about its place, so its cells are
      * followed like all others. Null when no Finder can be seen or the cells next to the Finders cannot be followed, and
-     * after a stop request.
+     * after a stop request. Finders known to be [missing] are neither used nor followed, and do not count as tried.
      */
-    fun track(start: GridGeometry, alignment: IntArray): Result? = Tracking(start, alignment).run()
+    fun track(start: GridGeometry, alignment: IntArray, missing: Set<FinderRole> = emptySet()): Result? = Tracking(start, alignment, missing).run()
 
     /** A cell, moved by ([dx], [dy]) modules from its place in the starting grid. */
     private class Node(val x: Int, val y: Int) {
@@ -44,7 +44,7 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
         var support = 0; var version = 0
     }
 
-    private inner class Tracking(private val start: GridGeometry, alignment: IntArray) {
+    private inner class Tracking(private val start: GridGeometry, alignment: IntArray, private val missing: Set<FinderRole>) {
         private val n = start.dimension
         private val side = (n + 2 * MARGIN) * SCALE
         private val known = UniformRegionDetector.fixedPatternTemplate(n, alignment)
@@ -63,8 +63,11 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
         fun run(): Result? {
             if (!straighten() || !sharpen()) return null
             val drawing = finderDrawing(blur)
-            val finders = FinderRole.entries.filterTo(mutableSetOf()) { finderShare(it) >= MIN_FINDER_SHARE && finderAgreement(it, drawing) >= MIN_FINDER_AGREEMENT }
-            for (node in nodes) if (finderAt(node.x, node.y) in finders) { node.settled = true; node.finder = true; node.score = 1.0 }
+            val finders = FinderRole.entries.filterTo(mutableSetOf()) { it !in missing && finderShare(it) >= MIN_FINDER_SHARE && finderAgreement(it, drawing) >= MIN_FINDER_AGREEMENT }
+            for (node in nodes) {
+                val role = finderAt(node.x, node.y) ?: continue
+                if (role in finders) { node.settled = true; node.finder = true; node.score = 1.0 } else if (role in missing) node.finder = true
+            }
             finderContrast(finders)?.let { leastContrast = max(MIN_CONTRAST, CONTRAST_SHARE * it) }
             if (!grow() || nodes.count { it.settled && !it.finder } < MIN_CELLS || !confirm()) return null
             val cells = nodes.filter { it.settled && !it.finder }
@@ -119,7 +122,8 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
          */
         private fun sharpen(): Boolean {
             val agreements = (0..7).map { val drawing = finderDrawing(it * .1); FinderRole.entries.map { role -> finderAgreement(role, drawing) } }
-            val finders = FinderRole.entries.indices.filter { role -> agreements.any { it[role] >= MIN_FINDER_AGREEMENT } }.ifEmpty { FinderRole.entries.indices.toList() }
+            val shown = FinderRole.entries.indices.filter { FinderRole.entries[it] !in missing }
+            val finders = shown.filter { role -> agreements.any { it[role] >= MIN_FINDER_AGREEMENT } }.ifEmpty { shown }
             val sigma = agreements.indices.maxBy { finders.sumOf { role -> agreements[it][role] } } * .1
             if (stopped()) return false
             if (sigma < .25) { blur = sigma; return true }
@@ -350,7 +354,7 @@ class CellTracker(private val image: LumaImage, private val inverted: Boolean, p
         private fun grow(): Boolean {
             val queue = Queue()
             fun offer(ix: Int, iy: Int) {
-                val index = iy * m + ix; val node = nodes[index]; if (node.settled) return
+                val index = iy * m + ix; val node = nodes[index]; if (node.settled || node.finder) return
                 // Another measurement pays off only with clearly more neighbors.
                 val support = predict(ix, iy); if (support == 0 || (node.support > 0 && support < node.support + 5)) return
                 node.support = support; measure(node, .6); node.version++

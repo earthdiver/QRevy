@@ -270,3 +270,36 @@ for(const input of ['upright','turned','settings'])test(`quick repair of text ad
   else if(input==='turned')await expect(guide).toBeHidden();
   else await expect(guide).toContainText('ECC・マスク');
 });
+
+/** A bent version 4 symbol whose top-right Finder is covered. */
+async function bentSymbol(page,text){
+ const url=await page.evaluate(async text=>{
+  const {execute}=await import('./engine/js/engine.js');
+  const rows=JSON.parse(execute({action:'demo',damage:false,text})).text.split('\n');
+  const n=rows.length,size=280,canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+  const cx=canvas.getContext('2d'),data=cx.createImageData(size,size),bend=x=>1.4*Math.sin(2*Math.PI*x/(n-1));
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   let sum=0;
+   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+    const u=(x+i/3-44)/6,v=(y+j/3-44)/6,mx=Math.floor(u+.5),my=Math.floor(v-bend(u)+.5),inside=mx>=0&&my>=0&&mx<n&&my<n;
+    sum+=inside&&mx>=n-8&&my<8?128:inside&&rows[my][mx]==='1'?20:235;
+   }
+   data.data.set([sum/9,sum/9,sum/9,255],4*(y*size+x));
+  }
+  cx.putImageData(data,0,0);return canvas.toDataURL('image/png');
+ },text);
+ return {name:'bent.png',mimeType:'image/png',buffer:Buffer.from(url.split(',')[1],'base64')};
+}
+for(const lm of [true,false])test(`detailed repair alone follows a bent symbol with a covered Finder, LM ${lm}`,async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('qrevy-automatic-repair','false'));
+ await page.goto('/');await expect(page.locator('#imageImport')).toBeEnabled();
+ const text='Bent symbol with two Finders';
+ await page.locator('#imageFile').setInputFiles(await bentSymbol(page,text));
+ await expect(page.locator('#cropApply')).toBeEnabled();await page.locator('#cropAll').click();await page.locator('#cropApply').click();
+ await expect(page.locator('#recover')).toBeEnabled();await expect(page.locator('#version')).toHaveValue('4');
+ const toggle=async(id,value)=>{await page.locator('#'+id).evaluate((el,value)=>{if(el.checked===value)return;el.checked=value;el.dispatchEvent(new Event('change',{bubbles:true}));},value);await expect(page.locator('#recover')).toBeEnabled();};
+ await toggle('refine',lm);await toggle('curved',true);
+ await expect(page.locator('#curveChoice')).toBeVisible();await expect(page.locator('#curveStatus')).toContainText('1/');
+ await page.locator('#recover').click();
+ await expect(page.locator('#payload')).toHaveValue(text);
+});

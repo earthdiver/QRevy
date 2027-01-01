@@ -214,6 +214,11 @@ class ContourGridSearch private constructor(private val image: LumaImage, privat
         return null
     }
 
+    /** Clockwise outlines found so far that also show the pattern of a Finder. */
+    internal fun finderOutlines(): List<List<PointD>> = squares.map { it.corners }.filter { corners ->
+        val map = try { Homography.fromCorrespondences(OUTER, corners) } catch (_: IllegalArgumentException) { null }
+        map != null && finderMatch(map) >= PAIR_MATCH }
+
     /** Correlation of the 7 x 7 modules that [map] places with those of a Finder. */
     private fun finderMatch(map: Homography): Double {
         val values = DoubleArray(49) { val p = map.map((it % 7).toDouble(), (it / 7).toDouble()); brightness(p.x, p.y) ?: return -1.0 }
@@ -383,16 +388,18 @@ class ContourGridSearch private constructor(private val image: LumaImage, privat
         /** Longer image side and window divisor of each binarization; 0 selects the Gaussian window. */
         private val PASSES = listOf(640 to 14, 640 to 0, 640 to 7, 384 to 0, 960 to 28)
         private const val MINIMUM_MATCH = .7
+        private const val PAIR_MATCH = .85
         /** Outer corners of a Finder and the centers of its corner modules, clockwise from the top left. */
         private val OUTER = listOf(PointD(-.5, -.5), PointD(6.5, -.5), PointD(6.5, 6.5), PointD(-.5, 6.5))
         private val INNER = listOf(PointD(0.0, 0.0), PointD(6.0, 0.0), PointD(6.0, 6.0), PointD(0.0, 6.0))
 
         /**
          * The best grid whose timing patterns or version information confirm it, or null. A comparable rival, or one of
-         * [boundaries] around another symbol, makes the choice ambiguous.
+         * [boundaries] around another symbol, makes the choice ambiguous. Without any such grid, [onOutlines] receives the
+         * outlines of single Finders, first of dark and then of light symbols.
          */
         internal fun find(image: LumaImage, boundaries: List<ImageQuad>, cancellation: RecoveryCancellation,
-            trace: GridEstimationTrace? = null): InitialGridEstimate? {
+            trace: GridEstimationTrace? = null, onOutlines: (List<List<List<PointD>>>) -> Unit = {}): InitialGridEstimate? {
             val scales = Scales(image); val shared = CurvedFinderContours.Shared()
             val searches = listOf(false, true).map {
                 ContourGridSearch(image, it, CurvedFinderContours.DEFAULT_WORKING_BYTES, scales, shared) { cancellation.isCancelled() }
@@ -404,7 +411,8 @@ class ContourGridSearch private constructor(private val image: LumaImage, privat
                 if (search.blurredFinders.isNotEmpty()) trace?.record("CONTOUR_BLURRED", "inverted=${search.inverted} ${search.blurredFinders}")
                 all.filter { it.reliable }.mapTo(found) { search to it }
             }
-            val (search, best) = found.maxByOrNull { it.second.score } ?: return null
+            val (search, best) = found.maxByOrNull { it.second.score }
+                ?: run { onOutlines(searches.map { it.finderOutlines() }); return null }
             // A symbol at another place is a rival however well it scores, a different grid here only with a similar score.
             val rival = found.map { it.second }.firstOrNull { apart(best.geometry, it.geometry) ||
                 best.score - it.score < .15 && !same(best.geometry, it.geometry) }
@@ -421,7 +429,7 @@ class ContourGridSearch private constructor(private val image: LumaImage, privat
                 if (search.inverted) FinderPolarity.INVERTED else FinderPolarity.NORMAL)
         }
 
-        private fun interpolated(image: LumaImage, x: Double, y: Double): Double? {
+        internal fun interpolated(image: LumaImage, x: Double, y: Double): Double? {
             if (x < 0 || y < 0 || x > image.width - 1.001 || y > image.height - 1.001) return null
             val i = x.toInt(); val j = y.toInt(); val f = x - i; val g = y - j
             return (image.luma(i, j) * (1 - f) + image.luma(i + 1, j) * f) * (1 - g) +
@@ -433,7 +441,7 @@ class ContourGridSearch private constructor(private val image: LumaImage, privat
         private fun middle(q: ImageQuad) = q.asList().let { c -> PointD(c.sumOf { it.x } / 4, c.sumOf { it.y } / 4) }
         private fun apart(a: GridGeometry, b: GridGeometry) =
             !inside(a.imageQuad!!, middle(b.imageQuad!!)) && !inside(b.imageQuad, middle(a.imageQuad))
-        private fun alignmentCenters(version: Int): List<Int> {
+        internal fun alignmentCenters(version: Int): List<Int> {
             if (version == 1) return emptyList()
             val count = version / 7 + 2
             val step = if (version == 32) 26 else (version * 4 + count * 2 + 1) / (count * 2 - 2) * 2
@@ -450,7 +458,7 @@ class ContourGridSearch private constructor(private val image: LumaImage, privat
             val p = a.imageQuad!!.asList(); val q = b.imageQuad!!.asList()
             return listOf(0, 1, 3).all { p[it].distanceTo(q[it]) < 1.5 * p[0].distanceTo(p[1]) / (a.dimension - 1) }
         }
-        private fun inside(q: ImageQuad, p: PointD): Boolean =
+        internal fun inside(q: ImageQuad, p: PointD): Boolean =
             q.asList().let { c -> (0..3).all { cross(c[(it + 1) % 4] - c[it], p - c[it]) > 0 } }
         private fun cross(a: PointD, b: PointD) = a.x * b.y - a.y * b.x
         private fun clockwise(q: List<PointD>) = if (q.indices.sumOf { cross(q[it], q[(it + 1) % 4]) } >= 0) q else q.reversed()

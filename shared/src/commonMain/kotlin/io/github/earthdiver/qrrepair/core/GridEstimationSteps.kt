@@ -9,16 +9,19 @@ enum class GridSearchOrder {
     /** Detailed repair without that preference: Finder outlines only after the other methods. */
     OUTLINES_LAST,
     /** Crop frame: only methods whose position is certain enough without a repair to confirm it. */
-    CROP,
+    CROP;
+
+    /** Detailed repair also searches the copies of an image that gives no grid or only a cell period; quick repair does so in its retries. */
+    val forDetailedRepair: Boolean get() = this == OUTLINES_FIRST || this == OUTLINES_LAST
 }
 
 /** The computations of grid estimation whose results do not depend on the order in which they run. */
 enum class GridEstimationStep {
-    THRESHOLDS, COLORS, BOUNDARIES, ADJUSTED_BOUNDARIES, BOUNDARY_GRIDS, LOCAL_CONTRAST, OUTLINES, PARTIAL_FINDERS,
+    THRESHOLDS, COLORS, BOUNDARIES, ADJUSTED_BOUNDARIES, BOUNDARY_GRIDS, LOCAL_CONTRAST, OUTLINES, CURVED_PAIR, PARTIAL_FINDERS,
     NORMAL_FINDERS, INVERTED_FINDERS, THREE_FINDERS, NORMAL_PERIODICITY, INVERTED_PERIODICITY, WHOLE_IMAGE, SYMBOL_WINDOW,
 }
 
-/** Copies that quick repair derives from the pixels of an image alone, so that equal images have equal copies. */
+/** Copies derived from the pixels of an image alone, so that equal images have equal copies. */
 enum class GridImageCopy { LOCAL_CONTRAST, HALF_SIZE }
 
 /**

@@ -16,6 +16,9 @@ object InitialGridEstimator {
     private class BoundaryGrids(val assessment: NativeAssessment, val offers: List<GridProposals.Offer>,
         val blurred: InitialGridEstimate?)
 
+    /** The grid of three Finder outlines. Without one, [single] holds the outlines of single Finders, of dark and of light symbols. */
+    private class OutlineGrid(val estimate: InitialGridEstimate?, val single: List<List<List<PointD>>>)
+
     /**
      * [detectNormalized] retries the platform detector on locally adjusted luminance when no raw
      * boundaries exist. [tripletExpired] limits only quick repair's advance check of the original
@@ -39,23 +42,36 @@ object InitialGridEstimator {
             steps.once(GridEstimationStep.ADJUSTED_BOUNDARIES, cancellation, binary, trace) {
                 requireNotNull(detectNormalized)(adjusted.value, cancellation)
             }
-        val contour by lazy {
-            if (!proposing) null
+        val outlines by lazy {
+            if (!proposing) OutlineGrid(null, emptyList())
             else steps.once(GridEstimationStep.OUTLINES, cancellation, detected, trace) {
-                trace.measure("CONTOUR") { ContourGridSearch.find(image, detected, cancellation, trace) }
+                var single = emptyList<List<List<PointD>>>()
+                OutlineGrid(trace.measure("CONTOUR") { ContourGridSearch.find(image, detected, cancellation, trace) { single = it } }, single)
             }
         }
+        val contour by lazy { outlines.estimate }
         // Boundaries on the adjusted luminance can show another symbol that the original detection missed.
         fun contourGrid(): InitialGridEstimate? = contour?.takeIf { grid ->
             ContourGridSearch.encloses(grid.moduleCenterQuad, adjustedBoundaries.flatten()).also {
                 if (!it) trace?.record("CONTOUR_GRID", "rejected=ADJUSTED_BOUNDARY_ELSEWHERE") }
         }
-        if (order == GridSearchOrder.OUTLINES_FIRST && contour != null) {
+        // The outlines of two Finders, from which the cells of a bent symbol can be followed.
+        val pair by lazy {
+            if (outlines.single.none { it.size > 1 }) null
+            else steps.once(GridEstimationStep.CURVED_PAIR, cancellation, detected, trace) {
+                CurvedPairSearch.find(image, outlines.single, detected, cancellation, trace)
+            }
+        }
+        fun pairGrid(): InitialGridEstimate? = pair?.takeIf { ContourGridSearch.encloses(it.moduleCenterQuad, adjustedBoundaries.flatten()) }
+        fun findAdjustedBoundaries() {
             if (detectNormalized != null && detected.isEmpty() && LocalGridSearch.supports(image))
                 for (binary in listOf(false, true)) {
                     adjustedBoundaries += detectAdjusted(binary, lazy { LocalGridSearch.normalize(image, binary, cancellation) }).boundaries
                     cancellation.check()
                 }
+        }
+        if (order == GridSearchOrder.OUTLINES_FIRST && contour != null) {
+            findAdjustedBoundaries()
             contourGrid()?.let { return it }
         }
         fun additionalGrid(): InitialGridEstimate? {
@@ -75,6 +91,8 @@ object InitialGridEstimator {
                 partial = steps.once(GridEstimationStep.PARTIAL_FINDERS, cancellation, trace = trace) {
                     trace.measure("PARTIAL_FINDERS") { PartialFinderSearch(image, cancellation).estimate(trace) }
                 }
+                // Three Finders, even torn ones, say more than two.
+                if (partial == null && localProposal == null) return pairGrid()
             }
             return null
         }
@@ -110,7 +128,17 @@ object InitialGridEstimator {
         proposals?.offers?.addAll(boundaryGrids.offers)
         native.estimate?.let { return it }
         // Outlines take a fraction of the symbol-window search, which a bounded import may not finish.
-        if (quick) contourGrid()?.let { return it }
+        if (quick) (contourGrid() ?: pairGrid())?.let { return it }
+        // As in quick repair, a cell period cannot replace a grid that followed the cells of two Finders. Neither can
+        // another grid here whose orientation is open, because distortion correction needs the orientation.
+        if (order == GridSearchOrder.OUTLINES_FIRST && pair != null) {
+            val flat = (if (detected.isEmpty()) finders.triplet() else null) ?: additionalGrid() ?: probingFallback(localProposal, partial)
+            if (flat?.autoAssignedFinders?.isNotEmpty() == true) return flat
+            findAdjustedBoundaries()
+            // Without a usable bending, the corners of the flat grid are the better ones.
+            val followed = pairGrid()
+            (followed?.takeIf { it.curvedGrid != null } ?: flat ?: followed)?.let { return it }
+        }
         // Raw detections count symbols only after image evidence establishes their identity.
         val boundaries = if (native.symbols.isNotEmpty() || native.duplicates) detected.take(1) else detected
         val accepts: (InitialGridEstimate) -> Boolean = { estimate ->
@@ -136,7 +164,7 @@ object InitialGridEstimator {
         if (proposals == null) return null
         // Blur can explain damaged timing, but must not suppress the methods above or settle a
         // conflict between their proposals. Use it only when no ordinary proposal is available.
-        return proposals.select(boundaries.size, accepts, localProposal ?: partial ?: contourGrid() ?: boundaryGrids.blurred, trace)
+        return proposals.select(boundaries.size, accepts, localProposal ?: partial ?: contourGrid() ?: pairGrid() ?: boundaryGrids.blurred, trace)
     }
 
     /**

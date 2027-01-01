@@ -28,6 +28,37 @@ class FinderDetectorRegressionTest {
     }
 
     @Test
+    fun nearestIntMatchesRoundToInt() {
+        val values = listOf(0.0, -0.0, .49999999999999994, .5, -.5, -.50000000000000011, 1.5, 2.5, -1.5, -2.5,
+            4503599.5, 1e9 + .5, -1e9 - .5, Int.MAX_VALUE.toDouble(), Int.MIN_VALUE.toDouble()) +
+            List(2000) { (it - 1000) * .1237 } + List(2000) { (it - 1000) * .25 }
+        for (value in values) assertEquals(value.roundToInt(), value.nearestInt(), "$value")
+    }
+
+    @Test
+    fun givingUpOnATemplateEarlyKeepsTheBestFit() {
+        val random = kotlin.random.Random(5)
+        val noise = IntArray(120 * 120) { random.nextInt(256) }
+        // From a clear Finder to one that is hardly visible, and next to its center.
+        for (share in listOf(0.0, .3, .6, 1.0)) for (offset in listOf(0.0, 3.0, 11.0)) {
+            val detector = FinderDetector(LumaImage(120, 120, IntArray(120 * 120) { i ->
+                val x = i % 120 / 6 - 6; val y = i / 120 / 6 - 6
+                val black = x in 0..6 && y in 0..6 && (x == 0 || x == 6 || y == 0 || y == 6 || (x in 2..4 && y in 2..4))
+                if (noise[i] < share * 256) noise[(i * 7 + 3) % noise.size] else if (black) 10 else 240
+            }))
+            var best = 0.0
+            for (degrees in 0 until 90 step 3) {
+                var scale = 0.68
+                while (scale <= 1.36 + 1e-9) {
+                    best = maxOf(best, detector.templateFit(56.5 + offset, 56.5, 6.0 * scale, degrees * kotlin.math.PI / 180.0))
+                    scale += 0.04
+                }
+            }
+            assertEquals(best, detector.bestTemplateFitAt(56.5 + offset, 56.5, 6.0), "share=$share offset=$offset")
+        }
+    }
+
+    @Test
     fun detectsFinderRotatedInCameraPlane() {
         val size = 180
         val center = 90.0

@@ -25,10 +25,19 @@ class QuickAutoRecoveryTest {
         val budget = AutomaticScanBudget(clockMillis = { now })
         val missing = engine.run(image, settings, budget)
         assertNull(missing.selected)
-        val recovered = engine.retryLocalContrast(missing, image, settings, budget) { corrected, _ ->
-            assertFalse(corrected.pixels.contentEquals(pixels))
+        val scans = mutableListOf<LumaImage>()
+        val recovered = engine.retryLocalContrast(missing, image, settings, budget) { scan, _ ->
+            scans += scan
             GridBoundaries(emptyList(), GridDetectionBackend.ZXING_JAVA)
         }
+        // The symbols of the image itself count, too: the corrected copy may lose one of them.
+        assertEquals(listOf(true, false), scans.map { it.pixels.contentEquals(pixels) })
+        val elsewhere = ImageQuad(PointD(1.0, 1.0), PointD(9.0, 1.0), PointD(9.0, 9.0), PointD(1.0, 9.0))
+        val ambiguous = engine.retryLocalContrast(missing, image, settings, budget) { scan, _ ->
+            GridBoundaries(if (scan === image) listOf(elsewhere) else emptyList(), GridDetectionBackend.ZXING_JAVA)
+        }
+        assertNull(ambiguous.selected); assertNull(ambiguous.contrastGrid)
+        assertEquals(missing.failureReason, ambiguous.failureReason)
         assertEquals(payload, recovered.selected?.text)
         assertEquals(GridPreprocessing.LOCAL_CONTRAST, recovered.contrastGrid?.preprocessing)
         // The selected reading records the corrected pixels so detailed repair can analyze the same copy.
@@ -108,7 +117,7 @@ class QuickAutoRecoveryTest {
             val detect = { _: LumaImage, _: RecoveryCancellation -> detections++; GridBoundaries(emptyList(), GridDetectionBackend.ZXING_JAVA) }
             val trace = AutomaticScanTrace()
             val budget = AutomaticScanBudget(clockMillis = { 0L }, trace = trace)
-            val contrast = engine.retryLocalContrast(missing, image, settings, budget, steps, detect)
+            val contrast = engine.retryLocalContrast(missing, image, settings, budget, steps, detect = detect)
             val reduced = engine.retryReducedCopy(contrast, image, settings, budget, { _, _ -> settings }, detect, steps)
             return Triple(detections, reduced, trace.report())
         }
@@ -152,6 +161,14 @@ class QuickAutoRecoveryTest {
         for ((expected, actual) in quad.asList().zip(entry.attempt.hypothesis.geometry.moduleCenterQuad().asList()))
             assertTrue("$expected $actual", expected.distanceTo(actual) < 2.0)
         assertTrue(quad.topLeft.distanceTo(recovered.reducedGrid!!.moduleCenterQuad.topLeft) < 3.0)
+        // Another symbol that only the image shows leaves the choice open, also for the copy's contrast correction.
+        val elsewhere = ImageQuad(PointD(1.0, 1.0), PointD(9.0, 1.0), PointD(9.0, 9.0), PointD(1.0, 9.0))
+        for (found in listOf(true, false)) {
+            val ambiguous = engine.retryReducedCopy(missing, image, settings, AutomaticScanBudget(clockMillis = { 0L }), { copy, stop ->
+                if (found) InitialGridEstimator.estimate(copy, emptyList(), stop)?.let(settings::withInitialGrid) else settings
+            }, { scan, _ -> GridBoundaries(if (scan === image) listOf(elsewhere) else emptyList(), GridDetectionBackend.ZXING_JAVA) })
+            assertNull(ambiguous.selected); assertNull(ambiguous.reducedGrid)
+        }
         // The copy never replaces a selection, and a copy without a grid keeps the original result.
         assertSame(recovered, engine.retryReducedCopy(recovered, image, settings, AutomaticScanBudget(clockMillis = { 0L }),
             { _, _ -> error("Unexpected copy") }, none))

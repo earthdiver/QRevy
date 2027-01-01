@@ -149,6 +149,18 @@ data class PreprocessSettings(
 
     val logicalQuad: ImageQuad? get() = manualQuad.takeIf { logicalGridAssigned }
 
+    /**
+     * The bent grid that the estimate followed, as long as [quad] and the version are still those of the estimate.
+     * The estimate assumes a symbol that is not mirrored; for the corners of the mirrored reading the grid is mirrored too.
+     */
+    fun followedGrid(quad: ImageQuad? = manualQuad): GridGeometry? {
+        val estimate = initialGridEstimate?.takeIf { logicalGridAssigned && it.version == version } ?: return null
+        val corners = quad?.asList() ?: return null
+        fun same(other: ImageQuad) = other.asList().zip(corners).all { (a, b) -> a.distanceTo(b) < .01 }
+        return if (same(estimate.moduleCenterQuad)) estimate.curvedGrid
+            else if (same(estimate.moduleCenterQuad.transposed())) estimate.curvedGrid?.transposed() else null
+    }
+
     /** Detach collection inputs before submitting work to a background executor. */
     fun recoverySnapshot(): PreprocessSettings = copy(
         unknownColorClusters = unknownColorClusters.toList(),

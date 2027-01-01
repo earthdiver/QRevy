@@ -38,10 +38,10 @@ internal class PartialFinderSearch(image: LumaImage, private val cancellation: R
     }
 
     private fun mean(x: Double, y: Double, radius: Double): Double {
-        val left = max(0, (x + .5 - radius).roundToInt())
-        val right = min(width, (x + .5 + radius).roundToInt())
-        val top = max(0, (y + .5 - radius).roundToInt())
-        val bottom = min(height, (y + .5 + radius).roundToInt())
+        val left = max(0, (x + .5 - radius).nearestInt())
+        val right = min(width, (x + .5 + radius).nearestInt())
+        val top = max(0, (y + .5 - radius).nearestInt())
+        val bottom = min(height, (y + .5 + radius).nearestInt())
         if (left >= right || top >= bottom) return Double.NaN
         val sum = integral[bottom * stride + right] - integral[top * stride + right] -
             integral[bottom * stride + left] + integral[top * stride + left]

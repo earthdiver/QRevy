@@ -155,31 +155,16 @@ internal fun PreprocessSettings.withSelectedReading(result: QuickAutoRecoveryRes
     }
 }
 
-/** Maps pixel centers of a reduced copy to the image it was averaged from. */
-internal class ReducedCopyMap(image: LumaImage, copy: LumaImage) {
-    private val sx = image.width.toDouble() / copy.width
-    private val sy = image.height.toDouble() / copy.height
-    fun point(p: PointD) = PointD((p.x + .5) * sx - .5, (p.y + .5) * sy - .5)
-    fun quad(q: ImageQuad) = ImageQuad(point(q.topLeft), point(q.topRight), point(q.bottomRight), point(q.bottomLeft))
-    fun grid(g: InitialGridEstimate) = g.copy(moduleCenterQuad = quad(g.moduleCenterQuad),
-        autoAssignedFinders = g.autoAssignedFinders.mapValues { point(it.value) })
-    fun geometry(g: GridGeometry): GridGeometry {
-        val center = point(PointD(g.finderCenterX, g.finderCenterY))
-        return g.copy(finderCenterX = center.x, finderCenterY = center.y, modulePitch = g.modulePitch * (sx + sy) / 2,
-            imageQuad = g.imageQuad?.let(::quad),
-            warp = g.warp?.let { w -> ThinPlateWarp(w.landmarks.map { l ->
-                l.copy(displacement = PointD(l.displacement.x * sx, l.displacement.y * sy)) }) })
-    }
-    private fun settings(s: PreprocessSettings) = s.copy(manualQuad = s.manualQuad?.let(::quad),
+/** The result of a reduced copy in coordinates of the image it was averaged from. */
+internal fun ReducedCopyMap.result(r: AutoRecoveryResult): AutoRecoveryResult {
+    fun settings(s: PreprocessSettings) = s.copy(manualQuad = s.manualQuad?.let(::quad),
         manualFinders = s.manualFinders.mapValues { point(it.value) }, initialGridEstimate = s.initialGridEstimate?.let(::grid))
-    fun result(r: AutoRecoveryResult): AutoRecoveryResult {
-        fun hypothesis(h: GeometryHypothesis) = h.copy(geometry = geometry(h.geometry), alignment = null)
-        fun attempt(a: GeometryAttempt) = a.copy(hypothesis = hypothesis(a.hypothesis))
-        fun profile(p: SamplingProfile?) = p?.copy(settings = settings(p.settings))
-        return r.copy(finders = emptyList(), attempts = r.attempts.map(::attempt), profile = profile(r.profile),
-            entries = r.entries.map { it.copy(attempt = attempt(it.attempt), profile = profile(it.profile)) },
-            testedHypotheses = r.testedHypotheses.map(::hypothesis))
-    }
+    fun hypothesis(h: GeometryHypothesis) = h.copy(geometry = geometry(h.geometry), alignment = null)
+    fun attempt(a: GeometryAttempt) = a.copy(hypothesis = hypothesis(a.hypothesis))
+    fun profile(p: SamplingProfile?) = p?.copy(settings = settings(p.settings))
+    return r.copy(finders = emptyList(), attempts = r.attempts.map(::attempt), profile = profile(r.profile),
+        entries = r.entries.map { it.copy(attempt = attempt(it.attempt), profile = profile(it.profile)) },
+        testedHypotheses = r.testedHypotheses.map(::hypothesis))
 }
 
 internal data class AutomaticScanSample(val hypothesis: GeometryHypothesis, val profile: SamplingProfile,
@@ -210,9 +195,11 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
             onPartialResult = onPartialResult, blurImage = blurImage)
 
     /** A fresh import may spend unused repair time on corrected pixels. Never replace evidence
-     * from the original pass or apply corrected thresholds to the editable image. [steps] are those of [image]. */
+     * from the original pass or apply corrected thresholds to the editable image. [steps] are those of [image]; [others]
+     * are boundaries that [image] itself does not show but the picture behind it does. */
     internal fun retryLocalContrast(original: QuickAutoRecoveryResult, image: LumaImage,
         settings: PreprocessSettings, budget: AutomaticScanBudget, steps: GridEstimationSteps = GridEstimationSteps(),
+        others: List<ImageQuad> = emptyList(),
         detect: (LumaImage, RecoveryCancellation) -> GridBoundaries): QuickAutoRecoveryResult {
         if (original.selected != null ||
             original.failureReason == QuickAutoFailureReason.INTERNAL_ERROR ||
@@ -233,23 +220,16 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         try {
             val corrected = LocalGridSearch.normalize(image, false, stop)
             stop.check()
-            val own = steps.ofCopy(GridImageCopy.LOCAL_CONTRAST)
-            val detected = own.once(GridEstimationStep.BOUNDARIES, stop) { detect(corrected, stop) }
+            val boundaries = steps.once(GridEstimationStep.BOUNDARIES, stop) { detect(image, stop) }.boundaries
             stop.check()
-            // Multiple corrected detections require the shared single-symbol grouping gate.
-            // Never accept a periodicity fallback over ungrouped corrected boundaries.
-            val order = if (detected.boundaries.size <= 1) GridSearchOrder.OUTLINES_LAST else GridSearchOrder.CROP
-            val grid = InitialGridEstimator.estimate(corrected, detected.boundaries, stop, trace?.gridObserver(), order, steps = own)
-                ?: return keepOriginal()
-            if (detected.boundaries.size > 1 && grid.source != InitialGridSource.ZXING_CPP) return keepOriginal()
+            val grid = CopyGridEstimator.contrast(corrected, boundaries + others, stop, trace?.gridObserver(), steps, detect) ?: return keepOriginal()
             val histogram = IntArray(256)
             for (y in 0 until corrected.height) {
                 stop.check()
                 for (x in 0 until corrected.width) histogram[corrected.pixels[y * corrected.width + x]]++
             }
             val tones = InitialThresholdEstimator.estimateLuminanceHistogram(histogram)
-            val trial = settings.withInitialGrid(grid.copy(preprocessing = GridPreprocessing.LOCAL_CONTRAST,
-                backend = if (grid.source == InitialGridSource.ZXING_CPP) detected.backend else grid.backend))
+            val trial = settings.withInitialGrid(grid)
                 .copy(blackMax = tones?.blackMax ?: 96, whiteMin = tones?.whiteMin ?: 160,
                     provisionalBlackMax = tones?.blackMax ?: 96, provisionalWhiteMin = tones?.whiteMin ?: 160,
                     unknownColorClusters = emptyList(), lmCorrectionEnabled = settings.lmCorrectionEnabled)
@@ -308,12 +288,17 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
         var trialLimited = false
         try {
             val copy = EnhancedReadingCopies.halfSize(image, stop)
+            val map = ReducedCopyMap(image, copy)
             val trial = prepare(copy, stop)
-            if (trial != null) {
+            // The copy may have lost one of several symbols of the image.
+            val boundaries = if (trial == null) emptyList() else
+                steps.once(GridEstimationStep.BOUNDARIES, stop) { detect(image, stop) }.boundaries
+            stop.check()
+            if (trial != null && trial.manualQuad.let { it == null || CopyGridEstimator.containsAll(map.quad(it), boundaries, trace?.gridObserver()) }) {
                 val first = run(copy, trial, budget)
-                val result = retryLocalContrast(first, copy, trial, budget, steps.ofCopy(GridImageCopy.HALF_SIZE), detect)
+                val result = retryLocalContrast(first, copy, trial, budget, steps.ofCopy(GridImageCopy.HALF_SIZE),
+                    boundaries.map(map::copyQuad), detect)
                 if (result.selected != null) {
-                    val map = ReducedCopyMap(image, copy)
                     trace?.event("REDUCED_COPY", "END selected=true")
                     return result.copy(recovery = map.result(result.recovery), contrastGrid = result.contrastGrid?.let(map::grid),
                         reducedGrid = (result.contrastGrid ?: trial.initialGridEstimate)?.let(map::grid),
@@ -723,6 +708,19 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                 if (settings.logicalGridAssigned && it.first == 0) 0 else 1
             }.thenBy { it.second.quickScore })
             trace?.event("ORIENTATIONS", "END ranked=${seeds.map { "${it.first}/${it.third.inverted}/${it.second.quickScore}" }}")
+            // The estimate already followed the cells of a bent symbol: read that grid before any flat one. Following
+            // does not show whether the symbol is mirrored.
+            val followed = if (textMatrix) null else settings.followedGrid(quad)
+            val followedSamples = mutableListOf<AutomaticScanSample>()
+            for (geometry in listOfNotNull(followed, followed?.transposed())) for (profile in settings.variants()) {
+                if (budget.stopped()) break
+                trace?.event("FOLLOWED_GRID", "START inverted=${profile.inverted} mirrored=${geometry !== followed}")
+                val sample = sample(GeometryHypothesis(emptyList(), geometry, quickGeometryScore(image, geometry, profile)), profile)
+                curvedTrial(sample)?.let { return it }
+                followedSamples += sample
+            }
+            // The later trials take longer, so a readable format decides which reading is worth them.
+            val keptFollowed = followedSamples.filter { FormatSolver.trustedCandidate(it.matrix) != null }.ifEmpty { followedSamples }
             // The image-ranked orientations get correction time before unrelated rotations
             // and payload assumptions can spend the shared allowance.
             for ((order, seed) in seeds.take(2).withIndex()) {
@@ -817,7 +815,9 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                         if (budget.stopped()) break
                         retained(geometry)?.let(::curvedTrial)?.let { return it }
                     }
-                    (if (generated > 0) tracking else withoutLandmarks).add(stages.tracked)
+                    // With assigned Finders and a known polarity the grid is no guess, and a hidden Finder alone explains missing landmarks.
+                    val assigned = settings.logicalGridAssigned && settings.confirmedFinderPolarity != FinderPolarity.UNKNOWN && seeds[order].first == 0
+                    (if (generated > 0 || assigned) tracking else withoutLandmarks).add(stages.tracked)
                     trace?.event("CURVE_GENERATION", "END candidates=$generated memoryLimited=${detector.contourMemoryLimited} " +
                         "stop=${budget.stopReason() ?: "NONE"}")
                     if (input.prefersImageCorrection && seedIndex == 1) {
@@ -825,13 +825,14 @@ class QuickAutoRecovery(private val engine: RecoveryEngine = RecoveryEngine()) {
                         refinedInput?.hypothesis?.geometry?.takeIf { it !in curveSeeds }?.let(curveSeeds::add)
                     }
                 }
-                for (candidate in ranked + listOfNotNull(refinedInput) + input) {
+                val laterTrials = (if (order == 0) keptFollowed else emptyList()) + ranked + listOfNotNull(refinedInput) + input
+                for (candidate in laterTrials) {
                     if (budget.stopped()) break
                     trial(candidate, RecoveryExecutionPolicy.AUTOMATIC_BASIC,
                         if (candidate.basicStarted) payloadAssumptions.drop(1)
                         else payloadAssumptions)?.let { return it }
                 }
-                for (candidate in ranked + listOfNotNull(refinedInput) + input) {
+                for (candidate in laterTrials) {
                     if (budget.stopped()) break
                     trial(candidate, RecoveryExecutionPolicy.AUTOMATIC_EXTENDED)?.let { return it }
                 }

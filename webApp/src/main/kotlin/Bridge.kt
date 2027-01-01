@@ -55,11 +55,10 @@ internal fun quad(o: JSObject): ImageQuad? {
     return ImageQuad(p[0],p[1],p[2],p[3])
 }
 internal fun quadJson(q: ImageQuad) = q.asList().flatMap { listOf(it.x,it.y) }
-internal fun geometry(s: PreprocessSettings): GridGeometry {
-    val q=requireNotNull(s.manualQuad) { "Set the four corners first" }
-    return GridGeometry(s.version,FinderRole.TOP_LEFT,q.topLeft.x,q.topLeft.y,
-        (q.topLeft.distanceTo(q.topRight)+q.topLeft.distanceTo(q.bottomLeft))/(2*(16+4*s.version)),0.0,q,GeometryModel.MANUAL_PROJECTIVE).reanchored()
-}
+internal fun geometry(s: PreprocessSettings): GridGeometry = geometry(s.version,requireNotNull(s.manualQuad) { "Set the four corners first" })
+private fun geometry(version: Int,q: ImageQuad): GridGeometry =
+    GridGeometry(version,FinderRole.TOP_LEFT,q.topLeft.x,q.topLeft.y,
+        (q.topLeft.distanceTo(q.topRight)+q.topLeft.distanceTo(q.bottomLeft))/(2*(16+4*version)),0.0,q,GeometryModel.MANUAL_PROJECTIVE).reanchored()
 internal fun samplingInverted(s:PreprocessSettings)=when(s.confirmedFinderPolarity){FinderPolarity.INVERTED->true;FinderPolarity.NORMAL->false;else->s.polarity==PolarityMode.INVERTED}
 internal fun initialGrid(o: JSObject): InitialGridEstimate? {
     val q = quad(o.obj("quad")) ?: return null
@@ -79,7 +78,8 @@ internal fun initialGrid(o: JSObject): InitialGridEstimate? {
         confirmedPolarity = FinderPolarity.valueOf(o.str("confirmedPolarity", "UNKNOWN")),
         timingMismatch = o.num("timingMismatch", Double.NaN).takeIf { it.isFinite() },
         backend = GridDetectionBackend.valueOf(o.str("backend", "UNKNOWN")),
-        preprocessing = GridPreprocessing.valueOf(o.str("preprocessing", "ORIGINAL")))
+        preprocessing = GridPreprocessing.valueOf(o.str("preprocessing", "ORIGINAL")),
+        curvedGrid = quad(o.obj("curvedQuad"))?.let { ImageRecovery.withWarp(geometry(version, it), o.obj("curvedWarp")) })
 }
 
 internal fun settings(o: JSObject): PreprocessSettings {
