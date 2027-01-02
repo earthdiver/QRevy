@@ -57,7 +57,7 @@ function adoptAutomaticCandidate(candidate){
  if(!candidate)return;
  state.automaticTrial=readAutomaticTrial(candidate);
  // Switching candidates never changes the editor; the engine already started it from a selected result.
- if(result)result.fingerprint=JSON.stringify([state.matrix,state.settings,!!state.oneTimeSingleSegment]);
+ if(result)result.viewedWith=inputFingerprint();
 }
 let ordinaryResult=null;
 function showOrdinaryResult(value,open=true){
@@ -67,8 +67,43 @@ function showOrdinaryResult(value,open=true){
  if(open&&!$('ordinaryDialog').open)$('ordinaryDialog').showModal();
 }
 $('ordinaryCopy').onclick=()=>navigator.clipboard.writeText(ordinaryResult?.text??'').catch(report);
-// Detailed analysis after a successful direct read never starts from an unverified grid.
-async function initializeDetailedAnalysis(){if(!state.matrix)await detect({allowUnverified:!state.ordinary});openDetailedAnalysis();}
+async function initializeDetailedAnalysis(){if(!state.matrix)await detect();openDetailedAnalysis();}
+/**
+ * Quick repair without a result passes no settings on. Detailed repair then opens with its own estimate, which
+ * belongs to the same history entry, so that undoing never returns to a grid that was only tried. The tried grid
+ * stays in place until then, because the results may be viewed meanwhile.
+ */
+async function estimateForDetails(){
+ const work=state;
+ while(recoveryWorker.pending)await recoveryWorker.pending.promise.catch(()=>{});
+ const session=state.automatic;if(state!==work||!session?.gridPending||!state.image)return;
+ session.gridPending=false;const entry=state.history[state.cursor];
+ try{await detect({recordHistory:false,replaceTried:true});}
+ catch(error){if(state!==work)return;forgetTriedGrid();useUnknownCells();syncSettings();render();if(error.name!=='AbortError')report(error);}
+ if(state!==work)return;
+ // The result of quick repair stays viewable, but it did not check this grid.
+ if(result)result.viewedWith=inputFingerprint();
+ if(entry?.automatic?.gridPending)Object.assign(entry,{matrix:clone(state.matrix),source:clone(state.source),settings:clone(state.settings),automatic:clone(session)});
+ if(tab==='results'){mode='matrix';renderResult();render();}
+ renderHistory();autoSave();
+}
+function forgetTriedGrid(){
+ const {width:w,height:h}=imageRequest();state.matrix=state.source=null;
+ Object.assign(state.settings,{version:defaults.version,quad:[w*.1,h*.1,w*.9,h*.1,w*.9,h*.9,w*.1,h*.9],grid:null,gridReference:false,initialGrid:null,
+  assigned:false,finders:[],visibleFinderRole:null,manualCorners:[],polarity:defaults.polarity,confirmedPolarity:defaults.confirmedPolarity,warp:null,previewQuad:null});
+}
+function useUnknownCells(){const n=17+4*state.settings.version;state.matrix={text:Array(n).fill('?'.repeat(n)).join('\n'),sources:'0'.repeat(n*n)};state.source=clone(state.matrix);state.settings.assigned=false;}
+let detailedEstimate=null,tabRequest=0;
+/** Shows an editor tab once the grid of detailed repair is there, and returns a promise only if that takes an estimate:
+ *  whether the tab was shown, since another one may have been chosen meanwhile. */
+function openTab(next){
+ const request=++tabRequest,repairing=['quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action);
+ if(next==='results'||repairing||!(state.automatic?.gridPending||detailedEstimate)){setTab(next);return null;}
+ detailedEstimate??=estimateForDetails().catch(report).finally(()=>{detailedEstimate=null;});
+ return detailedEstimate.then(()=>{if(request!==tabRequest)return false;setTab(next);return true;});
+}
+/** Runs [action] at once unless [opened] is still waiting for an estimate. */
+function onceOpen(opened,action){if(opened)opened.then(shown=>{if(shown)action();}).catch(report);else action();}
 $('ordinaryDetailed').onclick=async()=>{ $('ordinaryDialog').close();try{await initializeDetailedAnalysis();}catch(error){report(error);} };
 $('reopenOrdinary').onclick=()=>{if(ordinaryResult?.workspaceId===state.id)showOrdinaryResult(ordinaryResult);};
 $('ordinaryClose').onclick=()=>{$('ordinaryDialog').close();};
@@ -77,17 +112,20 @@ async function runAutomatic(mode='initial'){
  const session=mode==='initial'?{mode,firstRun:!automaticStarted,input:{matrix:clone(state.matrix),settings:clone(state.settings)},reports:[]}:state.automatic;
  if(!session)return;automaticDetailsRequested=false;automaticStarted=true;session.mode=mode;state.automatic=session;state.automaticTrial=null;state.oneTimeSingleSegment=false;
  const settings=clone(session.retrySettings||session.input.settings);if(state.image&&mode==='initial')settings.quad=null;
- const request={retry:mode!=='initial',action:state.image?'quickRecoverImage':'quickRecover',...(state.image?imageRequest(settings):{}),matrix:session.input.matrix,settings,firstRun:session.firstRun,diagnostics:$('automaticDiagnostics').checked,tryOrdinary:!!state.image&&mode==='initial'&&!session.input.matrix,timeLimitMillis:mode==='extended'?20000:undefined,unlimited:mode==='unlimited',unverifiedGrid:mode!=='initial'&&!!session.unverifiedGrid};
+ const request={retry:mode!=='initial',action:state.image?'quickRecoverImage':'quickRecover',...(state.image?imageRequest(settings):{}),matrix:session.input.matrix,settings,firstRun:session.firstRun,diagnostics:$('automaticDiagnostics').checked,tryOrdinary:!!state.image&&mode==='initial'&&!session.input.matrix,timeLimitMillis:mode==='extended'?20000:undefined,unlimited:mode==='unlimited'};
  try{
   if(result)result.needsInspectionRestore=true;
   const res=await call(request,'簡易自動修復');
   if(res.ordinary){state.automatic=null;showOrdinaryResult(res.ordinary,!automaticDetailsRequested);autoSave();if(automaticDetailsRequested)await initializeDetailedAnalysis();return;}
   const editorInput=res.editorInput||res.input,editorSettings=res.editorSettings||res.settings;
-  if(editorInput){state.matrix=clone(editorInput);state.source=observedSource(editorInput);}
-  if(editorSettings){
+  const succeeded=(res.automatic?.selectedIndex??-1)>=0;
+  // A retry without a result leaves an editor alone that already has its own estimate.
+  const keepEditor=!succeeded&&session.gridPending===false;
+  if(editorSettings)session.retrySettings={...session.input.settings,...clone(res.retrySettings||editorSettings)};
+  if(editorInput&&!keepEditor){state.matrix=clone(editorInput);state.source=observedSource(editorInput);}
+  if(editorSettings&&!keepEditor){
    const manualQuad=state.settings.quad;
    state.settings={...state.settings,...clone(editorSettings)};
-   session.retrySettings={...session.input.settings,...clone(res.retrySettings||editorSettings)};
    if(state.image&&editorSettings.quad)state.settings.gridReference=true;
    // A failed estimate still needs editable corners in detailed analysis.
    // Keep the engine's retry settings separate from this manual fallback.
@@ -99,19 +137,19 @@ async function runAutomatic(mode='initial'){
     state.settings.grid=Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n)));
    }
   }
-  // Retries reuse the returned grid, so they keep reporting that it was not verified.
-  if(res.automatic?.unverifiedInitialGrid)session.unverifiedGrid=true;
+  session.gridPending=!!state.image&&!!state.matrix&&!succeeded&&!keepEditor;
   state.automaticTrial=readAutomaticTrial(res)||readAutomaticTrial(res.automatic);
   if(!state.matrix){await detect({recordHistory:false});}
   if(!session.input.matrix){session.input.matrix=clone(state.matrix);session.input.settings=clone(state.settings);}
-  result=res;result.input=clone(res.input||state.matrix);result.settings=clone(res.settings||state.settings);result.fingerprint=JSON.stringify([state.matrix,state.settings,false]);
+  result=res;result.input=clone(res.input||state.matrix);result.settings=clone(res.settings||state.settings);
+  result.fingerprint=inputFingerprint(result.input,result.settings);result.viewedWith=inputFingerprint();
   session.status=clone(res.automatic||{selectedIndex:-1,failureReason:'UNRESOLVED'});
   if(session.status.report)session.reports.push({mode,report:session.status.report});
   candidateIndex=session.status.selectedIndex>=0?session.status.selectedIndex:res.candidates.length?0:-1;
   adoptAutomaticCandidate(res.candidates[candidateIndex]);
   syncSettings();record('簡易自動修復');selected=null;renderResult();setTab('results');$('fitView').onclick();
   if(automaticDetailsRequested)openDetailedAnalysis();else showAutomaticResult();
- }catch(error){session.status={selectedIndex:-1,failureReason:'INTERRUPTED'};if(!state.matrix){if(error.name==='AbortError'){const n=17+4*state.settings.version;state.matrix={text:Array(n).fill('?'.repeat(n)).join('\n'),sources:'0'.repeat(n*n)};state.source=clone(state.matrix);state.settings.assigned=false;syncSettings();}else await detect({recordHistory:false});}if(!session.input.matrix){session.input.matrix=clone(state.matrix);session.input.settings=clone(state.settings);}record('簡易自動修復');renderAutomaticStatus();report(error);openDetailedAnalysis();}
+ }catch(error){session.status={selectedIndex:-1,failureReason:'INTERRUPTED'};if(!state.matrix){if(error.name==='AbortError'){useUnknownCells();session.gridPending=!!state.image;syncSettings();}else await detect({recordHistory:false});}if(!session.input.matrix){session.input.matrix=clone(state.matrix);session.input.settings=clone(state.settings);}record('簡易自動修復');renderAutomaticStatus();report(error);openDetailedAnalysis();}
 }
 function showAutomaticResult(){
  const automatic=result?.automatic;if(!automatic)return;
@@ -125,7 +163,7 @@ function showAutomaticResult(){
  if(!$('automaticDialog').open)$('automaticDialog').showModal();
 }
 $('automaticClose').onclick=()=>$('automaticDialog').close();
-function openDetailedAnalysis(){mode=imageElement?'image':'matrix';setTab('input');$('fitView').onclick();}
+function openDetailedAnalysis(){onceOpen(openTab('input'),()=>{mode=imageElement?'image':'matrix';render();$('fitView').onclick();});}
 $('automaticDetailed').onclick=()=>{$('automaticDialog').close();openDetailedAnalysis();};
 $('automaticRetry').onclick=()=>{const next=result?.automatic?.nextRetry;if(!next)return;$('automaticDialog').close();runAutomatic(next.toLowerCase()).catch(report);};
 $('automaticCopy').onclick=()=>{const c=result?.candidates[result.automatic?.selectedIndex];if(c?.text!=null)navigator.clipboard.writeText(c.text).then(()=>toast('全文をコピーしました')).catch(report);};
@@ -161,10 +199,12 @@ recoveryWorker.start();
 function call(request,label='処理中'){return recoveryWorker.call(request,label);}
 function setBusy(busy,label){const live=busy&&label==='threshold-preview';$('cancel').textContent=translate(busy&&['quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action)?'詳細解析':'修復を中断');label=busy&&['recover','recoverImage','quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action)?translate('復元を準備中'):label?translate(label):label;
   $('progress').hidden=!busy||live;$('forceStopHelp').hidden=true;$('progressTitle').hidden=!busy||!['recover','recoverImage','quickRecover','quickRecoverImage'].includes(recoveryWorker.pending?.action);$('recover').disabled=busy||!state.matrix||!state.settings.assigned;
-  for(const el of document.querySelectorAll('.viewer-context button,.viewer-context input,.viewer-context select,.panel button,.panel input,.panel select,.import-grid button,#emptyImport,#sessionsButton,#save,#exportSession,#exportQrr,#exportText,#resultStage,#unmask,#languageButton,#helpButton,#homeButton,#exitButton,#appMenuButton,#workMenuButton')){
+  // The preview moves in and out of the results panel, possibly while busy, so enabling always includes it.
+  for(const el of document.querySelectorAll((busy?'':'#previewDock button,#previewDock input,#previewDock select,')+'.viewer-context button,.viewer-context input,.viewer-context select,.panel button,.panel input,.panel select,.import-grid button,#emptyImport,#sessionsButton,#save,#exportSession,#exportQrr,#exportText,#resultStage,#unmask,#languageButton,#helpButton,#homeButton,#exitButton,#appMenuButton,#workMenuButton')){
     // Disabling a native range even briefly ends its active thumb drag.
     el.disabled=busy&&!(live&&(el.id==='blackRange'||el.id==='whiteRange'));
   }
+  if(!busy)$('imageView').disabled=!imageElement;
   if(busy){if(!live){workerProgress='';busySince=Date.now();$('progressText').textContent=label;timer=setInterval(()=>{$('progressText').textContent=`${workerProgress||label}\n${getLanguage()==='ja'?'経過時間: ':'Elapsed: '}${Math.floor((Date.now()-busySince)/1000)}${getLanguage()==='ja'?'秒':'s'}`;},1000);}}else{clearInterval(timer);timer=null;$('copyPayload').disabled=result?.candidates[candidateIndex]?.text==null||resultIsStale();$('exportPng').disabled=!result?.candidates[candidateIndex]||resultIsStale();$('undo').disabled=state.cursor<=0;$('redo').disabled=state.cursor>=state.history.length-1;$('imageView').disabled=!imageElement;$('candidatePicker').closest('.candidate-picker').hidden=(result?.candidates.length||0)<2;$('browseCandidates').hidden=(result?.candidates.length||0)<2;$('candidatePicker').disabled=!result?.candidates.length||resultIsStale();$('browseCandidates').disabled=!result?.candidates.length||resultIsStale();$('sameCodeword').disabled=!result?.candidates[candidateIndex];renderNextResultAction();applyEligibility();}
 }
 $('cancel').onclick=()=>{
@@ -205,7 +245,7 @@ async function prepareRestoredAutomaticEditor(entry){
  entry.matrix=clone(state.matrix);entry.source=clone(state.source);entry.settings=clone(state.settings);
  entry.editorNeedsSampling=false;delete entry.editorEdits;
 }
-async function restoreHistory(index){if(recoveryWorker.pending)return;const h=state.history[index];if(!h)return;if(!state.matrix||rowsOf(state.matrix).length!==rowsOf(h.matrix).length){selected=null;selectedCells=[];}clearAnalysis();overlayFingerprint=0;restoreHistoryEntry(state,index,defaults);await prepareRestoredAutomaticEditor(h);restoreCurveChoices();result=null;renderResult();syncSettings();render();renderHistory();autoSave();restoreSelection(h.selection,false).catch(report);}
+async function restoreHistory(index){if(recoveryWorker.pending)return;const h=state.history[index];if(!h)return;if(!state.matrix||rowsOf(state.matrix).length!==rowsOf(h.matrix).length){selected=null;selectedCells=[];}clearAnalysis();overlayFingerprint=0;restoreHistoryEntry(state,index,defaults);await prepareRestoredAutomaticEditor(h);restoreCurveChoices();result=null;renderResult();syncSettings();render();renderHistory();autoSave();restoreSelection(h.selection,false).then(()=>{if(tab!=='results')return estimateForDetails();}).catch(report);}
 function renderHistory(){
   $('undo').disabled=state.cursor<=0;$('redo').disabled=state.cursor>=state.history.length-1;
   $('history').replaceChildren(...state.history.map((h,i)=>{const b=document.createElement('button');const time=Number.isFinite(h.timestamp)?new Date(h.timestamp).toLocaleTimeString(getLanguage()==='ja'?'ja-JP':'en-GB',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}):'',kinds={IMPORT:['取込','Import'],AUTO_RECOVERY:['修復','Repair'],USER_EDIT:['編集','Edit'],APPLY_RECOVERY:['反映','Apply'],GEOMETRY:['格子','Geometry'],CANDIDATE:['候補','Candidate'],SYSTEM:['操作','Action'],SETTINGS:['設定','Settings']},detail=historyDetail(h);b.textContent=`${i===state.cursor?'● ':' '}${i+1}. ${time} ${kinds[h.kind]?.[getLanguage()==='ja'?0:1]||''} ${translate(['フルオート解析','Automatic scan'].includes(h.label)?'簡易自動修復':h.label)}${` Δ ${historyChangedCells(h,state.history[i-1])}${getLanguage()==='ja'?'セル':' cells'}`}${detail?'\n'+detail:''}`;b.style.whiteSpace='pre-line';b.onclick=()=>restoreHistory(i).catch(report);return b;}));
@@ -299,9 +339,13 @@ for(const key of ['black','white']){
 }
 $('version').onchange=async()=>{const before=correctionSnapshot();const v=Number($('version').value);if(state.matrix && v!==state.settings.version&&!confirm(translate('バージョンを変更するとセル編集が解除されます。変更しますか？'))){syncSettings();return;}let remapped;try{remapped=rectifiedVersionSettings(v);}catch(e){syncSettings();report(e);return;}selected=null;selectedCells=[];state.settings.grid=null;state.settings.warp=null;state.settings.previewQuad=null;invalidateLm(true);if(remapped){Object.assign(state.settings,remapped);imagePixelsCache=null;}state.settings.version=v;if(state.image){state.source=null;state.matrix=null;try{await sampleEdit(before);result=null;renderResult();}catch(e){report(e);}}else{result=null;renderResult();const n=17+4*v;state.matrix={text:Array(n).fill('?'.repeat(n)).join('\n'),sources:'0'.repeat(n*n)};state.source=clone(state.matrix);await regions();renderLimitLabels();record('バージョン変更');render();}};
 function setTab(next){if(next!=='input'){finderRole=null;finderRemoval=false;}if(next!=='edit'&&$('inputDataPanel').open)$('inputDataPanel').close();tab=next;document.body.dataset.activeTab=next;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==tab);document.querySelectorAll('[data-context]').forEach(p=>p.hidden=p.dataset.context!==tab);if(next==='edit'||next==='results')mode='matrix';if(next==='edit'&&state.matrix&&!regionCache.has(state.settings.version))regions().then(render).catch(report);if(next==='results')renderResult();$('viewLabel').textContent=next==='results'?'RECOVERY / 修復結果':next==='edit'?'MODULE EDITOR / セル編集':'SOURCE / 入力';render();}
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{setTab(b.dataset.tab);if(state.matrix)document.querySelector('.steps').scrollIntoView({block:'start'});});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>onceOpen(openTab(b.dataset.tab),()=>{if(state.matrix)document.querySelector('.steps').scrollIntoView({block:'start'});}));
 function resultInput(){return result?.candidates[candidateIndex]?.input||result?.input||state.matrix;}
-function resultIsStale(){return !!result&&result.fingerprint!==JSON.stringify([state.matrix,state.settings,!!state.oneTimeSingleSegment]);}
+function inputFingerprint(matrix=state.matrix,settings=state.settings){return JSON.stringify([matrix,settings,!!state.oneTimeSingleSegment]);}
+/** Whether the repair ran on exactly the input and settings in the editor. Quick repair has conditions of its own. */
+function resultMatchesInput(){return !!result&&result.fingerprint===inputFingerprint();}
+/** Whether the editor changed since the result was shown with it (viewedWith), whatever the repair ran on. */
+function resultIsStale(){return !!result&&(result.viewedWith??result.fingerprint)!==inputFingerprint();}
 function matrixNow(){return tab==='results'&&result?.candidates[candidateIndex]?($('resultStage').value==='before'?resultInput():result.candidates[candidateIndex].matrix):tab==='results'&&result?resultInput():state.matrix;}
 function rowsOf(m){return m.text.split('\n');}
 function imageDisplaySettings(){
@@ -597,20 +641,22 @@ async function importImage(file,initial={}){
 }
 for(const id of ['imageFile','cameraFile'])$(id).onchange=e=>{const f=e.target.files[0];e.target.value='';importImage(f).catch(report);};
 function imageRequest(settings=state.settings){if(!imageElement)throw new Error('画像を読み込んでください');const cacheKey=state.id+':'+settings.brightness+':'+settings.contrast+':'+settings.toneInvert+':'+JSON.stringify(settings.imageOps);if(imagePixelsCache?.key===cacheKey)return imagePixelsCache.request;const c=document.createElement('canvas');const prepared=prepareImage(imageElement,settings.imageOps);c.width=prepared.naturalWidth||prepared.width;c.height=prepared.naturalHeight||prepared.height;const cx=c.getContext('2d');cx.drawImage(prepared,0,0);const rgba=cx.getImageData(0,0,c.width,c.height).data,pixels=new Uint32Array(c.width*c.height),originalPixels=new Uint32Array(c.width*c.height),s=settings;for(let i=0;i<pixels.length;i++){originalPixels[i]=(rgba[i*4]<<16)|(rgba[i*4+1]<<8)|rgba[i*4+2];const gain=2**(s.contrast/50),shift=127.5*(1-gain)+s.brightness*2.55,scale=Math.fround(s.toneInvert?-gain:gain),offset=Math.fround(s.toneInvert?255-shift:shift),channel=j=>Math.max(0,Math.min(255,Math.round(Math.fround(Math.fround(rgba[i*4+j]*scale)+offset))));const rgb=(channel(0)<<16)|(channel(1)<<8)|channel(2);pixels[i]=rgb;}for(let i=0;i<pixels.length;i++){rgba[i*4]=pixels[i]>>>16;rgba[i*4+1]=(pixels[i]>>>8)&255;rgba[i*4+2]=pixels[i]&255;rgba[i*4+3]=255;}cx.putImageData(new ImageData(rgba,c.width,c.height),0,0);imagePreview=c;const request={width:c.width,height:c.height,pixels,originalPixels};imagePixelsCache={key:cacheKey,request};return request;}
-async function detect({recordHistory=true,allowUnverified=true,outlinesFirst=false}={}){
+// Every automatic estimate for detailed repair equals the button with outlines first; only the button can turn that off.
+async function detect({recordHistory=true,outlinesFirst=true,replaceTried=false}={}){
  const previous={settings:clone(state.settings),matrix:clone(state.matrix),source:clone(state.source),imageOnly:state.imageOnly};
  const n=previous.matrix?rowsOf(previous.matrix).length:0,map=previous.settings.quad?moduleMap(previous.settings):null;
- const editGrid=previous.settings.grid||(map?Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n))):[]);
+ const editGrid=replaceTried?[]:previous.settings.grid||(map?Array.from({length:n*n},(_,i)=>map(i%n,Math.floor(i/n))):[]);
  try{
-  const detection=await call({action:'detect',...imageRequest(),unverifiedGrid:allowUnverified,outlinesFirst},'格子を推定');
-  if(!detection.quad&&previous.matrix){
+  const detection=await call({action:'detect',...imageRequest(),outlinesFirst},'格子を推定');
+  if(replaceTried)forgetTriedGrid();
+  else if(!detection.quad&&previous.matrix){
    toast('格子を自動推定できませんでした。元の設定を保持しました。');return;
   }
   invalidateLm();state.settings.grid=null;state.settings.finders=[];state.settings.visibleFinderRole=null;
   state.settings.colorClusters=detection.colorClusters||[];state.settings.provisionalBlack=detection.black??96;state.settings.provisionalWhite=detection.white??160;
   if(detection.quad)state.settings.gridReference=true;
   if(detection.quad){
-   state.settings.initialGrid=detection.initialGrid;state.settings.unverifiedInitialGrid=detection.unverifiedInitialGrid;
+   state.settings.initialGrid=detection.initialGrid;
    state.settings.quad=detection.quad;state.settings.manualCorners=[];state.settings.version=detection.version;state.settings.assigned=detection.assigned;state.settings.orientation=0;
    state.settings.finders=detection.autoAssignedFinders||[];state.settings.polarity=detection.polarity;state.settings.confirmedPolarity=detection.confirmedPolarity;
    state.settings.polarityTone=polarityToneOf(state.settings);
@@ -704,9 +750,9 @@ $('refine').onchange=async()=>{
  await sample();
  }catch(e){restoreCorrection(before);report(e);}
 };
-$('recover').onclick=async()=>{try{if(!state.matrix)return;state.oneTimeSingleSegment=false;state.automaticTrial=null;state.automatic=null;state.settings=readSettings();if(state.imageOnly)throw new Error('QRRの元画像を追加してください');if(!state.settings.assigned)throw new Error('Finderの向きを確認してから修復してください');record('修復を開始');if(result)result.needsInspectionRestore=true;const res=await call({action:state.image?'recoverImage':'recover',...(state.image?imageRequest():{}),matrix:state.matrix,settings:{...state.settings,single:state.settings.single||!!state.oneTimeSingleSegment}},'修復を実行中');result=res;result.input=clone(state.matrix);result.settings=clone(state.settings);result.fingerprint=JSON.stringify([state.matrix,state.settings,!!state.oneTimeSingleSegment]);candidateIndex=0;$('resultStage').value='after';setResultView('content');record('修復結果');selected=null;renderResult();setTab('results');$('fitView').onclick();document.querySelector('.steps').scrollIntoView({block:'start'});offerSingleRetry();}catch(e){report(e);}};
+$('recover').onclick=async()=>{try{if(!state.matrix)return;state.oneTimeSingleSegment=false;state.automaticTrial=null;state.automatic=null;state.settings=readSettings();if(state.imageOnly)throw new Error('QRRの元画像を追加してください');if(!state.settings.assigned)throw new Error('Finderの向きを確認してから修復してください');record('修復を開始');if(result)result.needsInspectionRestore=true;const res=await call({action:state.image?'recoverImage':'recover',...(state.image?imageRequest():{}),matrix:state.matrix,settings:{...state.settings,single:state.settings.single||!!state.oneTimeSingleSegment}},'修復を実行中');result=res;result.input=clone(state.matrix);result.settings=clone(state.settings);result.fingerprint=inputFingerprint();candidateIndex=0;$('resultStage').value='after';setResultView('content');record('修復結果');selected=null;renderResult();setTab('results');$('fitView').onclick();document.querySelector('.steps').scrollIntoView({block:'start'});offerSingleRetry();}catch(e){report(e);}};
 function renderResultStatus(){$('resultStatus').textContent=[resultIsStale()?translate('前回実行した修復結果です。編集中の変更はまだ反映されていません。'):'',result?.summary||''].filter(Boolean).join('\n\n');}
-function renderResult(){syncResultDataDisplay();renderAutomaticStatus();renderNextResultAction();clearTailAnalysis();const candidates=result?.candidates||[];$('resultCount').textContent=String(candidates.length);renderResultStatus();if($('candidateDialog').open)renderCandidatePage();$('candidatePicker').replaceChildren(...candidates.map((c,i)=>new Option(`${i+1} / ${candidates.length} · V${c.version} / ${c.ecc} / mask ${c.mask}`,String(i))));$('candidatePicker').value=String(candidateIndex);const c=candidates[candidateIndex];$('resultDetail').hidden=!c;$('explanation').parentElement.hidden=!c;if(!c){$('payload').value='';$('methods').textContent='';$('inputAgreement').replaceChildren();$('hex').textContent='';$('copyPayload').disabled=true;$('exportPng').disabled=true;}$('retrySingle').hidden=!result?.retryAvailable;if(!c&&result){setResultView('diagnostic');$('resultStage').value='before';}for(const option of $('resultStage').options)option.disabled=!c&&option.value!=='before';if(c){$('payload').value=c.text??'';$('copyPayload').disabled=c.text==null||resultIsStale();$('exportPng').disabled=resultIsStale();$('methods').textContent=c.methods;$('hex').textContent='';$('inputAgreement').replaceChildren(...[c.formatAgreement,c.dataAgreement].map(text=>{const p=document.createElement('p');p.dataset.userContent='';p.textContent=text;return p;}));$('metrics').replaceChildren(...[[c.corrected,'訂正コード語'],[c.filled,'元の消失コード語']].map(([v,l])=>{const d=document.createElement('div');d.className='metric';const b=document.createElement('b');b.textContent=String(v);d.append(b,document.createTextNode(l));return d;}));}for(const [id,text] of [['contentBefore',c?.contentPreview?.before],['contentAfter',c?.contentPreview?.after],['explanation',c?.explanation]]){const element=$(id);element.textContent=text||'';element.hidden=!text;}renderComparison();if($('resultDataPanel').open)queueMicrotask(updateResultData);renderDiagnostic($('diagnostic'),result?.diagnosticReport,result?[result.diagnostic,result.failure].filter(Boolean).join('\n\n'):translate('未実行'),{appendix:result?.failure||''});$('tailAnalysis').hidden=!(c?c.nonCanonicalTail:result?.tailAvailable);if($('tailAnalysis').open)queueMicrotask(updateTailAnalysis);}
+function renderResult(){syncResultDataDisplay();renderAutomaticStatus();renderNextResultAction();clearTailAnalysis();const candidates=result?.candidates||[];$('resultCount').textContent=String(candidates.length);renderResultStatus();if($('candidateDialog').open)renderCandidatePage();$('candidatePicker').replaceChildren(...candidates.map((c,i)=>new Option(`${i+1} / ${candidates.length} · V${c.version} / ${c.ecc} / mask ${c.mask}`,String(i))));$('candidatePicker').value=String(candidateIndex);const c=candidates[candidateIndex];$('resultDetail').hidden=!c;$('explanation').parentElement.hidden=!c;if(!c){$('payload').value='';$('methods').textContent='';$('inputAgreement').replaceChildren();$('hex').textContent='';$('copyPayload').disabled=true;$('exportPng').disabled=true;}$('retrySingle').hidden=!result?.retryAvailable||!resultMatchesInput();if(!c&&result){setResultView('diagnostic');$('resultStage').value='before';}for(const option of $('resultStage').options)option.disabled=!c&&option.value!=='before';if(c){$('payload').value=c.text??'';$('copyPayload').disabled=c.text==null||resultIsStale();$('exportPng').disabled=resultIsStale();$('methods').textContent=c.methods;$('hex').textContent='';$('inputAgreement').replaceChildren(...[c.formatAgreement,c.dataAgreement].map(text=>{const p=document.createElement('p');p.dataset.userContent='';p.textContent=text;return p;}));$('metrics').replaceChildren(...[[c.corrected,'訂正コード語'],[c.filled,'元の消失コード語']].map(([v,l])=>{const d=document.createElement('div');d.className='metric';const b=document.createElement('b');b.textContent=String(v);d.append(b,document.createTextNode(l));return d;}));}for(const [id,text] of [['contentBefore',c?.contentPreview?.before],['contentAfter',c?.contentPreview?.after],['explanation',c?.explanation]]){const element=$(id);element.textContent=text||'';element.hidden=!text;}renderComparison();if($('resultDataPanel').open)queueMicrotask(updateResultData);renderDiagnostic($('diagnostic'),result?.diagnosticReport,result?[result.diagnostic,result.failure].filter(Boolean).join('\n\n'):translate('未実行'),{appendix:result?.failure||''});$('tailAnalysis').hidden=!(c?c.nonCanonicalTail:result?.tailAvailable);if($('tailAnalysis').open)queueMicrotask(updateTailAnalysis);}
 $('unmask').onchange=render;
 $('copyPayload').onclick=async()=>{try{if(resultIsStale()||result?.candidates[candidateIndex]?.text==null)return;await navigator.clipboard.writeText(result.candidates[candidateIndex].text);toast('全文をコピーしました');}catch{ $('payload').focus();$('payload').select();toast('コピーできませんでした。選択した本文を手動でコピーしてください。');}};
 async function download(blob,name,share=false){const file=new File([blob],name,{type:blob.type});if(share&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:'QRevy'});return;}catch(e){if(e.name==='AbortError')return;}}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
@@ -732,7 +778,7 @@ async function openSession(s){
   return;
  }
 
- overlayFingerprint=0;curve.candidates=[];curve.failed=false;curve.memoryLimited=false;if(s.image&&await digest(await s.image.arrayBuffer())!==s.imageHash)throw new Error('保存した画像の整合性チェックに失敗しました');const img=s.image?await loadImageElement(s.image):null;const h=s.history[s.cursor];clearAnalysis();state={...s};ordinaryResult=s.ordinary?{...s.ordinary,workspaceId:s.id}:null;restoreHistoryEntry(state,s.cursor,defaults);restoreCurveChoices();imageElement=img;imagePixelsCache=null;await prepareRestoredAutomaticEditor(h);result=null;selected=null;selectedCells=[];zoom=1;mode='matrix';await regions();syncSettings();renderResult();renderHistory();setTab('input');$('sessionsDialog').close();toast(h.imageOnly?'画像のみの履歴です。QRRの元画像を追加してください。':'作業を再開しました。');if(state.settings.curved&&imageElement&&!curveSettled())await curve({restore:true});await restoreSelection(h.selection);$('fitView').onclick();}
+ overlayFingerprint=0;curve.candidates=[];curve.failed=false;curve.memoryLimited=false;if(s.image&&await digest(await s.image.arrayBuffer())!==s.imageHash)throw new Error('保存した画像の整合性チェックに失敗しました');const img=s.image?await loadImageElement(s.image):null;const h=s.history[s.cursor];clearAnalysis();state={...s};ordinaryResult=s.ordinary?{...s.ordinary,workspaceId:s.id}:null;restoreHistoryEntry(state,s.cursor,defaults);restoreCurveChoices();imageElement=img;imagePixelsCache=null;await prepareRestoredAutomaticEditor(h);result=null;selected=null;selectedCells=[];zoom=1;mode='matrix';await regions();syncSettings();renderResult();renderHistory();setTab('input');$('sessionsDialog').close();toast(h.imageOnly?'画像のみの履歴です。QRRの元画像を追加してください。':'作業を再開しました。');if(state.settings.curved&&imageElement&&!curveSettled())await curve({restore:true});await restoreSelection(h.selection);if(tab!=='results')await estimateForDetails();$('fitView').onclick();}
 $('sessionFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const s=f.name.toLowerCase().endsWith('.qrr')?await call({action:'qrrDecode',...await unpackQrr(f)},'QRRを検証'):await importWorkspace(f);await saveChain;await openSession({...s,id:crypto.randomUUID()});autoSave();}catch(e){report(e);}};
 async function showSessions(){try{await saveChain;const sessions=await listSessions();$('sessionList').replaceChildren(...sessions.map(s=>{const div=document.createElement('div');div.className='session-item';const open=document.createElement('button');const name=document.createElement('span');name.dataset.userContent='';name.textContent=workspaceName(s);open.append(name);const small=document.createElement('small');small.textContent=new Date(s.updated).toLocaleString(getLanguage()==='ja'?'ja-JP':'en-GB');open.append(small);open.onclick=()=>openSession(s).catch(report);const del=document.createElement('button');del.textContent='削除';del.onclick=async()=>{try{if(confirm(t('delete_recent_work_message'))){await deleteSavedSessions(s.id);await showSessions();}}catch(e){report(e);}};div.append(open,del);return div;}));if(!sessions.length)$('sessionList').textContent='保存した作業はまだありません。';if(!$('sessionsDialog').open)$('sessionsDialog').showModal();}catch(e){report(e);}}
 $('sessionsButton').onclick=showSessions;$('helpButton').onclick=()=>$('helpDialog').showModal();document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
@@ -824,14 +870,15 @@ function renderTail(reset=false){if(!tailData)return;const v=tailData.views[Numb
 function renderTailRaw(){if(!tailData)return;const r=tailData.views[Number($('tailSource').value)].reports[Number($('tailInterpretation').value)||0],kind=$('tailOffsetMode').value,end=r.tailStart+r.tail.length;let start=kind==='immediate'?r.tailStart:kind==='byte'?Math.min(end,Math.ceil(r.tailStart/8)*8):Number($('tailOffset').value);$('tailOffset').disabled=kind!=='custom';if(!Number.isInteger(start)||start<r.tailStart||start>end){$('tailOffset').setCustomValidity(getLanguage()==='ja'?`${r.tailStart}〜${end} を指定してください`:`Enter a value from ${r.tailStart} to ${end}`);$('tailOffset').reportValidity();return;}$('tailOffset').setCustomValidity('');$('tailOffset').value=start;const omitted=start-r.tailStart,prefix=!omitted?'':getLanguage()==='ja'?`表示を省略した範囲: bit ${r.tailStart}–${start-1} / ${omitted} bit（データは削除していません）\n`:`Before display start: bits ${r.tailStart}–${start-1} / ${omitted} bits (display offset only).\n`;const help=getLanguage()==='ja'?`bit ${start} から8 bitずつ表示します。各行は「位置: ビット列  16進数」です。? は不明ビット、-- は8 bit揃わないか不明ビットがあり16進数で表せない箇所です。\n`:`Groups of eight bits from bit ${start}. Each row shows position: bits  HEX. ? marks unknown bits; -- means fewer than eight bits or unknown bits prevent a HEX value.\n`;$('tailRaw').textContent=prefix+help+Array.from({length:Math.ceil((end-start)/8)},(_,i)=>{const bits=r.tail.slice(start-r.tailStart+i*8,start-r.tailStart+i*8+8);return `${start+i*8}: ${bits}  ${bits.length===8&&!bits.includes('?')?parseInt(bits,2).toString(16).toUpperCase().padStart(2,'0'):'--'}`;}).join('\n');}
 $('tailSource').onchange=()=>renderTail(true);$('tailInterpretation').onchange=()=>renderTail();$('tailOffsetMode').onchange=renderTailRaw;$('tailRawShow').onclick=renderTailRaw;
 
-$('retrySingle').onclick=async()=>{try{state.oneTimeSingleSegment=true;state.automaticTrial=null;state.automatic=null;record('今回だけ単一セグメント仮定で再実行');if(result)result.needsInspectionRestore=true;result=await call({action:state.image?'recoverImage':'recover',...(state.image?imageRequest():{}),matrix:state.matrix,settings:{...state.settings,single:true}},'単一セグメント仮定で再実行');candidateIndex=0;$('resultStage').value='after';result.input=clone(state.matrix);result.settings={...clone(state.settings),single:true};result.fingerprint=JSON.stringify([state.matrix,state.settings,!!state.oneTimeSingleSegment]);record('修復結果');setResultView('content');renderResult();render();}catch(e){report(e);}};
+// Offered only after detailed repair has checked that this assumption decodes the same input and settings.
+$('retrySingle').onclick=async()=>{try{state.oneTimeSingleSegment=true;state.automaticTrial=null;state.automatic=null;record('今回だけ単一セグメント仮定で再実行');if(result)result.needsInspectionRestore=true;result=await call({action:state.image?'recoverImage':'recover',...(state.image?imageRequest():{}),matrix:state.matrix,settings:{...state.settings,single:true}},'単一セグメント仮定で再実行');candidateIndex=0;$('resultStage').value='after';result.input=clone(state.matrix);result.settings={...clone(state.settings),single:true};result.fingerprint=inputFingerprint();record('修復結果');setResultView('content');renderResult();render();}catch(e){report(e);}};
 
-function currentSelection(){const c=result?.candidates?.[candidateIndex];if(!c||result.fingerprint!==JSON.stringify([state.matrix,state.settings,!!state.oneTimeSingleSegment]))return null;return {version:c.version,ecc:c.ecc,mask:c.mask,codewords:c.codewords};}
-async function restoreSelection(selection,showResults=true){if(state.imageOnly)return;const saved=state.history[state.cursor];if(!state.automaticTrial&&['フルオート解析','Automatic scan','簡易自動修復','Quick automatic repair'].includes(saved?.label)){toast(getLanguage()==='ja'?'この履歴には自動修復の実行条件がありません。入力を保持しました。修復をもう一度実行してください。':'This history has no automatic execution conditions. The input is preserved. Run recovery again.');return;}if(!selection&&!state.automaticTrial)return;const trial=state.automaticTrial,imageSearch=!!imageElement&&!trial;const r=await call({...trial,action:imageSearch?'recoverImage':'recover',...(imageSearch?imageRequest():{}),matrix:trial?.observation?.matrix||state.matrix,settings:{...(trial?.observation?.settings||state.settings),single:(trial?.observation?.settings||state.settings).single||!!state.oneTimeSingleSegment}},'保存した候補を再計算');r.fingerprint=JSON.stringify([state.matrix,state.settings,!!state.oneTimeSingleSegment]);result=r;if(trial)for(const c of r.candidates)Object.assign(c,{...trial,settings:clone(trial.observation?.settings||state.settings),input:clone(trial.observation?.matrix||state.matrix)});result.automatic=state.automatic?.status?{...state.automatic.status}:trial?{selectedIndex:-1,restored:true,assumption:trial.automaticScanAssumption}:null;result.input=clone(trial?.observation?.matrix||state.matrix);result.settings={...clone(trial?.observation?.settings||state.settings),single:(trial?.observation?.settings||state.settings).single||!!state.oneTimeSingleSegment};candidateIndex=selection?r.candidates.findIndex(c=>c.version===selection.version&&c.ecc===selection.ecc&&c.mask===selection.mask&&JSON.stringify(c.codewords)===JSON.stringify(selection.codewords)):r.candidates.length?0:-1;if(result.automatic&&result.automatic.selectedIndex>=0)result.automatic.selectedIndex=candidateIndex;renderResult();if(showResults)setTab('results');else render();renderHistory();if(selection&&candidateIndex<0)toast('以前の候補が見つかりません。結果は未選択です。');}
+function currentSelection(){const c=result?.candidates?.[candidateIndex];if(!c||resultIsStale())return null;return {version:c.version,ecc:c.ecc,mask:c.mask,codewords:c.codewords};}
+async function restoreSelection(selection,showResults=true){if(state.imageOnly)return;const saved=state.history[state.cursor];if(!state.automaticTrial&&['フルオート解析','Automatic scan','簡易自動修復','Quick automatic repair'].includes(saved?.label)){toast(getLanguage()==='ja'?'この履歴には自動修復の実行条件がありません。入力を保持しました。修復をもう一度実行してください。':'This history has no automatic execution conditions. The input is preserved. Run recovery again.');return;}if(!selection&&!state.automaticTrial)return;const trial=state.automaticTrial,imageSearch=!!imageElement&&!trial;const r=await call({...trial,action:imageSearch?'recoverImage':'recover',...(imageSearch?imageRequest():{}),matrix:trial?.observation?.matrix||state.matrix,settings:{...(trial?.observation?.settings||state.settings),single:(trial?.observation?.settings||state.settings).single||!!state.oneTimeSingleSegment}},'保存した候補を再計算');r.fingerprint=inputFingerprint(trial?.observation?.matrix,trial?.observation?.settings);r.viewedWith=inputFingerprint();result=r;if(trial)for(const c of r.candidates)Object.assign(c,{...trial,settings:clone(trial.observation?.settings||state.settings),input:clone(trial.observation?.matrix||state.matrix)});result.automatic=state.automatic?.status?{...state.automatic.status}:trial?{selectedIndex:-1,restored:true,assumption:trial.automaticScanAssumption}:null;result.input=clone(trial?.observation?.matrix||state.matrix);result.settings={...clone(trial?.observation?.settings||state.settings),single:(trial?.observation?.settings||state.settings).single||!!state.oneTimeSingleSegment};candidateIndex=selection?r.candidates.findIndex(c=>c.version===selection.version&&c.ecc===selection.ecc&&c.mask===selection.mask&&JSON.stringify(c.codewords)===JSON.stringify(selection.codewords)):r.candidates.length?0:-1;if(result.automatic&&result.automatic.selectedIndex>=0)result.automatic.selectedIndex=candidateIndex;renderResult();if(showResults)setTab('results');else render();renderHistory();if(selection&&candidateIndex<0)toast('以前の候補が見つかりません。結果は未選択です。');}
 $('attachImage').onclick=()=>$('companionImageFile').click();
 $('companionImageFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>32*1024*1024)throw new Error('画像は32MB以下にしてください');const img=await loadImageElement(f);if(img.naturalWidth>4096||img.naturalHeight>4096||img.naturalWidth*img.naturalHeight>8000000)throw new Error('QRRの元画像は4096px以内・800万画素以下で追加してください。自動縮小は座標を変えるため行いません。');const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);cx.drawImage(img,0,0);const blob=await new Promise(r=>c.toBlob(r,'image/png'));state.image=blob;state.imageHash=await digest(await blob.arrayBuffer());imageElement=await loadImageElement(blob);imagePixelsCache=null;state.settings.assigned=false;if(!state.settings.quad)state.settings.quad=[c.width*.1,c.height*.1,c.width*.9,c.height*.1,c.width*.9,c.height*.9,c.width*.1,c.height*.9];syncSettings();mode='image';setTab('input');await sample(false,{keepOnCurveAbort:true});toast('元画像を追加しました。QRRだけでは画像の同一性を証明できないため、四隅と向きを確認してください。');}catch(e){report(e);}};
 
-window.addEventListener('qrevy-language',async()=>{try{renderNativeHelp();syncSettings();for(let i=0;i<$('curveChoice').options.length;i++)$('curveChoice').options[i].textContent=getLanguage()==='ja'?`補正候補 ${i+1}`:`Correction candidate ${i+1}`;updateCurveStatus();renderThresholdLabels();renderHistory();render();const hadInput=!!$('inputDataReport').textContent,hadTail=!!$('tailReport').textContent,hadData=!!$('hex').textContent;if(result){const saved=result,selectedCandidate=saved.candidates[candidateIndex];const refreshed=await inspectCall({action:'localizeResult'},'保存した候補を再計算');if(saved.automatic)for(const c of refreshed.candidates){const prior=saved.candidates.find(p=>p.version===c.version&&p.ecc===c.ecc&&p.mask===c.mask&&JSON.stringify(p.codewords)===JSON.stringify(c.codewords));if(prior?.automaticScanAssumption!=null)Object.assign(c,{...readAutomaticTrial(prior),settings:clone(prior.settings),input:clone(prior.input)});}result={...refreshed,input:saved.input,settings:saved.settings,fingerprint:saved.fingerprint,automatic:saved.automatic};if(dataDisplayResult===saved)dataDisplayResult=result;candidateIndex=selectedCandidate?result.candidates.findIndex(c=>c.version===selectedCandidate.version&&c.ecc===selectedCandidate.ecc&&c.mask===selectedCandidate.mask&&JSON.stringify(c.codewords)===JSON.stringify(selectedCandidate.codewords)):-1;comparisonKey='';renderResult();render();await comparisonPromise;await refreshCandidateDiagnostic();if(hadData&&(result.candidates[candidateIndex]||result.failureFormat))await updateResultData();if(hadTail)await updateTailAnalysis();}if(hadInput)await updateInputData();}catch(e){report(e);}});
+window.addEventListener('qrevy-language',async()=>{try{renderNativeHelp();syncSettings();for(let i=0;i<$('curveChoice').options.length;i++)$('curveChoice').options[i].textContent=getLanguage()==='ja'?`補正候補 ${i+1}`:`Correction candidate ${i+1}`;updateCurveStatus();renderThresholdLabels();renderHistory();render();const hadInput=!!$('inputDataReport').textContent,hadTail=!!$('tailReport').textContent,hadData=!!$('hex').textContent;if(result){const saved=result,selectedCandidate=saved.candidates[candidateIndex];const refreshed=await inspectCall({action:'localizeResult'},'保存した候補を再計算');if(saved.automatic)for(const c of refreshed.candidates){const prior=saved.candidates.find(p=>p.version===c.version&&p.ecc===c.ecc&&p.mask===c.mask&&JSON.stringify(p.codewords)===JSON.stringify(c.codewords));if(prior?.automaticScanAssumption!=null)Object.assign(c,{...readAutomaticTrial(prior),settings:clone(prior.settings),input:clone(prior.input)});}result={...refreshed,input:saved.input,settings:saved.settings,fingerprint:saved.fingerprint,viewedWith:saved.viewedWith,automatic:saved.automatic};if(dataDisplayResult===saved)dataDisplayResult=result;candidateIndex=selectedCandidate?result.candidates.findIndex(c=>c.version===selectedCandidate.version&&c.ecc===selectedCandidate.ecc&&c.mask===selectedCandidate.mask&&JSON.stringify(c.codewords)===JSON.stringify(selectedCandidate.codewords)):-1;comparisonKey='';renderResult();render();await comparisonPromise;await refreshCandidateDiagnostic();if(hadData&&(result.candidates[candidateIndex]||result.failureFormat))await updateResultData();if(hadTail)await updateTailAnalysis();}if(hadInput)await updateInputData();}catch(e){report(e);}});
 
 
 $('fineCorners').onclick=async()=>{if(!imageElement||recoveryWorker.pending)return;imageRequest();const quad=await fineCorners(imagePreview,state.settings);if(!quad)return;const before=correctionSnapshot(),shown=state.settings.quad;invalidateLm();state.settings.gridReference=true;state.settings.quad=quad;for(let i=0;i<4;i++)if(quad[i*2]!==shown[i*2]||quad[i*2+1]!==shown[i*2+1])placeManualCorner(i);state.settings.warp=null;state.settings.grid=null;await sampleEdit(before).catch(report);mode='image';render();};
@@ -1108,16 +1155,24 @@ function renderThresholdLabels(black=state.settings.black,white=state.settings.w
 
 function classificationText(m){const count=value=>m.text.split(value).length-1,ja=getLanguage()==='ja';return (ja?`判定: 1=${count('1')}  0=${count('0')}  ?=${count('?')}  *=${count('*')}`:`Classification: 1=${count('1')}  0=${count('0')}  ?=${count('?')}  *=${count('*')}`)+(state.settings.assigned?'':ja?'\n向き未確定・位置合わせ用の仮ガイド':'\nOrientation unassigned · provisional alignment guides');}
 function renderLimitLabels(){$('formatLimitNote').textContent=t('format_mismatch_limit_note');$('dataLimitNote').textContent=t('data_ecc_mismatch_limit_note');$('dataLimit').max=regionCache.get(state.settings.version)?.size??29648;const limits=regionLimitsCache.get(state.settings.version);if(!limits)return;for(const kind of ['format','data']){const key=kind==='format'?'formatLimit':'dataLimit';for(const option of $(key+'Mode').options){const mode=option.value,value=mode==='MANUAL'?state.settings[key]:limits[kind][mode],bits=value==null?t('format_mismatch_limit_unlimited'):`${value}${getLanguage()==='ja'?'bit':' bits'}`;option.textContent=['AUTOMATIC','STRICT','RELAXED','MANUAL'].includes(mode)?t('error_limit_'+mode.toLowerCase()+'_value',bits):mode==='EXACT'?t('error_limit_exact'):t('format_mismatch_limit_unlimited');}}}
+/**
+ * Advice with details names a cell of the matrix that was tried. Quick repair may have read the editor's matrix
+ * in another orientation, and detailed repair of an image replaces quick repair's grid.
+ */
+function nextResultAction(){
+  if(!result?.nextAction||result.candidates.length||resultIsStale()||(state.image&&result.automatic))return null;
+  return result.nextAction.detail&&result.input.text!==state.matrix?.text?null:result.nextAction;
+}
 function renderNextResultAction(){
-  const action=result?.nextAction,visible=!!action&&!result?.candidates.length&&!resultIsStale();
+  const action=nextResultAction(),visible=!!action;
   $('nextResultGuide').hidden=$('nextResultAction').hidden=!visible;
   $('nextResultDetails').hidden=!visible||!action.detail;
   if(visible){$('nextResultGuide').textContent=action.text;$('nextResultAction').textContent=action.label;$('nextResultAction').disabled=!!recoveryWorker.pending;$('nextResultDetail').textContent=action.detail||'';}
 }
 $('nextResultAction').onclick=()=>{
-  if(recoveryWorker.pending||!result?.nextAction||resultIsStale())return;
-  const settings=result.nextAction.target==='settings';setTab(settings?'input':'edit');
-  const target=settings?$('ecc'):$('canvas');if(settings)for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;target.scrollIntoView({block:'center'});if(settings)target.focus();
+  const action=nextResultAction();if(recoveryWorker.pending||!action)return;
+  const settings=action.target==='settings';onceOpen(openTab(settings?'input':'edit'),()=>{
+  const target=settings?$('ecc'):$('canvas');if(settings)for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;target.scrollIntoView({block:'center'});if(settings)target.focus();});
 };
 // Inspection IDs restart with the worker; candidate objects identify the actual result.
 const technicalTextCache=new WeakMap(),technicalTextRequests=new WeakMap();
@@ -1218,7 +1273,7 @@ async function finishWorkspace(){
  recoveryWorker.suspend();
  return saved;
 }
-updateWorkflow=setupWorkflow({navigate:setTab,showResult:setResultView,defaults,finish:finishWorkspace,resume:recoveryWorker.start});
+updateWorkflow=setupWorkflow({navigate:setTab,openTab:(next,action)=>onceOpen(openTab(next),action),showResult:setResultView,defaults,finish:finishWorkspace,resume:recoveryWorker.start});
 $('resultDiagnosticSection').ontoggle=()=>{if($('resultDiagnosticSection').open)updateTailAnalysis();};
 // Progress belongs to the running operation, independent of the selected pane or viewport.
 document.body.append($('progress'));
